@@ -65,11 +65,15 @@ describe("Coherence API scaffold & DB migrations", () => {
     }
   });
 
-  it("mounts empty typed module stubs returning 501 and 404 on unknown routes", async () => {
+  it("mounts implemented auth protection and module 501 stubs cleanly", async () => {
     const { app, sqlite } = createTestContext();
     try {
+      const unauthMe = await app.request("/api/auth/me");
+      expect(unauthMe.status).toBe(401);
+      const unauthBody = (await unauthMe.json()) as { error: { code: string } };
+      expect(unauthBody.error.code).toBe("UNAUTHORIZED");
+
       for (const [method, url] of [
-        ["POST", "/api/auth/login"],
         ["GET", "/api/daily"],
         ["GET", "/api/okrs/progress"],
       ] as const) {

@@ -6,6 +6,7 @@ export interface RateLimitPolicy {
   windowMs: number;
   maxRequests: number;
   keyPrefix: string;
+  trustProxy?: boolean;
   keyResolver?: (c: AppContext) => string;
 }
 
@@ -13,25 +14,21 @@ interface BucketEntry {
   timestamps: number[];
 }
 
-export function createRateLimiter(
-  policy: RateLimitPolicy,
-): MiddlewareHandler<AppBindings> {
-  const buckets = new Map<string, BucketEntry>();
+export class SlidingWindowRateLimiter {
+  private readonly buckets = new Map<string, BucketEntry>();
 
-  return async (c, next) => {
+  constructor(
+    private readonly windowMs: number,
+    private readonly maxRequests: number,
+  ) {}
+
+  consume(key: string): void {
     const now = Date.now();
-    const clientIp =
-      c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ||
-      c.req.header("x-real-ip") ||
-      "local";
-    const suffix = policy.keyResolver ? policy.keyResolver(c) : clientIp;
-    const key = `${policy.keyPrefix}:${suffix}`;
-    const cutoff = now - policy.windowMs;
-
-    const current = buckets.get(key) ?? { timestamps: [] };
+    const cutoff = now - this.windowMs;
+    const current = this.buckets.get(key) ?? { timestamps: [] };
     const active = current.timestamps.filter((ts) => ts > cutoff);
 
-    if (active.length >= policy.maxRequests) {
+    if (active.length >= this.maxRequests) {
       throw new AppError(
         429,
         "RATE_LIMITED",
@@ -40,7 +37,34 @@ export function createRateLimiter(
     }
 
     active.push(now);
-    buckets.set(key, { timestamps: active });
+    this.buckets.set(key, { timestamps: active });
+  }
+}
+
+export function extractClientIp(c: AppContext, trustProxy: boolean): string {
+  if (trustProxy) {
+    const forwarded = c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
+    if (forwarded) return forwarded;
+    const realIp = c.req.header("x-real-ip")?.trim();
+    if (realIp) return realIp;
+  }
+  return "local";
+}
+
+export function createRateLimiter(
+  policy: RateLimitPolicy,
+): MiddlewareHandler<AppBindings> {
+  const limiter = new SlidingWindowRateLimiter(
+    policy.windowMs,
+    policy.maxRequests,
+  );
+  const trustProxy = policy.trustProxy === true;
+
+  return async (c, next) => {
+    const suffix = policy.keyResolver
+      ? policy.keyResolver(c)
+      : extractClientIp(c, trustProxy);
+    limiter.consume(`${policy.keyPrefix}:${suffix}`);
     await next();
   };
 }
