@@ -1,0 +1,30 @@
+{
+  "name": "coherence-tracker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "build:contracts": "npm run build --workspace=@coherence/contracts",
+    "dev:api": "npm run dev --workspace=@coherence/api",
+    "dev:web": "npm run dev --workspace=@coherence/web",
+    "build": "npm run build:contracts && npm run build --workspace=@coherence/api && npm run build --workspace=@coherence/web",
+    "typecheck": "npm run build:contracts && npm run typecheck --workspaces",
+    "test": "npm run build:contracts && npm run test --workspaces",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "db:generate": "npm run db:generate --workspace=@coherence/api",
+    "verify": "npm run typecheck && npm run lint && npm run test && npm run build"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.8",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.1"
+  }
+}
