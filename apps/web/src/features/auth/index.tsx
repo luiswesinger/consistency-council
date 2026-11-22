@@ -1,42 +1,25 @@
-import { ModuleStub } from "../../components/ui/ModuleStub.js";
-import { BASE_I18N } from "../../lib/i18n.js";
-
-export function LoginPage() {
-  return (
-    <ModuleStub
-      title={BASE_I18N.de.nav.login}
-      owner="Worktree A · feat/auth-invites"
-      description={BASE_I18N.de.stubNotice}
-    />
-  );
-}
-
-export function RegisterPage() {
-  return (
-    <ModuleStub
-      title="Invite Registration"
-      owner="Worktree A · feat/auth-invites"
-      description={BASE_I18N.de.stubNotice}
-    />
-  );
-}
-
-export function ResetPasswordPage() {
-  return (
-    <ModuleStub
-      title="Password Reset"
-      owner="Worktree A · feat/auth-invites"
-      description={BASE_I18N.de.stubNotice}
-    />
-  );
-}
-
-export function AdminInvitesPage() {
-  return (
-    <ModuleStub
-      title={BASE_I18N.de.nav.invites}
-      owner="Worktree A · feat/auth-invites"
-      description={BASE_I18N.de.stubNotice}
-    />
-  );
-}
+export { AdminInvitesPage } from "./AdminInvitesPage.js";
+export {
+  RedirectIfAuthenticated,
+  RequireAdmin,
+  RequireAuth,
+} from "./AuthGuard.js";
+export { LoginPage } from "./LoginPage.js";
+export { RegisterPage } from "./RegisterPage.js";
+export { ResetPasswordPage } from "./ResetPasswordPage.js";
+export {
+  AUTH_QUERY_KEYS,
+  useAdminInvites,
+  useAdminUsers,
+  useAuthMe,
+  useCheckInvite,
+  useConfirmPasswordReset,
+  useCreateInvite,
+  useCreatePasswordReset,
+  useLogin,
+  useLogout,
+  useRegister,
+  useRevokeInvite,
+  useUpdateAdminUser,
+  useUpdatePreferences,
+} from "./use-auth.js";

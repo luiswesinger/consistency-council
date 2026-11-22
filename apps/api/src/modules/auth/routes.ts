@@ -1,53 +1,269 @@
+import {
+  AdminUpdateUserRequestSchema,
+  AUTH_ROUTES,
+  type AuthMeResponse,
+  ConfirmPasswordResetRequestSchema,
+  CreateInviteRequestSchema,
+  InviteCheckQuerySchema,
+  InviteIdParamSchema,
+  LoginRequestSchema,
+  type LogoutResponse,
+  RegisterRequestSchema,
+  UpdatePreferencesRequestSchema,
+  UserIdParamSchema,
+} from "@coherence/contracts";
 import { Hono } from "hono";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import type { z } from "zod";
 import type { AppEnv } from "../../config/env.js";
 import type { AppDatabase } from "../../db/client.js";
-import { type AppBindings, notImplemented } from "../../shared/context.js";
+import type { AppBindings, AppContext } from "../../shared/context.js";
+import { AppError } from "../../shared/errors.js";
+import {
+  createRateLimiter,
+  extractClientIp,
+  SlidingWindowRateLimiter,
+} from "../../shared/rate-limit.js";
+import { SESSION_COOKIE_NAME } from "../../shared/security.js";
+import { createRequireAuth, getAuthUser, requireAdmin } from "./middleware.js";
+import { DrizzleAuthRepository } from "./repository.js";
+import { DefaultAuthService } from "./service.js";
+
+export interface AuthRateLimitOverrides {
+  login?: { windowMs?: number; maxRequests?: number };
+  register?: { windowMs?: number; maxRequests?: number };
+  checkInvite?: { windowMs?: number; maxRequests?: number };
+  confirmPasswordReset?: { windowMs?: number; maxRequests?: number };
+}
 
 export interface AuthRoutesDeps {
   db: AppDatabase;
   env: AppEnv;
+  rateLimitOverrides?: AuthRateLimitOverrides;
 }
 
-export function createAuthRoutes(_deps: AuthRoutesDeps): Hono<AppBindings> {
+async function parseJsonBody<TSchema extends z.ZodType>(
+  c: AppContext,
+  schema: TSchema,
+): Promise<z.infer<TSchema>> {
+  const contentType = c.req.header("content-type")?.toLowerCase() ?? "";
+  if (!contentType.includes("application/json")) {
+    throw new AppError(
+      415,
+      "VALIDATION_ERROR",
+      "Content-Type must be application/json.",
+    );
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = await c.req.json();
+  } catch {
+    throw new AppError(400, "VALIDATION_ERROR", "Malformed JSON request body.");
+  }
+
+  return schema.parse(rawBody);
+}
+
+function setSessionCookie(c: AppContext, token: string, env: AppEnv): void {
+  setCookie(c, SESSION_COOKIE_NAME, token, {
+    httpOnly: true,
+    secure: env.COOKIE_SECURE,
+    sameSite: "Lax",
+    path: "/",
+    maxAge: env.SESSION_TTL_DAYS * 86_400,
+  });
+}
+
+function clearSessionCookie(c: AppContext, env: AppEnv): void {
+  deleteCookie(c, SESSION_COOKIE_NAME, {
+    httpOnly: true,
+    secure: env.COOKIE_SECURE,
+    sameSite: "Lax",
+    path: "/",
+  });
+}
+
+export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AppBindings> {
   const router = new Hono<AppBindings>();
+  const repo = new DrizzleAuthRepository(deps.db);
+  const service = new DefaultAuthService(repo, deps.env);
+  const requireAuth = createRequireAuth(repo);
+  const trustProxy = deps.env.TRUST_PROXY;
 
-  router.post("/api/auth/login", (c) =>
-    notImplemented(c, "POST /api/auth/login"),
+  const loginIpLimiter = new SlidingWindowRateLimiter(
+    deps.rateLimitOverrides?.login?.windowMs ?? 15 * 60_000,
+    deps.rateLimitOverrides?.login?.maxRequests ?? 10,
   );
-  router.post("/api/auth/logout", (c) =>
-    notImplemented(c, "POST /api/auth/logout"),
-  );
-  router.get("/api/auth/me", (c) => notImplemented(c, "GET /api/auth/me"));
-  router.patch("/api/auth/me/preferences", (c) =>
-    notImplemented(c, "PATCH /api/auth/me/preferences"),
-  );
-  router.get("/api/auth/invites/check", (c) =>
-    notImplemented(c, "GET /api/auth/invites/check"),
-  );
-  router.post("/api/auth/register", (c) =>
-    notImplemented(c, "POST /api/auth/register"),
-  );
-  router.post("/api/auth/password-reset/confirm", (c) =>
-    notImplemented(c, "POST /api/auth/password-reset/confirm"),
+  const loginAccountLimiter = new SlidingWindowRateLimiter(
+    deps.rateLimitOverrides?.login?.windowMs ?? 15 * 60_000,
+    deps.rateLimitOverrides?.login?.maxRequests ?? 10,
   );
 
-  router.get("/api/admin/invites", (c) =>
-    notImplemented(c, "GET /api/admin/invites"),
+  const registerLimiter = createRateLimiter({
+    windowMs: deps.rateLimitOverrides?.register?.windowMs ?? 60 * 60_000,
+    maxRequests: deps.rateLimitOverrides?.register?.maxRequests ?? 5,
+    keyPrefix: "auth:register",
+    trustProxy,
+  });
+
+  const inviteCheckLimiter = createRateLimiter({
+    windowMs: deps.rateLimitOverrides?.checkInvite?.windowMs ?? 15 * 60_000,
+    maxRequests: deps.rateLimitOverrides?.checkInvite?.maxRequests ?? 15,
+    keyPrefix: "auth:invite-check",
+    trustProxy,
+  });
+
+  const passwordResetLimiter = createRateLimiter({
+    windowMs:
+      deps.rateLimitOverrides?.confirmPasswordReset?.windowMs ?? 15 * 60_000,
+    maxRequests:
+      deps.rateLimitOverrides?.confirmPasswordReset?.maxRequests ?? 5,
+    keyPrefix: "auth:pw-reset",
+    trustProxy,
+  });
+
+  router.post(AUTH_ROUTES.login, async (c) => {
+    const ipAddress = extractClientIp(c, trustProxy);
+    loginIpLimiter.consume(`auth:login:ip:${ipAddress}`);
+
+    const body = await parseJsonBody(c, LoginRequestSchema);
+    loginAccountLimiter.consume(
+      `auth:login:acct:${ipAddress}:${body.username}`,
+    );
+
+    const { response, sessionToken } = await service.login(body, {
+      ipAddress,
+      userAgent: c.req.header("user-agent") ?? null,
+    });
+    setSessionCookie(c, sessionToken, deps.env);
+    return c.json(response, 200);
+  });
+
+  router.post(AUTH_ROUTES.logout, async (c) => {
+    const rawToken = getCookie(c, SESSION_COOKIE_NAME);
+    await service.logout(rawToken);
+    clearSessionCookie(c, deps.env);
+    const body: LogoutResponse = { loggedOut: true };
+    return c.json(body, 200);
+  });
+
+  router.get(AUTH_ROUTES.me, requireAuth, async (c) => {
+    const user = getAuthUser(c);
+    const body: AuthMeResponse = await service.getMe(user.id);
+    return c.json(body, 200);
+  });
+
+  router.patch(AUTH_ROUTES.preferences, requireAuth, async (c) => {
+    const user = getAuthUser(c);
+    const body = await parseJsonBody(c, UpdatePreferencesRequestSchema);
+    const response = await service.updatePreferences(user.id, body);
+    return c.json(response, 200);
+  });
+
+  router.get(AUTH_ROUTES.checkInvite, inviteCheckLimiter, async (c) => {
+    const parsedQuery = InviteCheckQuerySchema.safeParse({
+      code: c.req.query("code"),
+    });
+    if (!parsedQuery.success) {
+      return c.json(
+        {
+          valid: false,
+          label: null,
+          requiresEmailMatch: false,
+          expiresAt: null,
+        },
+        200,
+      );
+    }
+    const response = await service.checkInvite(parsedQuery.data.code);
+    return c.json(response, 200);
+  });
+
+  router.post(AUTH_ROUTES.register, registerLimiter, async (c) => {
+    const body = await parseJsonBody(c, RegisterRequestSchema);
+    const ipAddress = extractClientIp(c, trustProxy);
+    const { response, sessionToken } = await service.registerWithInvite(body, {
+      ipAddress,
+      userAgent: c.req.header("user-agent") ?? null,
+    });
+    setSessionCookie(c, sessionToken, deps.env);
+    return c.json(response, 201);
+  });
+
+  router.post(
+    AUTH_ROUTES.confirmPasswordReset,
+    passwordResetLimiter,
+    async (c) => {
+      const body = await parseJsonBody(c, ConfirmPasswordResetRequestSchema);
+      const response = await service.confirmPasswordReset(body);
+      clearSessionCookie(c, deps.env);
+      return c.json(response, 200);
+    },
   );
-  router.post("/api/admin/invites", (c) =>
-    notImplemented(c, "POST /api/admin/invites"),
+
+  router.get(AUTH_ROUTES.adminInvites, requireAuth, requireAdmin, async (c) => {
+    const response = await service.listInvites();
+    return c.json(response, 200);
+  });
+
+  router.post(
+    AUTH_ROUTES.adminInvites,
+    requireAuth,
+    requireAdmin,
+    async (c) => {
+      const admin = getAuthUser(c);
+      const body = await parseJsonBody(c, CreateInviteRequestSchema);
+      const response = await service.createInvite(admin.id, body);
+      return c.json(response, 201);
+    },
   );
-  router.delete("/api/admin/invites/:inviteId", (c) =>
-    notImplemented(c, "DELETE /api/admin/invites/:inviteId"),
+
+  router.delete(
+    "/api/admin/invites/:inviteId",
+    requireAuth,
+    requireAdmin,
+    async (c) => {
+      const { inviteId } = InviteIdParamSchema.parse({
+        inviteId: c.req.param("inviteId"),
+      });
+      const response = await service.revokeInvite(inviteId);
+      return c.json(response, 200);
+    },
   );
-  router.get("/api/admin/users", (c) =>
-    notImplemented(c, "GET /api/admin/users"),
+
+  router.get(AUTH_ROUTES.adminUsers, requireAuth, requireAdmin, async (c) => {
+    const response = await service.listUsers();
+    return c.json(response, 200);
+  });
+
+  router.patch(
+    "/api/admin/users/:userId",
+    requireAuth,
+    requireAdmin,
+    async (c) => {
+      const admin = getAuthUser(c);
+      const { userId } = UserIdParamSchema.parse({
+        userId: c.req.param("userId"),
+      });
+      const body = await parseJsonBody(c, AdminUpdateUserRequestSchema);
+      const response = await service.updateUser(admin.id, userId, body);
+      return c.json(response, 200);
+    },
   );
-  router.patch("/api/admin/users/:userId", (c) =>
-    notImplemented(c, "PATCH /api/admin/users/:userId"),
-  );
-  router.post("/api/admin/users/:userId/password-reset", (c) =>
-    notImplemented(c, "POST /api/admin/users/:userId/password-reset"),
+
+  router.post(
+    "/api/admin/users/:userId/password-reset",
+    requireAuth,
+    requireAdmin,
+    async (c) => {
+      const admin = getAuthUser(c);
+      const { userId } = UserIdParamSchema.parse({
+        userId: c.req.param("userId"),
+      });
+      const response = await service.createPasswordResetLink(admin.id, userId);
+      return c.json(response, 201);
+    },
   );
 
   return router;
