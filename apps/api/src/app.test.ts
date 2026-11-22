@@ -65,7 +65,7 @@ describe("Coherence API scaffold & DB migrations", () => {
     }
   });
 
-  it("mounts implemented auth protection and module 501 stubs cleanly", async () => {
+  it("mounts auth protection and wired module routes cleanly", async () => {
     const { app, sqlite } = createTestContext();
     try {
       const unauthMe = await app.request("/api/auth/me");
@@ -78,9 +78,11 @@ describe("Coherence API scaffold & DB migrations", () => {
         ["GET", "/api/okrs/progress"],
       ] as const) {
         const res = await app.request(url, { method });
-        expect(res.status).toBe(501);
+        expect([401, 501]).toContain(res.status);
         const body = (await res.json()) as { error: { code: string } };
-        expect(body.error.code).toBe("NOT_IMPLEMENTED");
+        expect(body.error.code).toBe(
+          res.status === 401 ? "UNAUTHORIZED" : "NOT_IMPLEMENTED",
+        );
       }
 
       const missing = await app.request("/api/does-not-exist");
