@@ -1,0 +1,402 @@
+import {
+  STARTER_SPEC,
+  type SystemPatchItem,
+  type SystemSpec,
+  type WeeklyBlock,
+  type WeeklyReviewRecord,
+  type WeeklySummary,
+} from "@coherence/contracts";
+import { describe, expect, it } from "vitest";
+import {
+  buildTodayDraftKey,
+  CAL_END_MIN,
+  CAL_START_MIN,
+  compareKrId,
+  computeDraggedStartMin,
+  computeMveSharePct,
+  computePatchEmpiricalDelta,
+  computeScheduleAdvisories,
+  currentIsoWeekId,
+  findHabitDependencies,
+  findKrDependencies,
+  getIsoWeekDates,
+  minToTime,
+  nextAvailableId,
+  nextAvailableKrId,
+  PX_PER_HOUR,
+  parseImportJsonText,
+  resolveLocalTodayIso,
+  shiftIsoDate,
+  shiftIsoWeekId,
+  snap15,
+  timeToMin,
+  validateSchedulePlacement,
+} from "./tracking-helpers.js";
+
+describe("tracking-helpers", () => {
+  describe("timezone & ISO calendar helpers", () => {
+    it("resolves today ISO in user timezone without UTC drift", () => {
+      // 23:30 UTC on March 28 is March 29 in Berlin, March 28 in New York
+      const instant = new Date("2026-03-28T23:30:00.000Z");
+      expect(resolveLocalTodayIso("Europe/Berlin", instant)).toBe("2026-03-29");
+      expect(resolveLocalTodayIso("America/New_York", instant)).toBe(
+        "2026-03-28",
+      );
+      expect(resolveLocalTodayIso("Asia/Tokyo", instant)).toBe("2026-03-29");
+      expect(resolveLocalTodayIso("Invalid/Zone", instant)).toBe("2026-03-29");
+    });
+
+    it("shifts ISO dates across leap years and month boundaries", () => {
+      expect(shiftIsoDate("2024-02-28", 1)).toBe("2024-02-29");
+      expect(shiftIsoDate("2024-03-01", -1)).toBe("2024-02-29");
+      expect(shiftIsoDate("2026-12-31", 1)).toBe("2027-01-01");
+      expect(shiftIsoDate("2026-01-01", -1)).toBe("2025-12-31");
+    });
+
+    it("computes ISO week IDs, 7-day bounds, and week shifts across year boundaries", () => {
+      expect(currentIsoWeekId("2026-03-11")).toBe("2026-W11");
+      expect(currentIsoWeekId("2020-12-31")).toBe("2020-W53");
+      expect(currentIsoWeekId("2025-12-29")).toBe("2026-W01");
+      expect(getIsoWeekDates("2026-W11")).toEqual([
+        "2026-03-09",
+        "2026-03-10",
+        "2026-03-11",
+        "2026-03-12",
+        "2026-03-13",
+        "2026-03-14",
+        "2026-03-15",
+      ]);
+      expect(shiftIsoWeekId("2026-W01", -1)).toBe("2025-W52");
+      expect(shiftIsoWeekId("2026-W53", 1)).toBe("2027-W01");
+    });
+  });
+
+  describe("time, KR sorting & drag grab-offset math", () => {
+    it("sorts KR IDs numerically rather than lexicographically", () => {
+      const sorted = ["KR 1.10", "KR 2.1", "KR 1.2", "KR 1.1"].sort(
+        compareKrId,
+      );
+      expect(sorted).toEqual(["KR 1.1", "KR 1.2", "KR 1.10", "KR 2.1"]);
+    });
+
+    it("converts and snaps 15-minute times accurately", () => {
+      expect(timeToMin("07:30")).toBe(450);
+      expect(minToTime(450)).toBe("07:30");
+      expect(snap15(458)).toBe(465);
+      expect(snap15(457)).toBe(450);
+    });
+
+    it("accounts for grabOffsetPx during drag so blocks do not jump to cursor", () => {
+      const colTopPx = 100;
+      const grabOffsetPx = 22; // grabbed half an hour into the block
+      const durationMin = 60;
+      // Block top at 10:00 => relY = 3 * PX_PER_HOUR = 132px; pointerY = 100 + 132 + 22 = 254
+      const startMin = computeDraggedStartMin(
+        254,
+        colTopPx,
+        grabOffsetPx,
+        durationMin,
+      );
+      expect(startMin).toBe(10 * 60);
+
+      // Clamps to CAL_START_MIN at top and CAL_END_MIN - durationMin at bottom
+      expect(computeDraggedStartMin(50, colTopPx, 0, durationMin)).toBe(
+        CAL_START_MIN,
+      );
+      expect(
+        computeDraggedStartMin(50 + 25 * PX_PER_HOUR, colTopPx, 0, durationMin),
+      ).toBe(CAL_END_MIN - durationMin);
+    });
+  });
+
+  describe("schedule validation & advisories", () => {
+    const physicalHigh: WeeklyBlock = {
+      id: "BLK-01",
+      day: "MON",
+      start_time: "08:00",
+      end_time: "09:00",
+      title: "Sprint",
+      parent_kr: "KR 1.1",
+      category: "PHYSICAL",
+      energy_level: "HIGH",
+    };
+
+    it("rejects overlaps, <15m duration, and Law 3 orthogonality violations", () => {
+      expect(
+        validateSchedulePlacement([physicalHigh], {
+          ...physicalHigh,
+          id: "BLK-02",
+          start_time: "08:30",
+          end_time: "09:30",
+        }),
+      ).toEqual({ kind: "overlap", conflictBlockId: "BLK-01" });
+
+      expect(
+        validateSchedulePlacement([physicalHigh], {
+          ...physicalHigh,
+          id: "BLK-02",
+          start_time: "09:00",
+          end_time: "09:10",
+        }),
+      ).toEqual({ kind: "min_duration", conflictBlockId: "BLK-02" });
+
+      expect(
+        validateSchedulePlacement([physicalHigh], {
+          id: "BLK-02",
+          day: "MON",
+          start_time: "09:10",
+          end_time: "10:10",
+          title: "Deep Work",
+          parent_kr: "KR 2.2",
+          category: "DEEP_WORK",
+          energy_level: "HIGH",
+        }),
+      ).toEqual({ kind: "law3_orthogonality", conflictBlockId: "BLK-01" });
+
+      // 15m recovery gap satisfies Law 3
+      expect(
+        validateSchedulePlacement([physicalHigh], {
+          id: "BLK-02",
+          day: "MON",
+          start_time: "09:15",
+          end_time: "10:15",
+          title: "Deep Work",
+          parent_kr: "KR 2.2",
+          category: "DEEP_WORK",
+          energy_level: "HIGH",
+        }),
+      ).toBeNull();
+    });
+
+    it("emits non-blocking advisories for ultradian gaps, weekly load budget, and late HIGH blocks", () => {
+      const spec: SystemSpec = {
+        ...STARTER_SPEC,
+        system_state: {
+          ...STARTER_SPEC.system_state,
+          weekly_load_hours: 3,
+        },
+        weekly_schedule: [
+          {
+            id: "BLK-01",
+            day: "MON",
+            start_time: "09:00",
+            end_time: "11:00",
+            title: "Deep Work 1",
+            parent_kr: "KR 2.2",
+            category: "DEEP_WORK",
+            energy_level: "HIGH",
+          },
+          {
+            id: "BLK-02",
+            day: "MON",
+            start_time: "11:05",
+            end_time: "13:05",
+            title: "Academic Study",
+            parent_kr: "KR 2.1",
+            category: "ACADEMIC",
+            energy_level: "HIGH",
+          },
+          {
+            id: "BLK-03",
+            day: "TUE",
+            start_time: "21:15",
+            end_time: "22:00",
+            title: "Late Intense Session",
+            parent_kr: "KR 1.1",
+            category: "PHYSICAL",
+            energy_level: "HIGH",
+          },
+        ],
+      };
+
+      const advisories = computeScheduleAdvisories(spec);
+      expect(advisories).toEqual(
+        expect.arrayContaining([
+          {
+            kind: "ultradian_gap",
+            day: "MON",
+            firstBlockId: "BLK-01",
+            secondBlockId: "BLK-02",
+            gapMin: 5,
+          },
+          {
+            kind: "late_evening_high",
+            day: "TUE",
+            blockId: "BLK-03",
+            startTime: "21:15",
+          },
+          {
+            kind: "weekly_load_exceeded",
+            scheduledHours: 4.8,
+            budgetHours: 3,
+          },
+        ]),
+      );
+    });
+  });
+
+  describe("dependency guards, ID generation, MVE & empirical patch deltas", () => {
+    it("detects KR and habit dependencies before deletion", () => {
+      expect(findKrDependencies(STARTER_SPEC, "KR 1.1")).toEqual({
+        habitIds: ["HAB-01"],
+        blockIds: ["BLK-02"],
+        isLastKrInObjective: false,
+      });
+      expect(findKrDependencies(STARTER_SPEC, "KR 3.1")).toEqual({
+        habitIds: ["HAB-05"],
+        blockIds: ["BLK-04"],
+        isLastKrInObjective: true,
+      });
+      expect(findHabitDependencies(STARTER_SPEC, "HAB-01")).toEqual({
+        isPrimaryInvariant: true,
+        isLastHabit: false,
+      });
+      expect(findHabitDependencies(STARTER_SPEC, "HAB-02")).toEqual({
+        isPrimaryInvariant: false,
+        isLastHabit: false,
+      });
+    });
+
+    it("generates monotonic next available IDs", () => {
+      expect(nextAvailableId(["HAB-01", "HAB-05", "HAB-03"], "HAB-")).toBe(
+        "HAB-06",
+      );
+      expect(nextAvailableKrId(["KR 1.1", "KR 1.2", "KR 2.1"], "O1")).toBe(
+        "KR 1.3",
+      );
+    });
+
+    it("computes MVE share percentage and empirical next-week patch deltas", () => {
+      expect(computeMveSharePct(0, 0)).toBeNull();
+      expect(computeMveSharePct(3, 1)).toBe(25);
+
+      const patch: SystemPatchItem = {
+        id: 1,
+        weekId: "2026-W10",
+        habitId: "HAB-02",
+        rootCause: "FRICTION",
+        systemPatch: "Put walking shoes by the door.",
+        status: "APPLIED",
+        createdAt: "2026-03-08T18:00:00Z",
+        updatedAt: "2026-03-08T18:00:00Z",
+      };
+
+      const reviews: WeeklyReviewRecord[] = [
+        {
+          weekId: "2026-W10",
+          submittedAt: "2026-03-08T18:00:00Z",
+          payload: {
+            weekId: "2026-W10",
+            habitRates: [
+              {
+                habitId: "HAB-02",
+                name: "Daily Walk",
+                parentKr: "KR 1.2",
+                completedCount: 2,
+                fullCount: 1,
+                mveCount: 1,
+                targetDays: 6,
+                ratePct: 33.3,
+                needsDebug: true,
+              },
+            ],
+            diagnostics: [
+              {
+                habitId: "HAB-02",
+                rootCause: "FRICTION",
+                systemPatch: "Put walking shoes by the door.",
+              },
+            ],
+            reflectionNote: "",
+            recoveryCompleted: true,
+          },
+        },
+      ];
+
+      const nextWeekSummary: WeeklySummary = {
+        weekId: "2026-W11",
+        startDate: "2026-03-09",
+        endDate: "2026-03-15",
+        averageRatePct: 80,
+        primaryInvariant: null,
+        antiGoalBreaches: 0,
+        habitRates: [
+          {
+            habitId: "HAB-02",
+            name: "Daily Walk",
+            parentKr: "KR 1.2",
+            completedCount: 5,
+            fullCount: 4,
+            mveCount: 1,
+            targetDays: 6,
+            ratePct: 83.3,
+            needsDebug: false,
+          },
+        ],
+      };
+
+      expect(
+        computePatchEmpiricalDelta(patch, reviews, nextWeekSummary),
+      ).toEqual({
+        baselineRatePct: 33.3,
+        nextWeekId: "2026-W11",
+        nextRatePct: 83.3,
+        deltaPct: 50,
+      });
+    });
+  });
+
+  describe("parseImportJsonText", () => {
+    it("parses valid v2.0 and legacy export bundles and rejects invalid JSON", () => {
+      const v2Text = JSON.stringify({
+        exportVersion: "2.0",
+        exportedAt: "2026-03-10T10:00:00Z",
+        spec: STARTER_SPEC,
+        dailyLogs: [],
+        antiGoalLogs: [],
+        weeklyReviews: [],
+        systemPatches: [],
+      });
+      const v2Parsed = parseImportJsonText(v2Text);
+      expect(v2Parsed.ok).toBe(true);
+      if (v2Parsed.ok) {
+        expect(v2Parsed.summary.kind).toBe("v2");
+        expect(v2Parsed.summary.cycleId).toBe("STARTER-Q1");
+      }
+
+      const legacyText = JSON.stringify({
+        profile_id: "demo",
+        spec: STARTER_SPEC,
+        daily_logs: [
+          {
+            log_date: "2026-03-09",
+            habit_id: "HAB-01",
+            status: "FULL",
+          },
+        ],
+      });
+      const legacyParsed = parseImportJsonText(legacyText);
+      expect(legacyParsed.ok).toBe(true);
+      if (legacyParsed.ok) {
+        expect(legacyParsed.summary.kind).toBe("legacy");
+        expect(legacyParsed.summary.dailyLogsCount).toBe(1);
+      }
+
+      expect(parseImportJsonText("{broken").ok).toBe(false);
+      expect(parseImportJsonText(JSON.stringify({ foo: "bar" })).ok).toBe(
+        false,
+      );
+    });
+  });
+
+  describe("today draft key isolation", () => {
+    it("isolates draft keys across dates and habits", () => {
+      const monKey = buildTodayDraftKey("2026-03-09", "HAB-01");
+      const tueKey = buildTodayDraftKey("2026-03-10", "HAB-01");
+      const otherHabitKey = buildTodayDraftKey("2026-03-09", "HAB-02");
+      expect(monKey).toBe("2026-03-09:HAB-01");
+      expect(monKey).not.toBe(tueKey);
+      expect(monKey).not.toBe(otherHabitKey);
+    });
+  });
+});
