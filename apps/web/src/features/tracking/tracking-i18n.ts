@@ -1,0 +1,859 @@
+import type {
+  BlockCategory,
+  EnergyLevel,
+  Locale,
+  PatchStatus,
+  RootCause,
+} from "@coherence/contracts";
+import { LOCALE_TAGS } from "../../lib/i18n.js";
+import { useAuthMe } from "../auth/index.js";
+
+export interface TrackingCopy {
+  common: {
+    loading: string;
+    errorLoad: string;
+    noSpecTitle: string;
+    noSpecDesc: string;
+    save: string;
+    saving: string;
+    cancel: string;
+    edit: string;
+    delete: string;
+    close: string;
+    todayBtn: string;
+    notConfigured: string;
+    none: string;
+  };
+  kpi: {
+    weeklyRate: string;
+    mveShareLabel: string;
+    fullLabel: string;
+    primaryInvariant: string;
+    invariantMinPrefix: string;
+    openPatches: string;
+    dateNav: string;
+  };
+  today: {
+    title: string;
+    prevDay: string;
+    nextDay: string;
+    openCalendar: string;
+    addHabit: string;
+    priorityPrefix: string;
+    streakDays: string;
+    targetPerWeek: string;
+    trigger: string;
+    action: string;
+    mve: string;
+    friction: string;
+    detailsToggle: string;
+    noteDurationToggle: string;
+    durationLabel: string;
+    noteLabel: string;
+    notePlaceholder: string;
+    saveLog: string;
+    fullBtn: string;
+    mveBtn: string;
+    missedBtn: string;
+    antiGoalsTitle: string;
+    antiGoalClean: string;
+    antiGoalBreach: string;
+    noHabits: string;
+  };
+  week: {
+    title: string;
+    subtitle: string;
+    addBlock: string;
+    advisoriesTitle: string;
+    advisoryUltradian: string;
+    advisoryWeeklyLoad: string;
+    advisoryLateHigh: string;
+    errOverlap: string;
+    errLaw3: string;
+    errMinDuration: string;
+    categories: Record<BlockCategory, string>;
+    energies: Record<EnergyLevel, string>;
+    statusPlanned: string;
+    clickToAdd: string;
+  };
+  coherence: {
+    title: string;
+    zeroOrphans: string;
+    invariantsTitle: string;
+    visionTitle: string;
+    antiGoalsTitle: string;
+    graphTitle: string;
+    addKr: string;
+    addHabit: string;
+    habitsLabel: string;
+    blocksLabel: string;
+    logsLabel: string;
+    antiGoalsLabel: string;
+    reviewsLabel: string;
+    patchesLabel: string;
+    target90dShort: string;
+    weeklyTargetShort: string;
+    yamlTitle: string;
+    yamlDryRun: string;
+    yamlSave: string;
+    yamlValidMsg: string;
+    revisionsTitle: string;
+    noRevisions: string;
+    loadRevision: string;
+    exportImportTitle: string;
+    exportJson: string;
+    exportYaml: string;
+    importJsonLabel: string;
+    importYamlLabel: string;
+    importPreview: string;
+    confirmReplaceAll: string;
+    confirmReplaceAllWarning: string;
+    importSuccess: string;
+    invalidImportFile: string;
+  };
+  review: {
+    title: string;
+    prevWeek: string;
+    nextWeek: string;
+    currentWeek: string;
+    habitCol: string;
+    krCol: string;
+    actualTargetCol: string;
+    qualityCol: string;
+    rateCol: string;
+    mveHighWarn: string;
+    diagnosticsTitle: string;
+    diagnosticsRequiredHint: string;
+    rootCauseLabel: string;
+    rootCauses: Record<RootCause, string>;
+    systemPatchLabel: string;
+    systemPatchPlaceholder: string;
+    systemPatchMinLen: string;
+    reflectionLabel: string;
+    reflectionPlaceholder: string;
+    recoveryLabel: string;
+    submitBtn: string;
+    savedBanner: string;
+    patchLogTitle: string;
+    noPatches: string;
+    weekCol: string;
+    causeCol: string;
+    patchCol: string;
+    empiricalDeltaCol: string;
+    statusCol: string;
+    pendingNextWeek: string;
+    patchStatuses: Record<PatchStatus, string>;
+  };
+  modals: {
+    blockAddTitle: string;
+    blockEditTitle: string;
+    blockTitleLabel: string;
+    dayLabel: string;
+    startLabel: string;
+    endLabel: string;
+    categoryLabel: string;
+    energyLabel: string;
+    parentKrLabel: string;
+    habitAddTitle: string;
+    habitEditTitle: string;
+    habitNameLabel: string;
+    habitTriggerLabel: string;
+    habitActionLabel: string;
+    habitDurationLabel: string;
+    habitMveLabel: string;
+    habitWeeklyDaysLabel: string;
+    habitFrictionLabel: string;
+    krAddTitle: string;
+    krEditTitle: string;
+    krIdLabel: string;
+    krTitleLabel: string;
+    krTarget90dLabel: string;
+    krWeeklyTargetLabel: string;
+    krUnitLabel: string;
+    deleteTitle: string;
+    deleteConfirmMsg: string;
+    deleteBlockedLastKr: string;
+    deleteBlockedLastHabit: string;
+    deleteBlockedPrimaryInvariant: string;
+    deleteBlockedDependencies: string;
+    calendarTitle: string;
+    prevMonth: string;
+    nextMonth: string;
+  };
+}
+
+const DAY_LABELS: Record<Locale, readonly string[]> = {
+  de: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
+  en: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+  es: ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"],
+};
+
+const FULL_DAY_NAMES: Record<Locale, readonly string[]> = {
+  de: [
+    "Montag",
+    "Dienstag",
+    "Mittwoch",
+    "Donnerstag",
+    "Freitag",
+    "Samstag",
+    "Sonntag",
+  ],
+  en: [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+  ],
+  es: [
+    "Lunes",
+    "Martes",
+    "Miércoles",
+    "Jueves",
+    "Viernes",
+    "Sábado",
+    "Domingo",
+  ],
+};
+
+const TRACKING_DICT: Record<Locale, TrackingCopy> = {
+  de: {
+    common: {
+      loading: "Lade Tracking-Daten...",
+      errorLoad: "Daten konnten nicht geladen werden.",
+      noSpecTitle: "Keine System-Spezifikation gefunden",
+      noSpecDesc:
+        "Bitte speichere oder importiere eine gültige YAML-Spezifikation im Tab Kohärenz.",
+      save: "Speichern",
+      saving: "Speichere...",
+      cancel: "Abbrechen",
+      edit: "Bearbeiten",
+      delete: "Löschen",
+      close: "Schließen",
+      todayBtn: "Heute",
+      notConfigured: "Nicht konfiguriert",
+      none: "Keine",
+    },
+    kpi: {
+      weeklyRate: "Wochen-Quote",
+      mveShareLabel: "MVE",
+      fullLabel: "Voll",
+      primaryInvariant: "Primäre Invariante",
+      invariantMinPrefix: "Min.",
+      openPatches: "Offene Patches",
+      dateNav: "Datum",
+    },
+    today: {
+      title: "Tages-Execution",
+      prevDay: "Vorheriger Tag",
+      nextDay: "Nächster Tag",
+      openCalendar: "Kalender öffnen",
+      addHabit: "+ Habit",
+      priorityPrefix: "P",
+      streakDays: "Tage Serie",
+      targetPerWeek: "x/Woche",
+      trigger: "Trigger",
+      action: "Aktion",
+      mve: "Minimal-Version (MVE)",
+      friction: "Friktions-Design",
+      detailsToggle: "Trigger & MVE",
+      noteDurationToggle: "Notiz / Dauer",
+      durationLabel: "Dauer (Minuten)",
+      noteLabel: "Notiz",
+      notePlaceholder: "Kontext, Energie oder Beobachtung...",
+      saveLog: "Log mit Notiz speichern",
+      fullBtn: "Voll",
+      mveBtn: "MVE",
+      missedBtn: "Verpasst",
+      antiGoalsTitle: "Anti-Ziele (Grenzen schützen)",
+      antiGoalClean: "Sauber",
+      antiGoalBreach: "Verstoß",
+      noHabits: "Keine Habits definiert.",
+    },
+    week: {
+      title: "Ebene 4: Wochen-Architektur",
+      subtitle:
+        "Ziehen zum Verschieben (15-Min-Raster) · Klick auf Block zum Bearbeiten · Klick auf Slot zum Hinzufügen",
+      addBlock: "+ Block",
+      advisoriesTitle: "Architektur-Hinweise (nicht blockierend)",
+      advisoryUltradian:
+        "Ultradian-Puffer (< 15 Min.) zwischen zwei HIGH-Energie-Fokusblöcken",
+      advisoryWeeklyLoad: "Geplante Wochenlast überschreitet das Budget",
+      advisoryLateHigh:
+        "Später HIGH-Energie-Block ab 21:00 Uhr (Schlaf-Risiko)",
+      errOverlap: "Zeit-Überlappung mit Block",
+      errLaw3:
+        "Gesetz-3-Verletzung: HIGH-Fokus (DEEP_WORK) direkt (< 15 Min.) nach HIGH-Sport (PHYSICAL).",
+      errMinDuration: "Mindestdauer beträgt 15 Minuten.",
+      categories: {
+        DEEP_WORK: "Deep Work",
+        ACADEMIC: "Akademik",
+        PHYSICAL: "Physisch",
+        LANGUAGE: "Sprache",
+        RECOVERY: "Erholung",
+      },
+      energies: {
+        HIGH: "Hoch",
+        MEDIUM: "Mittel",
+        LOW: "Niedrig",
+      },
+      statusPlanned: "Orthogonalität geprüft",
+      clickToAdd: "Slot hinzufügen",
+    },
+    coherence: {
+      title: "Vertikale Kohärenz (5 Ebenen)",
+      zeroOrphans: "0 WAISEN-TASKS",
+      invariantsTitle: "Ebene 1: Invarianten",
+      visionTitle: "Ebene 2: Makro-Vision",
+      antiGoalsTitle: "Anti-Ziele",
+      graphTitle: "Ebene 3 → Ebene 5 Kohärenz-Graph",
+      addKr: "+ Key Result",
+      addHabit: "+ Habit",
+      habitsLabel: "Habits",
+      blocksLabel: "Wochen-Blöcke",
+      logsLabel: "Logs",
+      antiGoalsLabel: "Anti-Ziele",
+      reviewsLabel: "Reviews",
+      patchesLabel: "Patches",
+      target90dShort: "90T-Ziel",
+      weeklyTargetShort: "Woche",
+      yamlTitle: "Deklarative YAML-Spezifikation",
+      yamlDryRun: "Dry-Run Validierung",
+      yamlSave: "Validieren & Speichern",
+      yamlValidMsg: "Gültige Spezifikation",
+      revisionsTitle: "Spec-Revisionen",
+      noRevisions: "Noch keine Revisionen gespeichert.",
+      loadRevision: "In Editor laden",
+      exportImportTitle: "Export & Import",
+      exportJson: "JSON-Backup exportieren (v2.0)",
+      exportYaml: "YAML herunterladen",
+      importJsonLabel: "JSON / Legacy-Backup importieren (Ersetzt alle Daten)",
+      importYamlLabel: "YAML-Spec importieren (Logs bleiben erhalten)",
+      importPreview: "Vorschau",
+      confirmReplaceAll: "Alle Nutzerdaten ersetzen & importieren",
+      confirmReplaceAllWarning:
+        "Achtung: Alle bestehenden Logs, Reviews und Patches werden durch dieses Backup ersetzt.",
+      importSuccess: "Import erfolgreich durchgeführt.",
+      invalidImportFile: "Ungültiges JSON-Backup-Format.",
+    },
+    review: {
+      title: "Weekly Review & 70-%-Debugger",
+      prevWeek: "Vorherige Woche",
+      nextWeek: "Nächste Woche",
+      currentWeek: "Aktuelle Woche",
+      habitCol: "Habit",
+      krCol: "Parent KR",
+      actualTargetCol: "Ist / Soll",
+      qualityCol: "Ausführungs-Qualität",
+      rateCol: "Quote",
+      mveHighWarn: "Hoher MVE-Anteil (> 50 %)",
+      diagnosticsTitle: "70-%-Debugger (Pflicht bei Quote < 70 %)",
+      diagnosticsRequiredHint:
+        "Jedes Habit unter 70 % benötigt eine Ursache und einen konkreten System-Patch (min. 5 Zeichen).",
+      rootCauseLabel: "Ursache",
+      rootCauses: {
+        FRICTION: "Friktion / Einstiegshürde",
+        ENERGY_COLLISION: "Energie-Kollision",
+        GOAL_CONFLICT: "Ziel-Konflikt / Überlastung",
+      },
+      systemPatchLabel: "System-Patch",
+      systemPatchPlaceholder:
+        "Konkrete Umgebungs- oder Zeitplan-Änderung (min. 5 Zeichen)...",
+      systemPatchMinLen: "Mindestens 5 Zeichen erforderlich.",
+      reflectionLabel: "Wochen-Reflexion & Erkenntnisse",
+      reflectionPlaceholder:
+        "Was hat funktioniert? Welche Erkenntnisse aus Fokus, Studium oder Training nimmst du mit?",
+      recoveryLabel:
+        "Geschützte Erholungszeit (Selfcare / Reset) eingeplant oder durchgeführt",
+      submitBtn: "Weekly Review speichern",
+      savedBanner: "Weekly Review gespeichert.",
+      patchLogTitle: "System-Patch-Lifecycle (OPEN → APPLIED → VERIFIED)",
+      noPatches: "Noch keine System-Patches vorhanden.",
+      weekCol: "Woche",
+      causeCol: "Ursache",
+      patchCol: "System-Patch",
+      empiricalDeltaCol: "Folgewochen-Delta",
+      statusCol: "Status",
+      pendingNextWeek: "Folgewoche ausstehend",
+      patchStatuses: {
+        OPEN: "OPEN",
+        APPLIED: "APPLIED",
+        VERIFIED: "VERIFIED",
+      },
+    },
+    modals: {
+      blockAddTitle: "Wochenblock hinzufügen",
+      blockEditTitle: "Wochenblock bearbeiten",
+      blockTitleLabel: "Titel",
+      dayLabel: "Wochentag",
+      startLabel: "Startzeit",
+      endLabel: "Endzeit",
+      categoryLabel: "Kategorie",
+      energyLabel: "Energie-Level",
+      parentKrLabel: "Parent Key Result",
+      habitAddTitle: "Atomares Habit hinzufügen",
+      habitEditTitle: "Atomares Habit bearbeiten",
+      habitNameLabel: "Name",
+      habitTriggerLabel: "Trigger (Auslöser)",
+      habitActionLabel: "Konkrete Aktion",
+      habitDurationLabel: "Dauer (Minuten)",
+      habitMveLabel: "Minimal Viable Execution (MVE)",
+      habitWeeklyDaysLabel: "Wochen-Ziel (Tage 1–7)",
+      habitFrictionLabel: "Friktions-Design",
+      krAddTitle: "Key Result hinzufügen",
+      krEditTitle: "Key Result bearbeiten",
+      krIdLabel: "KR-ID",
+      krTitleLabel: "Titel",
+      krTarget90dLabel: "90-Tage-Ziel",
+      krWeeklyTargetLabel: "Wochen-Ziel",
+      krUnitLabel: "Einheit",
+      deleteTitle: "Eintrag löschen?",
+      deleteConfirmMsg:
+        "Soll dieses Element dauerhaft aus der System-Spezifikation entfernt werden?",
+      deleteBlockedLastKr:
+        "Mindestens ein Key Result muss pro Objective erhalten bleiben.",
+      deleteBlockedLastHabit:
+        "Mindestens ein Habit muss in der Spezifikation erhalten bleiben.",
+      deleteBlockedPrimaryInvariant:
+        "Dieses Habit ist als primäre Invariante konfiguriert und kann nicht gelöscht werden.",
+      deleteBlockedDependencies:
+        "Löschen blockiert: Es existieren noch verknüpfte Elemente",
+      calendarTitle: "Datum wählen",
+      prevMonth: "Vorheriger Monat",
+      nextMonth: "Nächster Monat",
+    },
+  },
+  en: {
+    common: {
+      loading: "Loading tracking data...",
+      errorLoad: "Failed to load tracking data.",
+      noSpecTitle: "No system specification found",
+      noSpecDesc:
+        "Save or import a valid YAML specification in the Coherence tab.",
+      save: "Save",
+      saving: "Saving...",
+      cancel: "Cancel",
+      edit: "Edit",
+      delete: "Delete",
+      close: "Close",
+      todayBtn: "Today",
+      notConfigured: "Not configured",
+      none: "None",
+    },
+    kpi: {
+      weeklyRate: "Weekly Rate",
+      mveShareLabel: "MVE",
+      fullLabel: "Full",
+      primaryInvariant: "Primary Invariant",
+      invariantMinPrefix: "Min.",
+      openPatches: "Open Patches",
+      dateNav: "Date",
+    },
+    today: {
+      title: "Daily Execution",
+      prevDay: "Previous day",
+      nextDay: "Next day",
+      openCalendar: "Open calendar",
+      addHabit: "+ Habit",
+      priorityPrefix: "P",
+      streakDays: "d streak",
+      targetPerWeek: "x/week",
+      trigger: "Trigger",
+      action: "Action",
+      mve: "Minimal Version (MVE)",
+      friction: "Friction Design",
+      detailsToggle: "Trigger & MVE",
+      noteDurationToggle: "Note / Duration",
+      durationLabel: "Duration (minutes)",
+      noteLabel: "Note",
+      notePlaceholder: "Context, energy, or observation...",
+      saveLog: "Save log with note",
+      fullBtn: "Full",
+      mveBtn: "MVE",
+      missedBtn: "Missed",
+      antiGoalsTitle: "Anti-Goals (Protect Boundaries)",
+      antiGoalClean: "Clean",
+      antiGoalBreach: "Breach",
+      noHabits: "No habits defined.",
+    },
+    week: {
+      title: "Layer 4: Weekly Architecture",
+      subtitle:
+        "Drag to reschedule (15m snap) · Click block to edit · Click empty slot to add",
+      addBlock: "+ Block",
+      advisoriesTitle: "Architecture Advisories (non-blocking)",
+      advisoryUltradian:
+        "Ultradian recovery gap (< 15m) between two HIGH-energy cognitive blocks",
+      advisoryWeeklyLoad: "Scheduled weekly hours exceed configured budget",
+      advisoryLateHigh:
+        "Late HIGH-energy block starting at or after 21:00 (sleep risk)",
+      errOverlap: "Time overlap with block",
+      errLaw3:
+        "Law 3 violation: HIGH-energy DEEP_WORK cannot start within 15m of HIGH-energy PHYSICAL.",
+      errMinDuration: "Minimum block duration is 15 minutes.",
+      categories: {
+        DEEP_WORK: "Deep Work",
+        ACADEMIC: "Academic",
+        PHYSICAL: "Physical",
+        LANGUAGE: "Language",
+        RECOVERY: "Recovery",
+      },
+      energies: {
+        HIGH: "High",
+        MEDIUM: "Medium",
+        LOW: "Low",
+      },
+      statusPlanned: "Orthogonality validated",
+      clickToAdd: "Add block",
+    },
+    coherence: {
+      title: "Vertical Coherence (5 Layers)",
+      zeroOrphans: "0 ORPHAN TASKS",
+      invariantsTitle: "Layer 1: Invariants",
+      visionTitle: "Layer 2: Macro Vision",
+      antiGoalsTitle: "Anti-Goals",
+      graphTitle: "Layer 3 → Layer 5 Coherence Graph",
+      addKr: "+ Key Result",
+      addHabit: "+ Habit",
+      habitsLabel: "Habits",
+      blocksLabel: "Weekly Blocks",
+      logsLabel: "Logs",
+      antiGoalsLabel: "Anti-Goals",
+      reviewsLabel: "Reviews",
+      patchesLabel: "Patches",
+      target90dShort: "90d Target",
+      weeklyTargetShort: "Weekly",
+      yamlTitle: "Declarative YAML Specification",
+      yamlDryRun: "Dry-Run Validate",
+      yamlSave: "Validate & Save",
+      yamlValidMsg: "Specification valid",
+      revisionsTitle: "Spec Revisions",
+      noRevisions: "No revisions saved yet.",
+      loadRevision: "Load into Editor",
+      exportImportTitle: "Export & Import",
+      exportJson: "Export JSON Backup (v2.0)",
+      exportYaml: "Download YAML",
+      importJsonLabel: "Import JSON / Legacy Backup (Replaces all data)",
+      importYamlLabel: "Import YAML Spec (Preserves logs)",
+      importPreview: "Preview",
+      confirmReplaceAll: "Replace all user data & import",
+      confirmReplaceAllWarning:
+        "Warning: All existing logs, reviews, and patches will be replaced by this backup.",
+      importSuccess: "Import completed successfully.",
+      invalidImportFile: "Invalid JSON backup format.",
+    },
+    review: {
+      title: "Weekly Review & 70% Debugger",
+      prevWeek: "Previous week",
+      nextWeek: "Next week",
+      currentWeek: "Current week",
+      habitCol: "Habit",
+      krCol: "Parent KR",
+      actualTargetCol: "Actual / Target",
+      qualityCol: "Execution Quality",
+      rateCol: "Rate",
+      mveHighWarn: "High MVE share (> 50%)",
+      diagnosticsTitle: "70% Debugger (Required when rate < 70%)",
+      diagnosticsRequiredHint:
+        "Every habit below 70% requires a root cause and a concrete system patch (min. 5 chars).",
+      rootCauseLabel: "Root Cause",
+      rootCauses: {
+        FRICTION: "Friction / Activation Barrier",
+        ENERGY_COLLISION: "Energy Collision",
+        GOAL_CONFLICT: "Goal Conflict / Overload",
+      },
+      systemPatchLabel: "System Patch",
+      systemPatchPlaceholder:
+        "Concrete environment or schedule adjustment (min. 5 chars)...",
+      systemPatchMinLen: "At least 5 characters required.",
+      reflectionLabel: "Weekly Reflection & Insights",
+      reflectionPlaceholder:
+        "What worked well? What insights from deep work, study, or training stand out?",
+      recoveryLabel:
+        "Protected recovery / self-care time scheduled or completed",
+      submitBtn: "Save Weekly Review",
+      savedBanner: "Weekly review saved.",
+      patchLogTitle: "System Patch Lifecycle (OPEN → APPLIED → VERIFIED)",
+      noPatches: "No system patches recorded yet.",
+      weekCol: "Week",
+      causeCol: "Root Cause",
+      patchCol: "System Patch",
+      empiricalDeltaCol: "Next-Week Delta",
+      statusCol: "Status",
+      pendingNextWeek: "Next week pending",
+      patchStatuses: {
+        OPEN: "OPEN",
+        APPLIED: "APPLIED",
+        VERIFIED: "VERIFIED",
+      },
+    },
+    modals: {
+      blockAddTitle: "Add Weekly Block",
+      blockEditTitle: "Edit Weekly Block",
+      blockTitleLabel: "Title",
+      dayLabel: "Day of Week",
+      startLabel: "Start Time",
+      endLabel: "End Time",
+      categoryLabel: "Category",
+      energyLabel: "Energy Level",
+      parentKrLabel: "Parent Key Result",
+      habitAddTitle: "Add Atomic Habit",
+      habitEditTitle: "Edit Atomic Habit",
+      habitNameLabel: "Name",
+      habitTriggerLabel: "Trigger",
+      habitActionLabel: "Action",
+      habitDurationLabel: "Duration (minutes)",
+      habitMveLabel: "Minimal Viable Execution (MVE)",
+      habitWeeklyDaysLabel: "Weekly Target (days 1–7)",
+      habitFrictionLabel: "Friction Design",
+      krAddTitle: "Add Key Result",
+      krEditTitle: "Edit Key Result",
+      krIdLabel: "KR ID",
+      krTitleLabel: "Title",
+      krTarget90dLabel: "90-Day Target",
+      krWeeklyTargetLabel: "Weekly Target",
+      krUnitLabel: "Unit",
+      deleteTitle: "Delete item?",
+      deleteConfirmMsg:
+        "Permanently remove this item from your system specification?",
+      deleteBlockedLastKr:
+        "At least one Key Result must remain in each Objective.",
+      deleteBlockedLastHabit:
+        "At least one Atomic Habit must remain in the specification.",
+      deleteBlockedPrimaryInvariant:
+        "This habit is configured as the primary invariant and cannot be deleted.",
+      deleteBlockedDependencies:
+        "Delete blocked: dependent items still reference this element",
+      calendarTitle: "Select Date",
+      prevMonth: "Previous month",
+      nextMonth: "Next month",
+    },
+  },
+  es: {
+    common: {
+      loading: "Cargando datos de seguimiento...",
+      errorLoad: "No se pudieron cargar los datos.",
+      noSpecTitle: "No se encontró especificación del sistema",
+      noSpecDesc:
+        "Guarda o importa una especificación YAML válida en la pestaña Coherencia.",
+      save: "Guardar",
+      saving: "Guardando...",
+      cancel: "Cancelar",
+      edit: "Editar",
+      delete: "Eliminar",
+      close: "Cerrar",
+      todayBtn: "Hoy",
+      notConfigured: "No configurado",
+      none: "Ninguno",
+    },
+    kpi: {
+      weeklyRate: "Tasa Semanal",
+      mveShareLabel: "MVE",
+      fullLabel: "Completo",
+      primaryInvariant: "Invariante Principal",
+      invariantMinPrefix: "Mín.",
+      openPatches: "Parches Abiertos",
+      dateNav: "Fecha",
+    },
+    today: {
+      title: "Ejecución Diaria",
+      prevDay: "Día anterior",
+      nextDay: "Día siguiente",
+      openCalendar: "Abrir calendario",
+      addHabit: "+ Hábito",
+      priorityPrefix: "P",
+      streakDays: "d racha",
+      targetPerWeek: "x/semana",
+      trigger: "Disparador",
+      action: "Acción",
+      mve: "Versión Mínima (MVE)",
+      friction: "Diseño de Fricción",
+      detailsToggle: "Disparador & MVE",
+      noteDurationToggle: "Nota / Duración",
+      durationLabel: "Duración (minutos)",
+      noteLabel: "Nota",
+      notePlaceholder: "Contexto, energía u observación...",
+      saveLog: "Guardar registro con nota",
+      fullBtn: "Completo",
+      mveBtn: "MVE",
+      missedBtn: "Fallado",
+      antiGoalsTitle: "Anti-Objetivos (Proteger Límites)",
+      antiGoalClean: "Limpio",
+      antiGoalBreach: "Infracción",
+      noHabits: "No hay hábitos definidos.",
+    },
+    week: {
+      title: "Nivel 4: Arquitectura Semanal",
+      subtitle:
+        "Arrastra para mover (15m) · Clic en bloque para editar · Clic en espacio para añadir",
+      addBlock: "+ Bloque",
+      advisoriesTitle: "Avisos de Arquitectura (no bloqueantes)",
+      advisoryUltradian:
+        "Pausa ultradiana (< 15m) entre dos bloques cognitivos de energía ALTA",
+      advisoryWeeklyLoad:
+        "Las horas semanales programadas superan el presupuesto",
+      advisoryLateHigh:
+        "Bloque de energía ALTA a partir de las 21:00 (riesgo de sueño)",
+      errOverlap: "Solapamiento con bloque",
+      errLaw3:
+        "Violación de Ley 3: DEEP_WORK (ALTA) no puede iniciar en < 15m tras PHYSICAL (ALTA).",
+      errMinDuration: "La duración mínima del bloque es de 15 minutos.",
+      categories: {
+        DEEP_WORK: "Deep Work",
+        ACADEMIC: "Académico",
+        PHYSICAL: "Físico",
+        LANGUAGE: "Idioma",
+        RECOVERY: "Recuperación",
+      },
+      energies: {
+        HIGH: "Alta",
+        MEDIUM: "Media",
+        LOW: "Baja",
+      },
+      statusPlanned: "Ortogonalidad validada",
+      clickToAdd: "Añadir bloque",
+    },
+    coherence: {
+      title: "Coherencia Vertical (5 Niveles)",
+      zeroOrphans: "0 TAREAS HUÉRFANAS",
+      invariantsTitle: "Nivel 1: Invariantes",
+      visionTitle: "Nivel 2: Macro-Visión",
+      antiGoalsTitle: "Anti-Objetivos",
+      graphTitle: "Grafo de Coherencia Nivel 3 → Nivel 5",
+      addKr: "+ Resultado Clave",
+      addHabit: "+ Hábito",
+      habitsLabel: "Hábitos",
+      blocksLabel: "Bloques Semanales",
+      logsLabel: "Registros",
+      antiGoalsLabel: "Anti-Objetivos",
+      reviewsLabel: "Revisiones",
+      patchesLabel: "Parches",
+      target90dShort: "Meta 90d",
+      weeklyTargetShort: "Semanal",
+      yamlTitle: "Especificación YAML Declarativa",
+      yamlDryRun: "Validar (Dry-Run)",
+      yamlSave: "Validar y Guardar",
+      yamlValidMsg: "Especificación válida",
+      revisionsTitle: "Revisiones de Spec",
+      noRevisions: "Aún no hay revisiones guardadas.",
+      loadRevision: "Cargar en Editor",
+      exportImportTitle: "Exportar e Importar",
+      exportJson: "Exportar Backup JSON (v2.0)",
+      exportYaml: "Descargar YAML",
+      importJsonLabel: "Importar Backup JSON / Legacy (Reemplaza todo)",
+      importYamlLabel: "Importar Spec YAML (Conserva registros)",
+      importPreview: "Vista previa",
+      confirmReplaceAll: "Reemplazar todos los datos e importar",
+      confirmReplaceAllWarning:
+        "Atención: Todos los registros, revisiones y parches actuales serán reemplazados.",
+      importSuccess: "Importación completada con éxito.",
+      invalidImportFile: "Formato de archivo JSON inválido.",
+    },
+    review: {
+      title: "Revisión Semanal y Depurador 70%",
+      prevWeek: "Semana anterior",
+      nextWeek: "Semana siguiente",
+      currentWeek: "Semana actual",
+      habitCol: "Hábito",
+      krCol: "KR Padre",
+      actualTargetCol: "Real / Meta",
+      qualityCol: "Calidad de Ejecución",
+      rateCol: "Tasa",
+      mveHighWarn: "Alta proporción MVE (> 50%)",
+      diagnosticsTitle: "Depurador 70% (Obligatorio si tasa < 70%)",
+      diagnosticsRequiredHint:
+        "Cada hábito por debajo del 70% requiere una causa raíz y un parche de sistema (mín. 5 caracteres).",
+      rootCauseLabel: "Causa Raíz",
+      rootCauses: {
+        FRICTION: "Fricción / Barrera de inicio",
+        ENERGY_COLLISION: "Colisión de Energía",
+        GOAL_CONFLICT: "Conflicto de Objetivos / Sobrecarga",
+      },
+      systemPatchLabel: "Parche del Sistema",
+      systemPatchPlaceholder:
+        "Ajuste concreto de entorno o calendario (mín. 5 caracteres)...",
+      systemPatchMinLen: "Se requieren al menos 5 caracteres.",
+      reflectionLabel: "Reflexión Semanal y Aprendizajes",
+      reflectionPlaceholder:
+        "¿Qué funcionó bien? ¿Qué ideas o aprendizajes destacan?",
+      recoveryLabel:
+        "Tiempo protegido de recuperación / autocuidado planificado o completado",
+      submitBtn: "Guardar Revisión Semanal",
+      savedBanner: "Revisión semanal guardada.",
+      patchLogTitle: "Ciclo de Parches (OPEN → APPLIED → VERIFIED)",
+      noPatches: "Aún no hay parches registrados.",
+      weekCol: "Semana",
+      causeCol: "Causa",
+      patchCol: "Parche del Sistema",
+      empiricalDeltaCol: "Delta Sem. Siguiente",
+      statusCol: "Estado",
+      pendingNextWeek: "Pendiente semana siguiente",
+      patchStatuses: {
+        OPEN: "OPEN",
+        APPLIED: "APPLIED",
+        VERIFIED: "VERIFIED",
+      },
+    },
+    modals: {
+      blockAddTitle: "Añadir Bloque Semanal",
+      blockEditTitle: "Editar Bloque Semanal",
+      blockTitleLabel: "Título",
+      dayLabel: "Día de la Semana",
+      startLabel: "Hora de Inicio",
+      endLabel: "Hora de Fin",
+      categoryLabel: "Categoría",
+      energyLabel: "Nivel de Energía",
+      parentKrLabel: "Resultado Clave Padre",
+      habitAddTitle: "Añadir Hábito Atómico",
+      habitEditTitle: "Editar Hábito Atómico",
+      habitNameLabel: "Nombre",
+      habitTriggerLabel: "Disparador",
+      habitActionLabel: "Acción",
+      habitDurationLabel: "Duración (minutos)",
+      habitMveLabel: "Ejecución Mínima Viable (MVE)",
+      habitWeeklyDaysLabel: "Meta Semanal (días 1–7)",
+      habitFrictionLabel: "Diseño de Fricción",
+      krAddTitle: "Añadir Resultado Clave",
+      krEditTitle: "Editar Resultado Clave",
+      krIdLabel: "ID de KR",
+      krTitleLabel: "Título",
+      krTarget90dLabel: "Meta 90 Días",
+      krWeeklyTargetLabel: "Meta Semanal",
+      krUnitLabel: "Unidad",
+      deleteTitle: "¿Eliminar elemento?",
+      deleteConfirmMsg:
+        "¿Eliminar permanentemente este elemento de la especificación del sistema?",
+      deleteBlockedLastKr:
+        "Debe permanecer al menos un Resultado Clave por Objetivo.",
+      deleteBlockedLastHabit:
+        "Debe permanecer al menos un Hábito Atómico en la especificación.",
+      deleteBlockedPrimaryInvariant:
+        "Este hábito es la invariante principal y no puede eliminarse.",
+      deleteBlockedDependencies:
+        "Eliminación bloqueada: aún hay elementos vinculados",
+      calendarTitle: "Seleccionar Fecha",
+      prevMonth: "Mes anterior",
+      nextMonth: "Mes siguiente",
+    },
+  },
+};
+
+export function useTrackingI18n(): {
+  locale: Locale;
+  localeTag: string;
+  t: TrackingCopy;
+  dayLabels: readonly string[];
+  fullDayNames: readonly string[];
+} {
+  const { data: user } = useAuthMe();
+  const locale: Locale = user?.locale ?? "de";
+  return {
+    locale,
+    localeTag: LOCALE_TAGS[locale],
+    t: TRACKING_DICT[locale],
+    dayLabels: DAY_LABELS[locale],
+    fullDayNames: FULL_DAY_NAMES[locale],
+  };
+}
