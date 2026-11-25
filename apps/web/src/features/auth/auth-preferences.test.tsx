@@ -1,0 +1,589 @@
+import {
+  type AuthUser,
+  type InviteItem,
+  type Locale,
+  LocaleSchema,
+  UpdatePreferencesRequestSchema,
+} from "@coherence/contracts";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { describe, expect, it } from "vitest";
+import { AuthenticatedShell } from "../../App.js";
+import { ApiClientError } from "../../lib/api-client.js";
+import { BASE_I18N } from "../../lib/i18n.js";
+import { AdminInvitesPage } from "./AdminInvitesPage.js";
+import { AuthLoadingScreen } from "./AuthGuard.js";
+import { AUTH_I18N, type AuthCopy, getAuthCopy } from "./auth-i18n.js";
+import { LoginPage } from "./LoginPage.js";
+import {
+  PreferencesModal,
+  PreferencesModalContent,
+} from "./PreferencesModal.js";
+import {
+  formatPreferencesApiError,
+  getBrowserTimezone,
+  getSupportedTimezones,
+  invalidateNonAuthQueries,
+  isValidIanaTimezone,
+  normalizeAndValidatePreferences,
+} from "./preferences-helpers.js";
+import { RegisterPage } from "./RegisterPage.js";
+import { ResetPasswordPage } from "./ResetPasswordPage.js";
+import { AUTH_QUERY_KEYS } from "./use-auth.js";
+
+function collectLeafStrings(obj: unknown): string[] {
+  if (typeof obj === "string") {
+    return [obj];
+  }
+  if (obj && typeof obj === "object") {
+    return Object.values(obj).flatMap((v) => collectLeafStrings(v));
+  }
+  return [];
+}
+
+function collectKeys(obj: unknown, prefix = ""): string[] {
+  if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+    return Object.entries(obj).flatMap(([key, val]) => {
+      const next = prefix ? `${prefix}.${key}` : key;
+      return typeof val === "string" ? [next] : collectKeys(val, next);
+    });
+  }
+  return [];
+}
+
+function decodeBasicHtmlEntities(html: string): string {
+  return html.replaceAll("&amp;", "&").replaceAll("&#x27;", "'");
+}
+
+function makeUser(overrides: Partial<AuthUser> = {}): AuthUser {
+  return {
+    id: "user-1",
+    username: "alex",
+    email: "alex@example.com",
+    displayName: "Alex Rivera",
+    role: "member",
+    timezone: "Europe/Berlin",
+    locale: "de",
+    isActive: true,
+    createdAt: "2026-01-15T10:00:00.000Z",
+    ...overrides,
+  };
+}
+
+function makeTestQueryClient(): QueryClient {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: false,
+        staleTime: Number.POSITIVE_INFINITY,
+      },
+    },
+  });
+}
+
+describe("AUTH_I18N dictionary parity", () => {
+  it("has complete non-empty key parity across de, en, and es", () => {
+    const deKeys = collectKeys(AUTH_I18N.de).sort();
+    expect(deKeys.length).toBeGreaterThan(0);
+
+    for (const locale of LocaleSchema.options) {
+      const dict: AuthCopy = AUTH_I18N[locale];
+      expect(collectKeys(dict).sort()).toEqual(deKeys);
+      const strings = collectLeafStrings(dict);
+      expect(strings.length).toBe(deKeys.length);
+      expect(strings.every((s) => s.trim().length > 0)).toBe(true);
+    }
+  });
+
+  it("getAuthCopy defaults to de and resolves all supported locales", () => {
+    expect(getAuthCopy()).toEqual(AUTH_I18N.de);
+    for (const locale of LocaleSchema.options satisfies readonly Locale[]) {
+      expect(getAuthCopy(locale)).toEqual(AUTH_I18N[locale]);
+    }
+  });
+});
+
+describe("Preferences validation, normalization & error helpers", () => {
+  it("validates IANA timezones and filters malformed or empty strings", () => {
+    expect(isValidIanaTimezone("UTC")).toBe(true);
+    expect(isValidIanaTimezone("Europe/Berlin")).toBe(true);
+    expect(isValidIanaTimezone("  America/New_York  ")).toBe(true);
+    expect(isValidIanaTimezone("Asia/Tokyo")).toBe(true);
+
+    expect(isValidIanaTimezone("")).toBe(false);
+    expect(isValidIanaTimezone("   ")).toBe(false);
+    expect(isValidIanaTimezone("A")).toBe(false);
+    expect(isValidIanaTimezone("Mars/Olympus")).toBe(false);
+    expect(isValidIanaTimezone("Invalid/Zone")).toBe(false);
+    expect(isValidIanaTimezone("X".repeat(65))).toBe(false);
+  });
+
+  it("provides browser timezone fallback and sorted supported timezones", () => {
+    expect(isValidIanaTimezone(getBrowserTimezone())).toBe(true);
+    const zones = getSupportedTimezones(["America/Mexico_City", "Bad/Zone"]);
+    expect(zones).toContain("America/Mexico_City");
+    expect(zones).toContain("Europe/Berlin");
+    expect(zones).not.toContain("Bad/Zone");
+    const sorted = [...zones].sort((a, b) => a.localeCompare(b));
+    expect(zones).toEqual(sorted);
+  });
+
+  it("normalizes inputs and validates against UpdatePreferencesRequestSchema", () => {
+    const user = makeUser({
+      displayName: "Alex Rivera",
+      timezone: "Europe/Berlin",
+      locale: "de",
+    });
+
+    const unchanged = normalizeAndValidatePreferences(
+      {
+        displayName: "  Alex Rivera  ",
+        timezone: "  Europe/Berlin ",
+        locale: "de",
+      },
+      user,
+    );
+    expect(unchanged).toEqual({
+      ok: true,
+      payload: {},
+      normalized: {
+        displayName: "Alex Rivera",
+        timezone: "Europe/Berlin",
+        locale: "de",
+      },
+      hasChanges: false,
+    });
+
+    const changed = normalizeAndValidatePreferences(
+      {
+        displayName: "  Alex M.  ",
+        timezone: "  America/New_York ",
+        locale: "en",
+      },
+      user,
+    );
+    expect(changed.ok).toBe(true);
+    if (changed.ok) {
+      expect(changed.hasChanges).toBe(true);
+      expect(changed.payload).toEqual({
+        displayName: "Alex M.",
+        timezone: "America/New_York",
+        locale: "en",
+      });
+      expect("undefined" in Object.values(changed.payload)).toBe(false);
+      expect(
+        UpdatePreferencesRequestSchema.safeParse(changed.payload).success,
+      ).toBe(true);
+    }
+
+    const partialDiff = normalizeAndValidatePreferences(
+      {
+        displayName: "Alex Rivera",
+        timezone: "America/Los_Angeles",
+        locale: "es",
+      },
+      { ...user, timezone: "America/Los_Angeles" },
+    );
+    expect(partialDiff.ok).toBe(true);
+    if (partialDiff.ok) {
+      expect(partialDiff.payload).toEqual({
+        locale: "es",
+        timezone: "America/Los_Angeles",
+      });
+      expect("displayName" in partialDiff.payload).toBe(false);
+    }
+  });
+
+  it("rejects invalid displayName, empty/invalid timezone, and unsupported locale", () => {
+    expect(
+      normalizeAndValidatePreferences({
+        displayName: " A ",
+        timezone: "Europe/Berlin",
+        locale: "de",
+      }),
+    ).toEqual({ ok: false, errorCode: "displayNameLength" });
+
+    expect(
+      normalizeAndValidatePreferences({
+        displayName: "X".repeat(61),
+        timezone: "Europe/Berlin",
+        locale: "de",
+      }),
+    ).toEqual({ ok: false, errorCode: "displayNameLength" });
+
+    expect(
+      normalizeAndValidatePreferences({
+        displayName: "Alex",
+        timezone: "   ",
+        locale: "en",
+      }),
+    ).toEqual({ ok: false, errorCode: "timezoneInvalid" });
+
+    expect(
+      normalizeAndValidatePreferences({
+        displayName: "Alex",
+        timezone: "Mars/Olympus",
+        locale: "en",
+      }),
+    ).toEqual({ ok: false, errorCode: "timezoneInvalid" });
+
+    expect(
+      normalizeAndValidatePreferences({
+        displayName: "Alex",
+        timezone: "UTC",
+        locale: "fr",
+      }),
+    ).toEqual({ ok: false, errorCode: "localeInvalid" });
+  });
+
+  it("formats ApiClientError with details and falls back cleanly on unknown errors", () => {
+    const err422 = new ApiClientError(
+      422,
+      "VALIDATION_ERROR",
+      "Invalid request payload",
+      [{ path: ["timezone"], message: "Invalid timezone 'Mars/Olympus'." }],
+    );
+    expect(formatPreferencesApiError(err422, "Fallback")).toBe(
+      "Invalid request payload (timezone: Invalid timezone 'Mars/Olympus'.)",
+    );
+
+    const err401 = new ApiClientError(
+      401,
+      "UNAUTHORIZED",
+      "Authentication required",
+    );
+    expect(formatPreferencesApiError(err401, "Fallback")).toBe(
+      "Authentication required",
+    );
+
+    expect(
+      formatPreferencesApiError(new Error("Network down"), "Fallback"),
+    ).toBe("Network down");
+    expect(formatPreferencesApiError("unexpected", "Fallback")).toBe(
+      "Fallback",
+    );
+  });
+
+  it("invalidates non-auth queries while preserving auth queries intact", async () => {
+    const queryClient = makeTestQueryClient();
+    const updatedUser = makeUser({
+      locale: "en",
+      timezone: "America/New_York",
+    });
+
+    queryClient.setQueryData(AUTH_QUERY_KEYS.me, updatedUser);
+    queryClient.setQueryData(AUTH_QUERY_KEYS.users, { users: [updatedUser] });
+    queryClient.setQueryData(["tracking", "daily", "2026-02-14"], { logs: [] });
+    queryClient.setQueryData(["dashboard", "okrs"], { items: [] });
+
+    await invalidateNonAuthQueries(queryClient);
+
+    expect(queryClient.getQueryData(AUTH_QUERY_KEYS.me)).toEqual(updatedUser);
+    expect(queryClient.getQueryState(AUTH_QUERY_KEYS.me)?.isInvalidated).toBe(
+      false,
+    );
+    expect(
+      queryClient.getQueryState(AUTH_QUERY_KEYS.users)?.isInvalidated,
+    ).toBe(false);
+    expect(
+      queryClient.getQueryState(["tracking", "daily", "2026-02-14"])
+        ?.isInvalidated,
+    ).toBe(true);
+    expect(
+      queryClient.getQueryState(["dashboard", "okrs"])?.isInvalidated,
+    ).toBe(true);
+  });
+});
+
+describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth pages", () => {
+  it("renders AuthenticatedShell dynamically in de, en, and es with role-gated invites", () => {
+    for (const locale of LocaleSchema.options) {
+      const base = BASE_I18N[locale];
+      const adminClient = makeTestQueryClient();
+      adminClient.setQueryData(
+        AUTH_QUERY_KEYS.me,
+        makeUser({ locale, role: "admin", displayName: "Luis Admin" }),
+      );
+
+      const adminHtml = decodeBasicHtmlEntities(
+        renderToStaticMarkup(
+          createElement(
+            QueryClientProvider,
+            { client: adminClient },
+            createElement(
+              MemoryRouter,
+              { initialEntries: ["/today"] },
+              createElement(
+                Routes,
+                null,
+                createElement(
+                  Route,
+                  { element: createElement(AuthenticatedShell) },
+                  createElement(Route, {
+                    path: "/today",
+                    element: createElement("div", null, "today-stub"),
+                  }),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(adminHtml).toContain(base.tabs.today);
+      expect(adminHtml).toContain(base.tabs.week);
+      expect(adminHtml).toContain(base.tabs.coherence);
+      expect(adminHtml).toContain(base.tabs.review);
+      expect(adminHtml).toContain(base.tabs.okrs);
+      expect(adminHtml).toContain(base.nav.invites);
+      expect(adminHtml).toContain(base.nav.logout);
+      expect(adminHtml).toContain(base.nav.editPreferences);
+      expect(adminHtml).toContain("Luis Admin");
+      if (locale !== "de") {
+        expect(adminHtml).not.toContain("Abmelden");
+        expect(adminHtml).not.toContain("Einladungen");
+      }
+
+      const memberClient = makeTestQueryClient();
+      memberClient.setQueryData(
+        AUTH_QUERY_KEYS.me,
+        makeUser({ locale, role: "member", displayName: "Mia Member" }),
+      );
+
+      const memberHtml = renderToStaticMarkup(
+        createElement(
+          QueryClientProvider,
+          { client: memberClient },
+          createElement(
+            MemoryRouter,
+            { initialEntries: ["/today"] },
+            createElement(
+              Routes,
+              null,
+              createElement(
+                Route,
+                { element: createElement(AuthenticatedShell) },
+                createElement(Route, {
+                  path: "/today",
+                  element: createElement("div", null, "today-stub"),
+                }),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(memberHtml).toContain("Mia Member");
+      expect(memberHtml).toContain(base.nav.logout);
+      expect(memberHtml).not.toContain("/admin/invites");
+    }
+  });
+
+  it("renders PreferencesModal inline inside AuthenticatedShell when initialPreferencesOpen is true", () => {
+    const queryClient = makeTestQueryClient();
+    queryClient.setQueryData(
+      AUTH_QUERY_KEYS.me,
+      makeUser({
+        locale: "en",
+        displayName: "Elena",
+        timezone: "Europe/Madrid",
+      }),
+    );
+
+    const html = decodeBasicHtmlEntities(
+      renderToStaticMarkup(
+        createElement(
+          QueryClientProvider,
+          { client: queryClient },
+          createElement(
+            MemoryRouter,
+            { initialEntries: ["/today"] },
+            createElement(
+              Routes,
+              null,
+              createElement(
+                Route,
+                {
+                  element: createElement(AuthenticatedShell, {
+                    initialPreferencesOpen: true,
+                  }),
+                },
+                createElement(Route, {
+                  path: "/today",
+                  element: createElement("div", null, "today-stub"),
+                }),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(html).toContain('role="dialog"');
+    expect(html).toContain('aria-modal="true"');
+    expect(html).toContain(AUTH_I18N.en.preferences.title);
+    expect(html).toContain("Europe/Madrid");
+  });
+
+  it("renders PreferencesModal and PreferencesModalContent cleanly in open/closed and error states", () => {
+    const user = makeUser({
+      displayName: "Carlos",
+      timezone: "America/Mexico_City",
+      locale: "es",
+    });
+
+    const closedHtml = renderToStaticMarkup(
+      createElement(PreferencesModal, {
+        open: false,
+        user,
+        onClose: () => {},
+      }),
+    );
+    expect(closedHtml).toBe("");
+
+    for (const locale of LocaleSchema.options) {
+      const copy = AUTH_I18N[locale];
+      const openHtml = decodeBasicHtmlEntities(
+        renderToStaticMarkup(
+          createElement(PreferencesModalContent, {
+            open: true,
+            user: { ...user, locale },
+            isSaving: false,
+            errorMessage: null,
+            onClose: () => {},
+            onSave: () => {},
+          }),
+        ),
+      );
+      expect(openHtml).toContain('role="dialog"');
+      expect(openHtml).toContain('aria-modal="true"');
+      expect(openHtml).toContain("glass-surface");
+      expect(openHtml).toContain(copy.preferences.title);
+      expect(openHtml).toContain(copy.preferences.detectTimezone);
+      expect(openHtml).toContain(copy.preferences.save);
+      expect(openHtml).toContain("@alex");
+      expect(openHtml).toContain("America/Mexico_City");
+    }
+
+    const errorHtml = renderToStaticMarkup(
+      createElement(PreferencesModal, {
+        open: true,
+        user,
+        errorMessage: "Invalid timezone 'Mars/Olympus'.",
+        onClose: () => {},
+        onSave: () => {},
+      }),
+    );
+    expect(errorHtml).toContain('role="alert"');
+    expect(errorHtml).toContain("Invalid timezone &#x27;Mars/Olympus&#x27;.");
+  });
+
+  it("renders AuthLoadingScreen, AdminInvitesPage, LoginPage, RegisterPage, and ResetPasswordPage in de, en, es", () => {
+    for (const locale of LocaleSchema.options) {
+      const copy = AUTH_I18N[locale];
+      const queryClient = makeTestQueryClient();
+      const adminUser = makeUser({ role: "admin", locale });
+      const sampleInvite: InviteItem = {
+        id: "inv-1",
+        label: "Family Invite",
+        allowedEmail: null,
+        role: "member",
+        maxUses: 1,
+        usesCount: 0,
+        expiresAt: "2027-01-01T00:00:00.000Z",
+        revokedAt: null,
+        createdAt: "2026-02-01T00:00:00.000Z",
+      };
+
+      queryClient.setQueryData(AUTH_QUERY_KEYS.me, adminUser);
+      queryClient.setQueryData(AUTH_QUERY_KEYS.invites, {
+        invites: [sampleInvite],
+      });
+      queryClient.setQueryData(AUTH_QUERY_KEYS.users, {
+        users: [adminUser],
+      });
+
+      const guardHtml = renderToStaticMarkup(
+        createElement(
+          QueryClientProvider,
+          { client: queryClient },
+          createElement(AuthLoadingScreen, { locale }),
+        ),
+      );
+      expect(guardHtml).toContain(copy.guard.checkingSession);
+
+      const adminHtml = decodeBasicHtmlEntities(
+        renderToStaticMarkup(
+          createElement(
+            QueryClientProvider,
+            { client: queryClient },
+            createElement(AdminInvitesPage, { locale }),
+          ),
+        ),
+      );
+      expect(adminHtml).toContain(copy.admin.createTitle);
+      expect(adminHtml).toContain(copy.admin.invitesTitle);
+      expect(adminHtml).toContain(copy.admin.statusActive);
+      expect(adminHtml).toContain(copy.admin.accountsTitle);
+      expect(adminHtml).toContain("Family Invite");
+
+      const guestClient = makeTestQueryClient();
+      guestClient.setQueryData(AUTH_QUERY_KEYS.me, null);
+
+      const loginHtml = decodeBasicHtmlEntities(
+        renderToStaticMarkup(
+          createElement(
+            QueryClientProvider,
+            { client: guestClient },
+            createElement(
+              MemoryRouter,
+              { initialEntries: ["/login"] },
+              createElement(LoginPage, { locale }),
+            ),
+          ),
+        ),
+      );
+      expect(loginHtml).toContain(copy.login.title);
+      expect(loginHtml).toContain(copy.login.registerLink);
+      expect(loginHtml).toContain("DE");
+      expect(loginHtml).toContain("EN");
+      expect(loginHtml).toContain("ES");
+
+      const registerHtml = decodeBasicHtmlEntities(
+        renderToStaticMarkup(
+          createElement(
+            QueryClientProvider,
+            { client: guestClient },
+            createElement(
+              MemoryRouter,
+              { initialEntries: ["/register?code=samplecode12345678"] },
+              createElement(RegisterPage, { locale }),
+            ),
+          ),
+        ),
+      );
+      expect(registerHtml).toContain(copy.register.title);
+      expect(registerHtml).toContain(copy.register.submit);
+      expect(registerHtml).toContain("samplecode12345678");
+
+      const resetHtml = decodeBasicHtmlEntities(
+        renderToStaticMarkup(
+          createElement(
+            QueryClientProvider,
+            { client: guestClient },
+            createElement(
+              MemoryRouter,
+              { initialEntries: ["/reset-password?token=resettoken12345678"] },
+              createElement(ResetPasswordPage, { locale }),
+            ),
+          ),
+        ),
+      );
+      expect(resetHtml).toContain(copy.reset.title);
+      expect(resetHtml).toContain(copy.reset.submit);
+      expect(resetHtml).toContain("resettoken12345678");
+    }
+  });
+});

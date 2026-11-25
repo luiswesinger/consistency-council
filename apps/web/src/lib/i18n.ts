@@ -6,23 +6,25 @@ export const LOCALE_TAGS: Record<Locale, string> = {
   es: "es-ES",
 };
 
-export const BASE_I18N: Record<
-  Locale,
-  {
-    tabs: {
-      today: string;
-      week: string;
-      coherence: string;
-      review: string;
-      okrs: string;
-    };
-    nav: {
-      login: string;
-      invites: string;
-    };
-    stubNotice: string;
-  }
-> = {
+export interface BaseCopy {
+  tabs: {
+    today: string;
+    week: string;
+    coherence: string;
+    review: string;
+    okrs: string;
+  };
+  nav: {
+    login: string;
+    invites: string;
+    logout: string;
+    preferences: string;
+    editPreferences: string;
+  };
+  stubNotice: string;
+}
+
+export const BASE_I18N: Record<Locale, BaseCopy> = {
   de: {
     tabs: {
       today: "Heute",
@@ -34,6 +36,9 @@ export const BASE_I18N: Record<
     nav: {
       login: "Anmelden",
       invites: "Einladungen",
+      logout: "Abmelden",
+      preferences: "Einstellungen",
+      editPreferences: "Profil & Einstellungen öffnen",
     },
     stubNotice:
       "Modul-Grundgerüst aktiv. Feature-Implementierung folgt im zugewiesenen Git-Worktree.",
@@ -49,6 +54,9 @@ export const BASE_I18N: Record<
     nav: {
       login: "Sign In",
       invites: "Invites",
+      logout: "Sign Out",
+      preferences: "Preferences",
+      editPreferences: "Open profile & preferences",
     },
     stubNotice:
       "Module scaffold active. Feature implementation follows in the assigned Git worktree.",
@@ -64,8 +72,15 @@ export const BASE_I18N: Record<
     nav: {
       login: "Iniciar Sesión",
       invites: "Invitaciones",
+      logout: "Cerrar sesión",
+      preferences: "Preferencias",
+      editPreferences: "Abrir perfil y preferencias",
     },
     stubNotice:
       "Estructura del módulo activa. La implementación sigue en el Git worktree asignado.",
   },
 };
+
+export function getBaseCopy(locale: Locale = "de"): BaseCopy {
+  return BASE_I18N[locale];
+}

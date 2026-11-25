@@ -1,3 +1,4 @@
+import type { Locale } from "@coherence/contracts";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useState } from "react";
 import {
@@ -12,6 +13,7 @@ import {
 import {
   AdminInvitesPage,
   LoginPage,
+  PreferencesModal,
   RedirectIfAuthenticated,
   RegisterPage,
   RequireAdmin,
@@ -27,21 +29,31 @@ import {
   WeeklyReviewView,
   WeekScheduleView,
 } from "./features/tracking/index.js";
-import { BASE_I18N } from "./lib/i18n.js";
+import { getBaseCopy } from "./lib/i18n.js";
 import { createQueryClient } from "./lib/query-client.js";
 
-const NAV_ITEMS = [
-  { to: "/today", label: BASE_I18N.de.tabs.today },
-  { to: "/week", label: BASE_I18N.de.tabs.week },
-  { to: "/coherence", label: BASE_I18N.de.tabs.coherence },
-  { to: "/review", label: BASE_I18N.de.tabs.review },
-  { to: "/okrs", label: BASE_I18N.de.tabs.okrs },
+const NAV_ROUTES = [
+  { to: "/today", tabKey: "today" },
+  { to: "/week", tabKey: "week" },
+  { to: "/coherence", tabKey: "coherence" },
+  { to: "/review", tabKey: "review" },
+  { to: "/okrs", tabKey: "okrs" },
 ] as const;
 
-function AuthenticatedShell() {
+export function AuthenticatedShell({
+  initialPreferencesOpen = false,
+}: {
+  initialPreferencesOpen?: boolean | undefined;
+}) {
   const { data: user } = useAuthMe();
   const logout = useLogout();
   const navigate = useNavigate();
+  const [preferencesOpen, setPreferencesOpen] = useState(
+    initialPreferencesOpen,
+  );
+
+  const locale: Locale = user?.locale ?? "de";
+  const copy = getBaseCopy(locale);
 
   async function handleLogout() {
     await logout.mutateAsync();
@@ -57,7 +69,7 @@ function AuthenticatedShell() {
         </div>
 
         <nav className="glass-surface flex flex-wrap gap-1 rounded-xl p-1">
-          {NAV_ITEMS.map((item) => (
+          {NAV_ROUTES.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -69,16 +81,25 @@ function AuthenticatedShell() {
                 }`
               }
             >
-              {item.label}
+              {copy.tabs[item.tabKey]}
             </NavLink>
           ))}
         </nav>
 
         <div className="flex items-center gap-2 text-xs">
           {user && (
-            <span className="rounded-lg border border-white/10 bg-[#11161d] px-3 py-1.5 font-medium text-[#eef2f6]">
-              {user.displayName}
-            </span>
+            <button
+              type="button"
+              onClick={() => setPreferencesOpen(true)}
+              aria-label={copy.nav.editPreferences}
+              title={copy.nav.editPreferences}
+              className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/10 bg-[#11161d] px-3 py-1.5 font-medium text-[#eef2f6] transition hover:border-[#38bdf8]/50 hover:text-white"
+            >
+              <span>{user.displayName}</span>
+              <span className="text-[#7d8b9e]" aria-hidden="true">
+                ⚙
+              </span>
+            </button>
           )}
           {user?.role === "admin" && (
             <NavLink
@@ -91,7 +112,7 @@ function AuthenticatedShell() {
                 }`
               }
             >
-              {BASE_I18N.de.nav.invites}
+              {copy.nav.invites}
             </NavLink>
           )}
           <button
@@ -100,7 +121,7 @@ function AuthenticatedShell() {
             disabled={logout.isPending}
             className="cursor-pointer rounded-lg border border-white/10 bg-[#11161d] px-3 py-1.5 font-medium text-[#7d8b9e] transition hover:border-white/25 hover:text-white"
           >
-            Abmelden
+            {copy.nav.logout}
           </button>
         </div>
       </header>
@@ -108,6 +129,40 @@ function AuthenticatedShell() {
       <main>
         <Outlet />
       </main>
+
+      <PreferencesModal
+        open={preferencesOpen}
+        onClose={() => setPreferencesOpen(false)}
+      />
+    </div>
+  );
+}
+
+export function AppRoutes() {
+  return (
+    <div className="min-h-screen bg-[#090c10] px-4 py-6 text-[#eef2f6] sm:px-8">
+      <Routes>
+        <Route element={<RedirectIfAuthenticated />}>
+          <Route path="/login" element={<LoginPage />} />
+        </Route>
+        <Route path="/register" element={<RegisterPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+
+        <Route element={<RequireAuth />}>
+          <Route element={<AuthenticatedShell />}>
+            <Route path="/today" element={<TodayView />} />
+            <Route path="/week" element={<WeekScheduleView />} />
+            <Route path="/coherence" element={<CoherenceTreeView />} />
+            <Route path="/review" element={<WeeklyReviewView />} />
+            <Route path="/okrs" element={<OkrsView />} />
+            <Route element={<RequireAdmin />}>
+              <Route path="/admin/invites" element={<AdminInvitesPage />} />
+            </Route>
+          </Route>
+        </Route>
+
+        <Route path="*" element={<Navigate to="/today" replace />} />
+      </Routes>
     </div>
   );
 }
@@ -118,30 +173,7 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <div className="min-h-screen bg-[#090c10] px-4 py-6 text-[#eef2f6] sm:px-8">
-          <Routes>
-            <Route element={<RedirectIfAuthenticated />}>
-              <Route path="/login" element={<LoginPage />} />
-            </Route>
-            <Route path="/register" element={<RegisterPage />} />
-            <Route path="/reset-password" element={<ResetPasswordPage />} />
-
-            <Route element={<RequireAuth />}>
-              <Route element={<AuthenticatedShell />}>
-                <Route path="/today" element={<TodayView />} />
-                <Route path="/week" element={<WeekScheduleView />} />
-                <Route path="/coherence" element={<CoherenceTreeView />} />
-                <Route path="/review" element={<WeeklyReviewView />} />
-                <Route path="/okrs" element={<OkrsView />} />
-                <Route element={<RequireAdmin />}>
-                  <Route path="/admin/invites" element={<AdminInvitesPage />} />
-                </Route>
-              </Route>
-            </Route>
-
-            <Route path="*" element={<Navigate to="/today" replace />} />
-          </Routes>
-        </div>
+        <AppRoutes />
       </BrowserRouter>
     </QueryClientProvider>
   );

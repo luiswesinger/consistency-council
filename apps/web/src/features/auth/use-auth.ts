@@ -23,6 +23,7 @@ import type {
 import { AUTH_ROUTES } from "@coherence/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiClientError, apiRequest } from "../../lib/api-client.js";
+import { invalidateNonAuthQueries } from "./preferences-helpers.js";
 
 export const AUTH_QUERY_KEYS = {
   me: ["auth", "me"] as const,
@@ -128,6 +129,7 @@ export function useUpdatePreferences() {
       }),
     onSuccess: (data) => {
       queryClient.setQueryData(AUTH_QUERY_KEYS.me, data.user);
+      void invalidateNonAuthQueries(queryClient);
     },
   });
 }

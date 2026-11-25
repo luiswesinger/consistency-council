@@ -1,11 +1,14 @@
-import type {
-  AdminCreateInviteResponse,
-  AdminCreatePasswordResetResponse,
-  InviteItem,
-  UserRole,
+import {
+  type AdminCreateInviteResponse,
+  type AdminCreatePasswordResetResponse,
+  type InviteItem,
+  type Locale,
+  type UserRole,
+  UserRoleSchema,
 } from "@coherence/contracts";
 import { type FormEvent, useState } from "react";
 import { ApiClientError } from "../../lib/api-client.js";
+import { type AuthCopy, useAuthI18n } from "./auth-i18n.js";
 import {
   useAdminInvites,
   useAdminUsers,
@@ -16,24 +19,44 @@ import {
   useUpdateAdminUser,
 } from "./use-auth.js";
 
-function getInviteStatus(inv: InviteItem): {
+function getInviteStatus(
+  inv: InviteItem,
+  adminCopy: AuthCopy["admin"],
+): {
   label: string;
   tone: string;
 } {
   if (inv.revokedAt) {
-    return { label: "Widerrufen", tone: "text-[#fca5a5] border-[#ef4444]/40" };
+    return {
+      label: adminCopy.statusRevoked,
+      tone: "text-[#fca5a5] border-[#ef4444]/40",
+    };
   }
   if (inv.usesCount >= inv.maxUses) {
-    return { label: "Eingelöst", tone: "text-[#7d8b9e] border-white/10" };
+    return {
+      label: adminCopy.statusUsed,
+      tone: "text-[#7d8b9e] border-white/10",
+    };
   }
   if (inv.expiresAt <= new Date().toISOString()) {
-    return { label: "Abgelaufen", tone: "text-[#fcd34d] border-[#f59e0b]/40" };
+    return {
+      label: adminCopy.statusExpired,
+      tone: "text-[#fcd34d] border-[#f59e0b]/40",
+    };
   }
-  return { label: "Aktiv", tone: "text-[#86efac] border-[#22c55e]/40" };
+  return {
+    label: adminCopy.statusActive,
+    tone: "text-[#86efac] border-[#22c55e]/40",
+  };
 }
 
-export function AdminInvitesPage() {
+export function AdminInvitesPage({
+  locale: explicitLocale,
+}: {
+  locale?: Locale | undefined;
+}) {
   const { data: currentUser } = useAuthMe();
+  const { copy } = useAuthI18n(explicitLocale);
   const invitesQuery = useAdminInvites(currentUser?.role === "admin");
   const usersQuery = useAdminUsers(currentUser?.role === "admin");
 
@@ -58,10 +81,10 @@ export function AdminInvitesPage() {
   async function copyToClipboard(text: string, labelText: string) {
     try {
       await navigator.clipboard.writeText(text);
-      setCopiedMsg(`${labelText} in Zwischenablage kopiert.`);
+      setCopiedMsg(`${labelText} ${copy.admin.copiedSuffix}`);
       setTimeout(() => setCopiedMsg(null), 2500);
     } catch {
-      setCopiedMsg("Kopieren nicht möglich – bitte manuell markieren.");
+      setCopiedMsg(copy.admin.copyFailed);
     }
   }
 
@@ -87,7 +110,7 @@ export function AdminInvitesPage() {
       setErrorMsg(
         err instanceof ApiClientError
           ? err.message
-          : "Einladung konnte nicht erstellt werden.",
+          : copy.admin.errCreateInviteFailed,
       );
     }
   }
@@ -113,15 +136,14 @@ export function AdminInvitesPage() {
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-bold text-[#eef2f6]">
-              Einladungslink erstellen
+              {copy.admin.createTitle}
             </h2>
             <p className="text-xs text-[#7d8b9e]">
-              Single-Use-Links werden nur gehasht gespeichert und einmalig
-              angezeigt.
+              {copy.admin.createSubtitle}
             </p>
           </div>
           <span className="rounded-md border border-white/10 bg-[#161d26] px-2.5 py-0.5 font-mono text-xs text-[#38bdf8]">
-            INVITE-ONLY
+            {copy.admin.inviteOnlyBadge}
           </span>
         </div>
 
@@ -130,42 +152,47 @@ export function AdminInvitesPage() {
           className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5"
         >
           <label className="grid gap-1 text-xs text-[#7d8b9e] lg:col-span-2">
-            Name / Notiz (z. B. Max)
+            {copy.admin.labelInput}
             <input
               type="text"
               required
               value={label}
               onChange={(e) => setLabel(e.target.value)}
-              placeholder="z. B. Mama"
+              placeholder={copy.admin.labelPlaceholder}
               className="rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
             />
           </label>
 
           <label className="grid gap-1 text-xs text-[#7d8b9e] lg:col-span-2">
-            E-Mail-Bindung (optional)
+            {copy.admin.allowedEmailInput}
             <input
               type="email"
               value={allowedEmail}
               onChange={(e) => setAllowedEmail(e.target.value)}
-              placeholder="optional@example.com"
+              placeholder={copy.admin.allowedEmailPlaceholder}
               className="rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
             />
           </label>
 
           <label className="grid gap-1 text-xs text-[#7d8b9e]">
-            Rolle
+            {copy.admin.roleLabel}
             <select
               value={role}
-              onChange={(e) => setRole(e.target.value as UserRole)}
+              onChange={(e) => {
+                const parsed = UserRoleSchema.safeParse(e.target.value);
+                if (parsed.success) {
+                  setRole(parsed.data);
+                }
+              }}
               className="rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
             >
-              <option value="member">Member</option>
-              <option value="admin">Admin</option>
+              <option value="member">{copy.admin.roleMember}</option>
+              <option value="admin">{copy.admin.roleAdmin}</option>
             </select>
           </label>
 
           <label className="grid gap-1 text-xs text-[#7d8b9e]">
-            Max. Nutzungen
+            {copy.admin.maxUsesLabel}
             <input
               type="number"
               min={1}
@@ -177,7 +204,7 @@ export function AdminInvitesPage() {
           </label>
 
           <label className="grid gap-1 text-xs text-[#7d8b9e]">
-            Gültigkeit (Stunden)
+            {copy.admin.expiresHoursLabel}
             <input
               type="number"
               min={1}
@@ -195,8 +222,8 @@ export function AdminInvitesPage() {
               className="cursor-pointer rounded-xl bg-[#38bdf8] px-4 py-2 text-sm font-semibold text-[#071018] transition hover:brightness-110 disabled:opacity-60"
             >
               {createInvite.isPending
-                ? "Erstelle..."
-                : "Einladungslink generieren"}
+                ? copy.admin.creatingBtn
+                : copy.admin.createBtn}
             </button>
           </div>
         </form>
@@ -204,7 +231,7 @@ export function AdminInvitesPage() {
         {createdInvite && (
           <div className="mt-4 rounded-xl border border-[#22c55e]/50 bg-[#22c55e]/12 p-4">
             <div className="mb-1.5 text-xs font-semibold text-[#86efac]">
-              Einmaliger Einladungslink für „{createdInvite.invite.label}“:
+              {copy.admin.createdInvitePrefix} „{createdInvite.invite.label}“:
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <code className="flex-1 overflow-x-auto rounded-lg bg-[#090c10] px-3 py-2 font-mono text-xs text-[#eef2f6]">
@@ -215,12 +242,12 @@ export function AdminInvitesPage() {
                 onClick={() =>
                   void copyToClipboard(
                     `${window.location.origin}${createdInvite.invitePath}`,
-                    "Einladungslink",
+                    copy.admin.copyInviteSubject,
                   )
                 }
                 className="cursor-pointer rounded-lg border border-white/15 bg-[#161d26] px-3 py-2 text-xs font-semibold text-white hover:border-[#38bdf8]"
               >
-                Link kopieren
+                {copy.admin.copyLinkBtn}
               </button>
             </div>
           </div>
@@ -228,25 +255,27 @@ export function AdminInvitesPage() {
       </section>
 
       <section className="glass-surface rounded-2xl p-6">
-        <h3 className="mb-4 text-base font-bold text-[#eef2f6]">Einladungen</h3>
+        <h3 className="mb-4 text-base font-bold text-[#eef2f6]">
+          {copy.admin.invitesTitle}
+        </h3>
         {invites.length === 0 ? (
-          <p className="text-sm text-[#7d8b9e]">Noch keine Einladungen.</p>
+          <p className="text-sm text-[#7d8b9e]">{copy.admin.noInvites}</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-white/10 text-xs uppercase text-[#7d8b9e]">
-                  <th className="py-2 pr-4">Notiz</th>
-                  <th className="py-2 pr-4">E-Mail-Lock</th>
-                  <th className="py-2 pr-4">Nutzung</th>
-                  <th className="py-2 pr-4">Läuft ab</th>
-                  <th className="py-2 pr-4">Status</th>
-                  <th className="py-2 text-right">Aktion</th>
+                  <th className="py-2 pr-4">{copy.admin.colNote}</th>
+                  <th className="py-2 pr-4">{copy.admin.colEmailLock}</th>
+                  <th className="py-2 pr-4">{copy.admin.colUses}</th>
+                  <th className="py-2 pr-4">{copy.admin.colExpires}</th>
+                  <th className="py-2 pr-4">{copy.admin.colStatus}</th>
+                  <th className="py-2 text-right">{copy.admin.colAction}</th>
                 </tr>
               </thead>
               <tbody>
                 {invites.map((inv) => {
-                  const status = getInviteStatus(inv);
+                  const status = getInviteStatus(inv, copy.admin);
                   const canRevoke =
                     !inv.revokedAt &&
                     inv.usesCount < inv.maxUses &&
@@ -279,7 +308,7 @@ export function AdminInvitesPage() {
                             onClick={() => revokeInvite.mutate(inv.id)}
                             className="cursor-pointer rounded-lg border border-[#ef4444]/40 px-2.5 py-1 text-xs text-[#fca5a5] hover:bg-[#ef4444]/15"
                           >
-                            Widerrufen
+                            {copy.admin.revokeBtn}
                           </button>
                         )}
                       </td>
@@ -295,18 +324,17 @@ export function AdminInvitesPage() {
       <section className="glass-surface rounded-2xl p-6">
         <div className="mb-4">
           <h3 className="text-base font-bold text-[#eef2f6]">
-            Accounts &amp; Passwort-Reset
+            {copy.admin.accountsTitle}
           </h3>
           <p className="text-xs text-[#7d8b9e]">
-            Datenschutz: Admins sehen ausschließlich Account-Metadaten, niemals
-            fremde Habit-Logs oder Specs.
+            {copy.admin.accountsPrivacyNote}
           </p>
         </div>
 
         {createdReset && (
           <div className="mb-4 rounded-xl border border-[#38bdf8]/50 bg-[#38bdf8]/12 p-4">
             <div className="mb-1.5 text-xs font-semibold text-[#bae6fd]">
-              Einmaliger Passwort-Reset-Link (gültig bis{" "}
+              {copy.admin.createdResetPrefix}{" "}
               {createdReset.expiresAt.slice(0, 16).replace("T", " ")} UTC):
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -318,12 +346,12 @@ export function AdminInvitesPage() {
                 onClick={() =>
                   void copyToClipboard(
                     `${window.location.origin}${createdReset.resetPath}`,
-                    "Reset-Link",
+                    copy.admin.copyResetSubject,
                   )
                 }
                 className="cursor-pointer rounded-lg border border-white/15 bg-[#161d26] px-3 py-2 text-xs font-semibold text-white hover:border-[#38bdf8]"
               >
-                Link kopieren
+                {copy.admin.copyLinkBtn}
               </button>
             </div>
           </div>
@@ -333,11 +361,11 @@ export function AdminInvitesPage() {
           <table className="w-full border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-white/10 text-xs uppercase text-[#7d8b9e]">
-                <th className="py-2 pr-4">Name</th>
-                <th className="py-2 pr-4">Username</th>
-                <th className="py-2 pr-4">Rolle</th>
-                <th className="py-2 pr-4">Status</th>
-                <th className="py-2 text-right">Aktionen</th>
+                <th className="py-2 pr-4">{copy.admin.colName}</th>
+                <th className="py-2 pr-4">{copy.admin.colUsername}</th>
+                <th className="py-2 pr-4">{copy.admin.colRole}</th>
+                <th className="py-2 pr-4">{copy.admin.colStatus}</th>
+                <th className="py-2 text-right">{copy.admin.colActions}</th>
               </tr>
             </thead>
             <tbody>
@@ -360,7 +388,9 @@ export function AdminInvitesPage() {
                             : "border-[#ef4444]/40 text-[#fca5a5]"
                         }`}
                       >
-                        {u.isActive ? "Aktiv" : "Deaktiviert"}
+                        {u.isActive
+                          ? copy.admin.statusUserActive
+                          : copy.admin.statusUserDisabled}
                       </span>
                     </td>
                     <td className="py-2.5 text-right">
@@ -378,13 +408,13 @@ export function AdminInvitesPage() {
                               setErrorMsg(
                                 err instanceof ApiClientError
                                   ? err.message
-                                  : "Reset-Link fehlgeschlagen.",
+                                  : copy.admin.errCreateResetFailed,
                               );
                             }
                           }}
                           className="cursor-pointer rounded-lg border border-white/15 bg-[#161d26] px-2.5 py-1 text-xs text-[#38bdf8] hover:border-[#38bdf8]"
                         >
-                          Reset-Link erzeugen
+                          {copy.admin.createResetBtn}
                         </button>
                         {!isSelf && (
                           <button
@@ -397,7 +427,9 @@ export function AdminInvitesPage() {
                             }
                             className="cursor-pointer rounded-lg border border-white/15 bg-[#161d26] px-2.5 py-1 text-xs text-[#eef2f6] hover:border-white/30"
                           >
-                            {u.isActive ? "Deaktivieren" : "Aktivieren"}
+                            {u.isActive
+                              ? copy.admin.deactivateBtn
+                              : copy.admin.activateBtn}
                           </button>
                         )}
                       </div>
