@@ -1,11 +1,19 @@
+import type { Locale } from "@coherence/contracts";
 import { type FormEvent, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ApiClientError } from "../../lib/api-client.js";
+import { useAuthI18n } from "./auth-i18n.js";
+import { GuestLocaleSwitcher } from "./GuestLocaleSwitcher.js";
 import { useConfirmPasswordReset } from "./use-auth.js";
 
-export function ResetPasswordPage() {
+export function ResetPasswordPage({
+  locale: explicitLocale,
+}: {
+  locale?: Locale | undefined;
+}) {
   const [searchParams] = useSearchParams();
   const confirmReset = useConfirmPasswordReset();
+  const { locale, copy, setGuestLocale } = useAuthI18n(explicitLocale);
 
   const [token, setToken] = useState(() => searchParams.get("token") ?? "");
   const [newPassword, setNewPassword] = useState("");
@@ -18,11 +26,11 @@ export function ResetPasswordPage() {
     setErrorMsg(null);
 
     if (newPassword.length < 12) {
-      setErrorMsg("Das neue Passwort muss mindestens 12 Zeichen lang sein.");
+      setErrorMsg(copy.reset.errPasswordLength);
       return;
     }
     if (newPassword !== confirmPassword) {
-      setErrorMsg("Die Passwörter stimmen nicht überein.");
+      setErrorMsg(copy.reset.errPasswordMismatch);
       return;
     }
 
@@ -36,7 +44,7 @@ export function ResetPasswordPage() {
       if (err instanceof ApiClientError) {
         setErrorMsg(err.message);
       } else {
-        setErrorMsg("Passwort-Reset fehlgeschlagen.");
+        setErrorMsg(copy.reset.errorFallback);
       }
     }
   }
@@ -44,24 +52,30 @@ export function ResetPasswordPage() {
   return (
     <div className="mx-auto mt-10 max-w-md">
       <section className="glass-surface rounded-2xl p-6 sm:p-8">
-        <h2 className="text-lg font-bold text-[#eef2f6]">
-          Neues Passwort festlegen
-        </h2>
-        <p className="mt-1 mb-5 text-xs text-[#7d8b9e]">
-          Nutze den einmaligen Reset-Link deines Administrators. Alle bisherigen
-          Sitzungen werden danach beendet.
-        </p>
+        <div className="mb-5 flex items-start justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-[#eef2f6]">
+              {copy.reset.title}
+            </h2>
+            <p className="mt-1 text-xs text-[#7d8b9e]">{copy.reset.subtitle}</p>
+          </div>
+          <GuestLocaleSwitcher
+            locale={locale}
+            ariaLabel={copy.common.languageLabel}
+            onChange={setGuestLocale}
+          />
+        </div>
 
         {done ? (
           <div className="grid gap-4">
             <div className="rounded-xl border border-[#22c55e]/50 bg-[#22c55e]/15 px-3.5 py-3 text-sm text-[#bbf7d0]">
-              Dein Passwort wurde erfolgreich aktualisiert.
+              {copy.reset.successMessage}
             </div>
             <Link
               to="/login"
               className="rounded-xl bg-[#38bdf8] px-4 py-2.5 text-center text-sm font-semibold text-[#071018] transition hover:brightness-110"
             >
-              Jetzt anmelden
+              {copy.reset.loginNow}
             </Link>
           </div>
         ) : (
@@ -74,19 +88,19 @@ export function ResetPasswordPage() {
 
             <form onSubmit={handleSubmit} className="grid gap-3.5">
               <label className="grid gap-1 text-xs font-medium text-[#7d8b9e]">
-                Reset-Token
+                {copy.reset.tokenLabel}
                 <input
                   type="text"
                   required
                   value={token}
                   onChange={(e) => setToken(e.target.value)}
-                  placeholder="Token aus dem Reset-Link"
+                  placeholder={copy.reset.tokenPlaceholder}
                   className="rounded-xl border border-white/10 bg-[#161d26] px-3.5 py-2 font-mono text-xs text-[#eef2f6] outline-none focus:border-[#38bdf8]"
                 />
               </label>
 
               <label className="grid gap-1 text-xs font-medium text-[#7d8b9e]">
-                Neues Passwort (mind. 12 Zeichen)
+                {copy.reset.newPasswordLabel}
                 <input
                   type="password"
                   autoComplete="new-password"
@@ -99,7 +113,7 @@ export function ResetPasswordPage() {
               </label>
 
               <label className="grid gap-1 text-xs font-medium text-[#7d8b9e]">
-                Passwort bestätigen
+                {copy.reset.confirmPasswordLabel}
                 <input
                   type="password"
                   autoComplete="new-password"
@@ -116,7 +130,9 @@ export function ResetPasswordPage() {
                 disabled={confirmReset.isPending}
                 className="mt-1 cursor-pointer rounded-xl bg-[#38bdf8] px-4 py-2.5 text-sm font-semibold text-[#071018] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {confirmReset.isPending ? "Speichern..." : "Passwort speichern"}
+                {confirmReset.isPending
+                  ? copy.reset.submitting
+                  : copy.reset.submit}
               </button>
             </form>
           </>

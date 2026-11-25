@@ -421,14 +421,68 @@ export function WeeklyReviewView() {
           />
         </label>
 
-        <label className="flex cursor-pointer items-center gap-2.5 text-xs text-[#eef2f6]">
+        <label
+          className={`group flex cursor-pointer items-center justify-between gap-4 rounded-xl border p-3.5 transition-all has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#38bdf8]/60 ${
+            recoveryCompleted
+              ? "border-[#22c55e]/45 bg-[#22c55e]/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
+              : "border-white/10 bg-[#090c10]/60 hover:border-white/20"
+          }`}
+        >
           <input
             type="checkbox"
             checked={recoveryCompleted}
             onChange={(e) => setRecoveryCompleted(e.target.checked)}
-            className="h-4 w-4 accent-[#38bdf8]"
+            className="sr-only peer"
           />
-          <span>{t.review.recoveryLabel}</span>
+          <div className="flex min-w-0 items-center gap-3">
+            <span
+              aria-hidden="true"
+              className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border transition-all ${
+                recoveryCompleted
+                  ? "border-[#22c55e] bg-[#22c55e]/25 text-[#86efac]"
+                  : "border-white/15 bg-[#161d26] text-transparent"
+              }`}
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-3.5 w-3.5"
+              >
+                <polyline points="3.5 8.5 6.5 11.5 12.5 4.5" />
+              </svg>
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-[#eef2f6]">
+                {t.review.recoveryLabel}
+              </div>
+              <div className="mt-0.5 text-[11px] text-[#7d8b9e]">
+                {recoveryCompleted
+                  ? t.review.recoveryDoneHint
+                  : t.review.recoveryPendingHint}
+              </div>
+            </div>
+          </div>
+          <span
+            aria-hidden="true"
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border p-0.5 transition-colors ${
+              recoveryCompleted
+                ? "border-[#22c55e]/60 bg-[#22c55e]/30"
+                : "border-white/15 bg-[#161d26]"
+            }`}
+          >
+            <span
+              className={`h-4 w-4 rounded-full transition-transform ${
+                recoveryCompleted
+                  ? "translate-x-5 bg-[#86efac]"
+                  : "translate-x-0 bg-[#7d8b9e]"
+              }`}
+            />
+          </span>
         </label>
 
         <div className="flex justify-end">

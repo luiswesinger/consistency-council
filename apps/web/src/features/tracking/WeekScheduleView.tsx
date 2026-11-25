@@ -1,27 +1,39 @@
 import type {
   BlockCategory,
   DayOfWeek,
+  ExecutionStatus,
+  IsoDate,
+  IsoWeekId,
   KeyResult,
   SystemSpec,
   WeeklyBlock,
 } from "@coherence/contracts";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiClientError } from "../../lib/api-client.js";
 import { useAuthMe } from "../auth/index.js";
-import { BlockModal } from "./TrackingModals.js";
+import { BlockModal, CalendarPopover } from "./TrackingModals.js";
 import {
+  buildDuplicateBlockDraft,
   CAL_END_MIN,
   CAL_START_MIN,
   computeDraggedStartMin,
+  computeNowLineTopPx,
+  computeResizedEndMin,
   computeScheduleAdvisories,
+  computeWeeklyScheduledLoad,
   currentIsoWeekId,
   formatApiError,
+  getDayLockState,
   getIsoWeekDates,
   minToTime,
   nextAvailableId,
   PX_PER_HOUR,
+  resolveBlockDayStatus,
+  resolveLocalMinutesOfDay,
   resolveLocalTodayIso,
+  resolveWeekAnchorDate,
   type ScheduleIssue,
+  shiftIsoWeekId,
   timeToMin,
   validateSchedulePlacement,
   WEEKDAY_CODES,
@@ -54,23 +66,70 @@ function categoryAccent(cat: BlockCategory): string {
   }
 }
 
-export function WeekScheduleView() {
+function statusPillTone(status: ExecutionStatus): string {
+  switch (status) {
+    case "FULL":
+      return "border-[#22c55e]/60 bg-[#22c55e]/25 text-[#86efac]";
+    case "MVE":
+      return "border-[#f59e0b]/60 bg-[#f59e0b]/25 text-[#fde68a]";
+    case "MISSED":
+      return "border-[#ef4444]/60 bg-[#ef4444]/25 text-[#fca5a5]";
+  }
+}
+
+function statusPillShortLabel(status: ExecutionStatus): string {
+  return status === "MISSED" ? "MISS" : status;
+}
+
+export function WeekScheduleView({
+  initialWeekId,
+}: {
+  initialWeekId?: IsoWeekId | undefined;
+}) {
   const { data: user } = useAuthMe();
-  const { t, fullDayNames } = useTrackingI18n();
+  const { t, localeTag, fullDayNames } = useTrackingI18n();
   const localTodayIso = useMemo(
     () => resolveLocalTodayIso(user?.timezone),
     [user?.timezone],
   );
-  const weekId = useMemo(
+  const currentWeekId = useMemo(
     () => currentIsoWeekId(localTodayIso),
     [localTodayIso],
   );
-  const weekDates = useMemo(() => getIsoWeekDates(weekId), [weekId]);
+  const [manualWeekId, setManualWeekId] = useState<IsoWeekId | null>(
+    initialWeekId ?? null,
+  );
+  const selectedWeekId = manualWeekId ?? currentWeekId;
+  const weekDates = useMemo(
+    () => getIsoWeekDates(selectedWeekId),
+    [selectedWeekId],
+  );
+  const anchorDate = useMemo(
+    () => resolveWeekAnchorDate(selectedWeekId, localTodayIso),
+    [selectedWeekId, localTodayIso],
+  );
+
+  const [unlockedPastDates, setUnlockedPastDates] = useState<
+    Record<string, boolean>
+  >({});
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [nowInstant, setNowInstant] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setNowInstant(new Date());
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const specQuery = useSpec();
-  const dailyQuery = useDaily(localTodayIso);
+  const dailyQuery = useDaily(anchorDate);
   const saveSpecJsonMutation = useSaveSpecJson();
 
+  const colRefs = useRef<Partial<Record<DayOfWeek, HTMLElement | null>>>({});
   const [dragState, setDragState] = useState<{
     blockId: string;
     grabOffsetPx: number;
@@ -80,6 +139,11 @@ export function WeekScheduleView() {
     day: DayOfWeek;
     startMin: number;
     durationMin: number;
+    issue: ScheduleIssue | null;
+  } | null>(null);
+  const [resizePreview, setResizePreview] = useState<{
+    blockId: string;
+    endMin: number;
     issue: ScheduleIssue | null;
   } | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -93,6 +157,7 @@ export function WeekScheduleView() {
 
   const spec = specQuery.data?.spec;
   const daily = dailyQuery.data;
+  const weekDaily = daily?.weekId === selectedWeekId ? daily : undefined;
 
   const allKeyResults = useMemo<KeyResult[]>(() => {
     if (!spec) return [];
@@ -103,6 +168,15 @@ export function WeekScheduleView() {
     () => (spec ? computeScheduleAdvisories(spec) : []),
     [spec],
   );
+  const scheduledLoad = useMemo(
+    () => (spec ? computeWeeklyScheduledLoad(spec) : null),
+    [spec],
+  );
+  const nowMin = useMemo(
+    () => resolveLocalMinutesOfDay(user?.timezone, nowInstant),
+    [user?.timezone, nowInstant],
+  );
+  const nowTopPx = useMemo(() => computeNowLineTopPx(nowMin), [nowMin]);
 
   if (specQuery.isLoading) {
     return (
@@ -134,12 +208,105 @@ export function WeekScheduleView() {
     );
   }
 
+  function selectWeek(nextWeekId: IsoWeekId | null) {
+    setManualWeekId(nextWeekId);
+    setUnlockedPastDates({});
+    setErrorBanner(null);
+  }
+
+  function togglePastDayUnlock(isoDate: IsoDate) {
+    setUnlockedPastDates((prev) => ({
+      ...prev,
+      [isoDate]: !prev[isoDate],
+    }));
+  }
+
   function formatIssue(issue: ScheduleIssue): string {
     if (issue.kind === "min_duration") return t.week.errMinDuration;
     if (issue.kind === "overlap") {
       return `${t.week.errOverlap} ${issue.conflictBlockId}`;
     }
     return t.week.errLaw3;
+  }
+
+  async function commitBlockCandidate(candidate: WeeklyBlock) {
+    if (!spec) return;
+    const issue = validateSchedulePlacement(spec.weekly_schedule, candidate);
+    if (issue) {
+      setErrorBanner(formatIssue(issue));
+      return;
+    }
+    setErrorBanner(null);
+    const nextSpec: SystemSpec = {
+      ...spec,
+      weekly_schedule: spec.weekly_schedule.map((b) =>
+        b.id === candidate.id ? candidate : b,
+      ),
+    };
+    try {
+      await saveSpecJsonMutation.mutateAsync(nextSpec);
+    } catch (err) {
+      setErrorBanner(formatApiError(err, t.common.errorLoad));
+    }
+  }
+
+  function startBlockResize(
+    block: WeeklyBlock,
+    colDay: DayOfWeek,
+    startMin: number,
+    originalEndMin: number,
+  ) {
+    if (!spec || typeof window === "undefined") return;
+    const colEl = colRefs.current[colDay];
+    if (!colEl) return;
+    const colTopPx = colEl.getBoundingClientRect().top;
+    const activeSchedule = spec.weekly_schedule;
+    let latestEndMin = originalEndMin;
+    let latestIssue: ScheduleIssue | null = null;
+
+    setErrorBanner(null);
+    setResizePreview({
+      blockId: block.id,
+      endMin: originalEndMin,
+      issue: null,
+    });
+
+    function handlePointerMove(ev: PointerEvent) {
+      const nextEnd = computeResizedEndMin(ev.clientY, colTopPx, startMin);
+      latestEndMin = nextEnd;
+      const candidate: WeeklyBlock = {
+        ...block,
+        end_time: minToTime(nextEnd),
+      };
+      latestIssue = validateSchedulePlacement(activeSchedule, candidate);
+      setResizePreview({
+        blockId: block.id,
+        endMin: nextEnd,
+        issue: latestIssue,
+      });
+    }
+
+    function handlePointerUp() {
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", handlePointerUp);
+      window.removeEventListener("pointercancel", handlePointerUp);
+      setResizePreview(null);
+
+      if (latestIssue) {
+        setErrorBanner(formatIssue(latestIssue));
+        return;
+      }
+      if (latestEndMin !== originalEndMin) {
+        void commitBlockCandidate({
+          ...block,
+          end_time: minToTime(latestEndMin),
+        });
+      }
+    }
+
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", handlePointerUp);
+    window.addEventListener("pointercancel", handlePointerUp);
   }
 
   function openAddBlockModal(day: DayOfWeek = "MON", startMin = 9 * 60) {
@@ -264,6 +431,13 @@ export function WeekScheduleView() {
   }
 
   const totalGridHeightPx = ((CAL_END_MIN - CAL_START_MIN) / 60) * PX_PER_HOUR;
+  const weekRangeLabel =
+    weekDates[0] && weekDates[6]
+      ? `${weekDates[0].slice(5)} – ${weekDates[6].slice(5)}`
+      : "";
+  const isHistoricalWeek = selectedWeekId < currentWeekId;
+  const activeValidationIssue =
+    dropPreview?.issue ?? resizePreview?.issue ?? null;
 
   return (
     <div className="grid gap-5">
@@ -277,25 +451,97 @@ export function WeekScheduleView() {
             <span className="rounded-md border border-[#22c55e]/40 bg-[#22c55e]/12 px-2 py-0.5 text-[11px] font-semibold text-[#86efac]">
               {t.week.statusPlanned}
             </span>
+            {scheduledLoad && (
+              <span
+                className={`rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold ${
+                  scheduledLoad.isOverBudget
+                    ? "border-[#f59e0b]/50 bg-[#f59e0b]/15 text-[#fde68a]"
+                    : "border-white/10 bg-[#161d26] text-[#bae6fd]"
+                }`}
+              >
+                {t.week.scheduledLoad}: {scheduledLoad.scheduledHours}h
+                {scheduledLoad.budgetHours !== null
+                  ? ` / ${scheduledLoad.budgetHours}h`
+                  : ""}
+              </span>
+            )}
           </div>
           <p className="mt-0.5 text-xs text-[#7d8b9e]">
-            {weekId} · {t.week.subtitle}
+            {selectedWeekId} · {t.week.subtitle}
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => openAddBlockModal("MON", 9 * 60)}
-          className="cursor-pointer rounded-xl bg-[#38bdf8] px-3.5 py-2 text-xs font-semibold text-[#071018] transition hover:brightness-110"
-        >
-          {t.week.addBlock}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex items-center gap-1.5">
+            <button
+              type="button"
+              aria-label={t.week.prevWeek}
+              onClick={() => selectWeek(shiftIsoWeekId(selectedWeekId, -1))}
+              className="cursor-pointer rounded-xl border border-white/10 bg-[#161d26] px-2.5 py-1.5 text-xs font-semibold text-[#eef2f6] hover:border-[#38bdf8]"
+            >
+              ←
+            </button>
+            <button
+              type="button"
+              aria-label={t.week.jumpToWeek}
+              onClick={() => setCalendarOpen((v) => !v)}
+              className="cursor-pointer rounded-xl border border-white/10 bg-[#11161d] px-3 py-1.5 font-mono text-xs font-bold text-[#38bdf8] hover:border-[#38bdf8]/60"
+            >
+              {selectedWeekId}
+              {weekRangeLabel ? ` · ${weekRangeLabel}` : ""}
+            </button>
+            <button
+              type="button"
+              aria-label={t.week.nextWeek}
+              onClick={() => selectWeek(shiftIsoWeekId(selectedWeekId, 1))}
+              className="cursor-pointer rounded-xl border border-white/10 bg-[#161d26] px-2.5 py-1.5 text-xs font-semibold text-[#eef2f6] hover:border-[#38bdf8]"
+            >
+              →
+            </button>
+
+            <CalendarPopover
+              open={calendarOpen}
+              selectedDate={anchorDate}
+              todayIso={localTodayIso}
+              localeTag={localeTag}
+              highlightedWeekDates={weekDates}
+              onSelectDate={(iso) => selectWeek(currentIsoWeekId(iso))}
+              onClose={() => setCalendarOpen(false)}
+            />
+          </div>
+
+          {selectedWeekId !== currentWeekId && (
+            <button
+              type="button"
+              onClick={() => selectWeek(null)}
+              className="cursor-pointer rounded-xl border border-[#38bdf8]/40 bg-[#38bdf8]/12 px-3 py-1.5 text-xs font-semibold text-[#38bdf8] hover:bg-[#38bdf8]/20"
+            >
+              {t.week.currentWeek}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => openAddBlockModal("MON", 9 * 60)}
+            className="cursor-pointer rounded-xl bg-[#38bdf8] px-3.5 py-2 text-xs font-semibold text-[#071018] transition hover:brightness-110"
+          >
+            {t.week.addBlock}
+          </button>
+        </div>
       </div>
 
-      {/* Live drag validation error or save error */}
-      {(errorBanner || dropPreview?.issue) && (
+      {isHistoricalWeek && (
+        <div className="rounded-xl border border-[#38bdf8]/35 bg-[#38bdf8]/10 px-4 py-2 text-xs text-[#bae6fd]">
+          {t.week.historicalUnlockedBanner}
+        </div>
+      )}
+
+      {/* Live drag/resize validation error or save error */}
+      {(errorBanner || activeValidationIssue) && (
         <div className="rounded-xl border border-[#ef4444]/60 bg-[#ef4444]/15 px-4 py-2.5 text-xs text-[#fecaca]">
-          {dropPreview?.issue ? formatIssue(dropPreview.issue) : errorBanner}
+          {activeValidationIssue
+            ? formatIssue(activeValidationIssue)
+            : errorBanner}
         </div>
       )}
 
@@ -344,29 +590,67 @@ export function WeekScheduleView() {
             <div />
             {WEEKDAY_CODES.map((dayCode, idx) => {
               const isoDate = weekDates[idx];
-              const isToday = isoDate === localTodayIso;
+              const dayState = getDayLockState({
+                isoDate,
+                localTodayIso,
+                selectedWeekId,
+                currentWeekId,
+                unlockedDates: unlockedPastDates,
+              });
+              const canTogglePastUnlock =
+                dayState.isPast && !isHistoricalWeek && Boolean(isoDate);
+              const isManuallyUnlocked = Boolean(
+                isoDate && unlockedPastDates[isoDate],
+              );
               const dayBlocks = spec.weekly_schedule.filter(
                 (b) => b.day === dayCode,
               );
-              const doneCount = daily
-                ? daily.habits.filter((h) => {
+              const doneCount = weekDaily
+                ? weekDaily.habits.filter((h) => {
                     const st = h.weekDays[idx];
                     return st === "FULL" || st === "MVE";
                   }).length
                 : 0;
-              const totalHabits = daily?.habits.length ?? 0;
+              const totalHabits = weekDaily?.habits.length ?? 0;
 
               return (
                 <div
                   key={dayCode}
-                  className={`rounded-xl border px-2 py-2 text-center ${
-                    isToday
+                  data-day-locked={dayState.isLocked ? "true" : "false"}
+                  className={`rounded-xl border px-2 py-2 text-center transition ${
+                    dayState.isToday
                       ? "border-[#38bdf8]/60 bg-[#38bdf8]/12"
                       : "border-white/8 bg-[#161d26]/70"
-                  }`}
+                  } ${dayState.isDimmed ? "opacity-50 saturate-50" : ""}`}
                 >
-                  <div className="text-xs font-bold text-[#eef2f6]">
-                    {fullDayNames[idx] ?? dayCode}
+                  <div className="flex items-center justify-center gap-1">
+                    <span className="text-xs font-bold text-[#eef2f6]">
+                      {fullDayNames[idx] ?? dayCode}
+                    </span>
+                    {canTogglePastUnlock && isoDate && (
+                      <button
+                        type="button"
+                        aria-pressed={isManuallyUnlocked}
+                        aria-label={
+                          isManuallyUnlocked
+                            ? t.week.lockPastDay
+                            : t.week.unlockPastDay
+                        }
+                        title={
+                          isManuallyUnlocked
+                            ? t.week.lockPastDay
+                            : t.week.unlockPastDay
+                        }
+                        onClick={() => togglePastDayUnlock(isoDate)}
+                        className={`cursor-pointer rounded px-1 py-0.5 text-[10px] leading-none transition ${
+                          isManuallyUnlocked
+                            ? "border border-[#38bdf8]/50 bg-[#38bdf8]/15 text-[#38bdf8]"
+                            : "border border-white/15 bg-[#090c10]/60 text-[#7d8b9e] hover:border-[#38bdf8]/50 hover:text-white"
+                        }`}
+                      >
+                        {isManuallyUnlocked ? "🔓" : "🔒"}
+                      </button>
+                    )}
                   </div>
                   <div className="mt-0.5 flex items-center justify-center gap-1.5 text-[10px] text-[#7d8b9e]">
                     {isoDate && (
@@ -410,7 +694,13 @@ export function WeekScheduleView() {
             {/* 7 Day Columns */}
             {WEEKDAY_CODES.map((dayCode, dayIdx) => {
               const isoDate = weekDates[dayIdx];
-              const isToday = isoDate === localTodayIso;
+              const dayState = getDayLockState({
+                isoDate,
+                localTodayIso,
+                selectedWeekId,
+                currentWeekId,
+                unlockedDates: unlockedPastDates,
+              });
               const colBlocks = spec.weekly_schedule.filter(
                 (b) => b.day === dayCode,
               );
@@ -418,10 +708,14 @@ export function WeekScheduleView() {
               return (
                 <section
                   key={dayCode}
+                  ref={(el) => {
+                    colRefs.current[dayCode] = el;
+                  }}
                   aria-label={fullDayNames[dayIdx] ?? dayCode}
+                  data-col-locked={dayState.isLocked ? "true" : "false"}
                   onDragOver={(e) => {
                     e.preventDefault();
-                    if (!dragState || !spec) return;
+                    if (dayState.isLocked || !dragState || !spec) return;
                     const rect = e.currentTarget.getBoundingClientRect();
                     const startMin = computeDraggedStartMin(
                       e.clientY,
@@ -452,14 +746,19 @@ export function WeekScheduleView() {
                   }}
                   onDrop={(e) => {
                     e.preventDefault();
+                    if (dayState.isLocked) {
+                      setDragState(null);
+                      setDropPreview(null);
+                      return;
+                    }
                     const rect = e.currentTarget.getBoundingClientRect();
                     void handleDropOnColumn(dayCode, rect.top, e.clientY);
                   }}
-                  className={`relative rounded-xl border ${
-                    isToday
+                  className={`relative rounded-xl border transition ${
+                    dayState.isToday
                       ? "border-[#38bdf8]/35 bg-[#38bdf8]/[0.03]"
                       : "border-white/8 bg-[#11161d]/70"
-                  }`}
+                  } ${dayState.isDimmed ? "opacity-50 saturate-50" : ""}`}
                 >
                   {/* Hour horizontal lines */}
                   {GRID_HOURS.map((hour) => {
@@ -473,6 +772,19 @@ export function WeekScheduleView() {
                     );
                   })}
 
+                  {/* Current-Time ("Now") Indicator */}
+                  {dayState.isToday && nowTopPx !== null && (
+                    <div
+                      aria-hidden="true"
+                      data-now-line="true"
+                      style={{ top: `${nowTopPx}px` }}
+                      className="pointer-events-none absolute inset-x-0 z-20 flex items-center"
+                    >
+                      <span className="h-2 w-2 -translate-x-1 rounded-full bg-[#ef4444]" />
+                      <span className="h-0.5 flex-1 bg-[#ef4444]" />
+                    </div>
+                  )}
+
                   {/* Accessible click-to-add 30m slot buttons */}
                   {SLOT_START_MINS.map((slotMin) => {
                     const topPx =
@@ -482,10 +794,11 @@ export function WeekScheduleView() {
                       <button
                         key={slotMin}
                         type="button"
+                        disabled={dayState.isLocked}
                         aria-label={`${dayCode} ${minToTime(slotMin)} ${t.week.clickToAdd}`}
                         onClick={() => openAddBlockModal(dayCode, slotMin)}
                         style={{ top: `${topPx}px`, height: `${heightPx}px` }}
-                        className="absolute inset-x-0 z-0 cursor-pointer bg-transparent transition hover:bg-white/[0.04]"
+                        className="absolute inset-x-0 z-0 cursor-pointer bg-transparent transition hover:bg-white/[0.04] disabled:cursor-not-allowed disabled:hover:bg-transparent"
                       />
                     );
                   })}
@@ -513,9 +826,14 @@ export function WeekScheduleView() {
                   {/* Scheduled Blocks */}
                   {colBlocks.map((blk) => {
                     const startMin = timeToMin(blk.start_time);
-                    const endMin = timeToMin(blk.end_time);
+                    const baseEndMin = timeToMin(blk.end_time);
+                    const isResizing = resizePreview?.blockId === blk.id;
+                    const effectiveEndMin =
+                      isResizing && resizePreview
+                        ? resizePreview.endMin
+                        : baseEndMin;
                     const clampedStart = Math.max(CAL_START_MIN, startMin);
-                    const clampedEnd = Math.min(CAL_END_MIN, endMin);
+                    const clampedEnd = Math.min(CAL_END_MIN, effectiveEndMin);
                     const topPx =
                       ((clampedStart - CAL_START_MIN) / 60) * PX_PER_HOUR;
                     const heightPx = Math.max(
@@ -523,45 +841,118 @@ export function WeekScheduleView() {
                       ((clampedEnd - clampedStart) / 60) * PX_PER_HOUR,
                     );
                     const isDragging = dragState?.blockId === blk.id;
+                    const dayStatus =
+                      weekDaily && isoDate && isoDate <= localTodayIso
+                        ? resolveBlockDayStatus(blk, weekDaily.habits, dayIdx)
+                        : null;
 
                     return (
-                      <button
+                      <div
                         key={blk.id}
-                        type="button"
-                        draggable
-                        onDragStart={(e) => {
-                          const rect = e.currentTarget.getBoundingClientRect();
-                          const grabOffsetPx = e.clientY - rect.top;
-                          const durationMin = Math.max(15, endMin - startMin);
-                          e.dataTransfer.setData("text/plain", blk.id);
-                          e.dataTransfer.effectAllowed = "move";
-                          setErrorBanner(null);
-                          setDragState({
-                            blockId: blk.id,
-                            grabOffsetPx,
-                            durationMin,
-                          });
-                        }}
-                        onDragEnd={() => {
-                          setDragState(null);
-                          setDropPreview(null);
-                        }}
-                        onClick={() => openEditBlockModal(blk)}
                         style={{ top: `${topPx}px`, height: `${heightPx}px` }}
-                        className={`absolute inset-x-1 z-10 flex cursor-grab flex-col overflow-hidden rounded-lg border border-white/10 border-l-4 px-2 py-1 text-left transition hover:brightness-115 active:cursor-grabbing ${categoryAccent(blk.category)} ${
+                        className={`absolute inset-x-1 z-10 flex flex-col overflow-hidden rounded-lg border border-white/10 border-l-4 transition ${categoryAccent(blk.category)} ${
                           isDragging ? "opacity-45" : ""
+                        } ${
+                          isResizing && resizePreview?.issue
+                            ? "ring-1 ring-[#ef4444]"
+                            : ""
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-1 text-[10px] font-mono opacity-85">
-                          <span>
-                            {blk.start_time}–{blk.end_time}
-                          </span>
-                          <span>{blk.energy_level}</span>
-                        </div>
-                        <div className="truncate text-xs font-semibold leading-tight">
-                          {blk.title}
-                        </div>
-                      </button>
+                        <button
+                          type="button"
+                          draggable={!dayState.isLocked}
+                          onDragStart={(e) => {
+                            if (dayState.isLocked) return;
+                            const rect =
+                              e.currentTarget.getBoundingClientRect();
+                            const grabOffsetPx = e.clientY - rect.top;
+                            const durationMin = Math.max(
+                              15,
+                              baseEndMin - startMin,
+                            );
+                            e.dataTransfer.setData("text/plain", blk.id);
+                            e.dataTransfer.effectAllowed = "move";
+                            setErrorBanner(null);
+                            setDragState({
+                              blockId: blk.id,
+                              grabOffsetPx,
+                              durationMin,
+                            });
+                          }}
+                          onDragEnd={() => {
+                            setDragState(null);
+                            setDropPreview(null);
+                          }}
+                          onClick={() => openEditBlockModal(blk)}
+                          className={`flex min-h-0 flex-1 flex-col px-2 py-1 text-left transition hover:brightness-115 ${
+                            dayState.isLocked
+                              ? "cursor-pointer"
+                              : "cursor-grab active:cursor-grabbing"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1 font-mono text-[10px] opacity-85">
+                            <span className="truncate">
+                              {blk.start_time}–
+                              {isResizing
+                                ? minToTime(effectiveEndMin)
+                                : blk.end_time}
+                            </span>
+                            <span className="flex shrink-0 items-center gap-1">
+                              {dayStatus && (
+                                <span
+                                  className={`rounded border px-1 py-0 text-[9px] font-bold leading-tight ${statusPillTone(dayStatus)}`}
+                                >
+                                  {statusPillShortLabel(dayStatus)}
+                                </span>
+                              )}
+                              <span>{blk.energy_level}</span>
+                            </span>
+                          </div>
+                          <div className="truncate text-xs font-semibold leading-tight">
+                            {blk.title}
+                          </div>
+                        </button>
+                        {!dayState.isLocked && (
+                          <hr
+                            tabIndex={0}
+                            aria-orientation="horizontal"
+                            aria-label={`${blk.title} — ${t.week.resizeHandle}`}
+                            aria-valuemin={startMin + 15}
+                            aria-valuemax={CAL_END_MIN}
+                            aria-valuenow={effectiveEndMin}
+                            onPointerDown={(e) => {
+                              e.stopPropagation();
+                              e.preventDefault();
+                              startBlockResize(
+                                blk,
+                                dayCode,
+                                startMin,
+                                baseEndMin,
+                              );
+                            }}
+                            onKeyDown={(e) => {
+                              if (
+                                e.key === "ArrowUp" ||
+                                e.key === "ArrowDown"
+                              ) {
+                                e.preventDefault();
+                                const delta = e.key === "ArrowDown" ? 15 : -15;
+                                const nextEnd = Math.max(
+                                  Math.min(CAL_END_MIN, startMin + 15),
+                                  Math.min(CAL_END_MIN, baseEndMin + delta),
+                                );
+                                if (nextEnd !== baseEndMin) {
+                                  void commitBlockCandidate({
+                                    ...blk,
+                                    end_time: minToTime(nextEnd),
+                                  });
+                                }
+                              }
+                            }}
+                            className="m-0 h-2 w-full shrink-0 cursor-ns-resize border-0 bg-transparent transition hover:bg-white/25"
+                          />
+                        )}
+                      </div>
                     );
                   })}
                 </section>
@@ -588,6 +979,22 @@ export function WeekScheduleView() {
           onDelete={
             blockModalState.mode === "edit"
               ? () => void handleDeleteBlock(blockModalState.block.id)
+              : undefined
+          }
+          onDuplicate={
+            blockModalState.mode === "edit"
+              ? (draft) => {
+                  setModalError(null);
+                  setBlockModalState({
+                    open: true,
+                    mode: "add",
+                    block: buildDuplicateBlockDraft(
+                      spec.weekly_schedule,
+                      draft,
+                      t.modals.copySuffix,
+                    ),
+                  });
+                }
               : undefined
           }
         />
