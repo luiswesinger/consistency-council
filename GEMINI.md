@@ -1,4 +1,4 @@
-# Coherence Tracker – Verbindliche Projekt- & Architektur-Regeln (`GEMINI.md`)
+# Consistency Council – Verbindliche Projekt- & Architektur-Regeln (`GEMINI.md`)
 
 Dieses Dokument definiert die verbindlichen Regeln für Architektur, Typsicherheit, Namenskonventionen, Ordner-Zuständigkeiten (File Ownership für parallele Git-Worktrees), Security-Baselines und Test-Pflichten im Repository `consistency-council`.
 
@@ -6,7 +6,7 @@ Dieses Dokument definiert die verbindlichen Regeln für Architektur, Typsicherhe
 
 ## 1. Projekt-Überblick & Architektur-Prinzipien
 
-**Coherence Tracker** ist eine Multi-User-Fullstack-TypeScript-Webanwendung zur vertikalen Ausrichtung von Prinzipien, Visionen, 90-Tage-OKRs, Wochenarchitektur und täglichen atomaren Gewohnheiten (5-Layer Vertical Coherence).
+**Consistency Council** ist eine Multi-User-Fullstack-TypeScript-Webanwendung zur vertikalen Ausrichtung von Prinzipien, Visionen, 90-Tage-OKRs, Wochenarchitektur und täglichen atomaren Gewohnheiten (5-Layer Vertical Coherence).
 
 ### Unverrückbare Architektur-Prinzipien
 1. **Contract-First (Single Source of Truth):**

@@ -60,7 +60,11 @@ export function LoginPage({
       <section className="glass-surface rounded-2xl p-6 sm:p-8">
         <div className="mb-6 flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
-            <img src="/logo.svg" alt="Coherence" className="h-9 w-9" />
+            <img
+              src="/logo.svg"
+              alt="Consistency Council"
+              className="h-9 w-9"
+            />
             <div>
               <h2 className="text-lg font-bold text-[#eef2f6]">
                 {copy.login.title}

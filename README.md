@@ -1,7 +1,7 @@
 <div align="center">
-  <img src="apps/web/public/logo.svg" alt="Coherence Tracker Logo" width="88" height="88" />
-  <h1>Coherence Tracker</h1>
-  <p><strong>5-Layer Vertical Coherence</strong> — Multi-User-Webanwendung zur vertikalen Ausrichtung von Prinzipien, Vision, 90-Tage-OKRs, Wochenarchitektur und täglichen Gewohnheiten.</p>
+  <img src="apps/web/public/logo.svg" alt="Consistency Council Logo" width="88" height="88" />
+  <h1>Consistency Council</h1>
+  <p>Multi-User-Webanwendung zur vertikalen Ausrichtung von Prinzipien, Vision, 90-Tage-OKRs, Wochenarchitektur und täglichen Gewohnheiten.</p>
   <p>
     <img src="https://img.shields.io/badge/Node.js-24_LTS-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node 24 LTS" />
     <img src="https://img.shields.io/badge/TypeScript-Strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript Strict" />
@@ -31,7 +31,7 @@
 
 ## 1. Konzept: Was ist Vertical Coherence?
 
-Klassische Habit-Tracker zählen nur Streaks, zeigen aber nicht, **warum** eine Gewohnheit wichtig ist oder ob sie mit deiner realen Wochenzeit kollidiert. **Coherence Tracker** koppelt alle fünf Ebenen deklarativ und validiert sie streng (**„0 Waisen-Tasks“**):
+Klassische Habit-Tracker zählen nur Streaks, zeigen aber nicht, **warum** eine Gewohnheit wichtig ist oder ob sie mit deiner realen Wochenzeit kollidiert. **Consistency Council** koppelt alle fünf Ebenen deklarativ und validiert sie streng (**„0 Waisen-Tasks“**):
 
 | Ebene | Zweck | Beispiel |
 | :--- | :--- | :--- |
@@ -96,7 +96,7 @@ Nach der Anmeldung unter `/login` navigierst du über die obere Leiste (Klick, D
 
 ## 3. Zugangsschutz, Einladungen & Rollen (Zero-SMTP)
 
-Coherence Tracker ist für den **privaten Friends-&-Family-Betrieb im öffentlichen Internet** konzipiert — ohne Drittanbieter-Auth und ohne E-Mail-Server (SMTP):
+Consistency Council ist für den **privaten Friends-&-Family-Betrieb im öffentlichen Internet** konzipiert — ohne Drittanbieter-Auth und ohne E-Mail-Server (SMTP):
 
 - **Kein offener Public-Signup & kein Gast-Modus:** Registrierungen sind ausschließlich mit einem gültigen Einladungscode möglich.
 - **Single-Use-Einladungslinks (`/admin/invites`):**

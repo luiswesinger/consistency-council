@@ -296,8 +296,10 @@ export function AuthenticatedShell({
     <div className="mx-auto max-w-6xl">
       <header className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
         <div className="flex items-center gap-3">
-          <img src="/logo.svg" alt="Coherence" className="h-8 w-8" />
-          <h1 className="text-base font-bold tracking-wider">COHERENCE</h1>
+          <img src="/logo.svg" alt="Consistency Council" className="h-8 w-8" />
+          <h1 className="text-base font-bold tracking-wider">
+            CONSISTENCY COUNCIL
+          </h1>
         </div>
 
         <nav
