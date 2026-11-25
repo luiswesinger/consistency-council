@@ -14,7 +14,7 @@ fi
 mkdir -p "${BACKUP_DIR}/daily" "${BACKUP_DIR}/weekly"
 
 TIMESTAMP="$(date -u +%Y%m%d-%H%M%S)"
-TMP_DB="$(mktemp /tmp/coherence-backup-XXXXXX.db)"
+TMP_DB="$(mktemp /tmp/coherence-backup-XXXXXX)"
 trap 'rm -f "${TMP_DB}"' EXIT
 
 sqlite3 "${DB_PATH}" ".timeout 5000" ".backup '${TMP_DB}'"

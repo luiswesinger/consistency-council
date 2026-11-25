@@ -17,7 +17,7 @@ fi
 TARGET_DIR="$(dirname "${TARGET_DB}")"
 mkdir -p "${TARGET_DIR}"
 
-TMP_RESTORE="$(mktemp "${TARGET_DIR}/.restore-XXXXXX.db")"
+TMP_RESTORE="$(mktemp "${TARGET_DIR}/.restore-XXXXXX")"
 trap 'rm -f "${TMP_RESTORE}"' EXIT
 
 gzip -dc "${BACKUP_ARCHIVE}" > "${TMP_RESTORE}"
@@ -26,6 +26,16 @@ INTEGRITY="$(sqlite3 "${TMP_RESTORE}" "PRAGMA integrity_check;")"
 if [[ "${INTEGRITY}" != "ok" ]]; then
   echo "[restore] Integrity check failed: ${INTEGRITY}" >&2
   exit 1
+fi
+
+OWNER_SPEC=""
+if [[ -f "${TARGET_DB}" ]]; then
+  OWNER_SPEC="$(stat -c '%u:%g' "${TARGET_DB}" 2>/dev/null || true)"
+elif [[ -d "${TARGET_DIR}" ]]; then
+  OWNER_SPEC="$(stat -c '%u:%g' "${TARGET_DIR}" 2>/dev/null || true)"
+fi
+if [[ -n "${OWNER_SPEC}" ]]; then
+  chown "${OWNER_SPEC}" "${TMP_RESTORE}" 2>/dev/null || true
 fi
 
 rm -f "${TARGET_DB}-wal" "${TARGET_DB}-shm"

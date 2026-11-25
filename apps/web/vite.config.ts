@@ -13,4 +13,24 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: "vendor-react",
+              test: /node_modules[\\/](react|react-dom|react-router|scheduler)/,
+              priority: 20,
+            },
+            {
+              name: "vendor-data",
+              test: /node_modules[\\/](@tanstack|zod|yaml)/,
+              priority: 15,
+            },
+          ],
+        },
+      },
+    },
+  },
 });
