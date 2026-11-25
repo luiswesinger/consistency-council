@@ -25,6 +25,7 @@ import {
   RequireAdmin,
   RequireAuth,
   ResetPasswordPage,
+  useAnnouncementBanner,
   useAuthMe,
   useLogout,
 } from "./features/auth/index.js";
@@ -65,6 +66,8 @@ export function AuthenticatedShell({
   initialAnalyticsOpen?: boolean | undefined;
 }) {
   const { data: user } = useAuthMe();
+  const { data: announcementBanner } = useAnnouncementBanner();
+  const [dismissedBanner, setDismissedBanner] = useState<string | null>(null);
   const logout = useLogout();
   const navigate = useNavigate();
   const location = useLocation();
@@ -366,10 +369,10 @@ export function AuthenticatedShell({
           )}
           {user?.role === "admin" && (
             <NavLink
-              to="/admin/invites"
+              to="/admin"
               className={({ isActive }) =>
                 `rounded-lg border px-3 py-1.5 font-medium transition ${
-                  isActive
+                  isActive || location.pathname.startsWith("/admin")
                     ? "border-[#38bdf8] bg-[#38bdf8]/15 text-[#38bdf8]"
                     : "border-white/10 bg-[#11161d] text-[#eef2f6] hover:border-[#38bdf8]/50"
                 }`
@@ -388,6 +391,23 @@ export function AuthenticatedShell({
           </button>
         </div>
       </header>
+
+      {announcementBanner && dismissedBanner !== announcementBanner && (
+        <div
+          role="status"
+          className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-[#38bdf8]/40 bg-[#38bdf8]/12 px-4 py-2.5 text-xs text-[#bae6fd]"
+        >
+          <span>{announcementBanner}</span>
+          <button
+            type="button"
+            aria-label="Close announcement"
+            onClick={() => setDismissedBanner(announcementBanner)}
+            className="cursor-pointer rounded-md px-1.5 py-0.5 text-[#7d8b9e] hover:bg-white/10 hover:text-white"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       <main className="overflow-x-clip pb-24">
         <div key={location.pathname} className={stageClass}>
@@ -444,6 +464,7 @@ export function AppRoutes() {
             <Route path="/review" element={<WeeklyReviewView />} />
             <Route path="/okrs" element={<OkrsView />} />
             <Route element={<RequireAdmin />}>
+              <Route path="/admin" element={<AdminInvitesPage />} />
               <Route path="/admin/invites" element={<AdminInvitesPage />} />
             </Route>
           </Route>

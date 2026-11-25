@@ -154,6 +154,7 @@ export function WeekScheduleView({
     mode: "add" | "edit";
     block: WeeklyBlock;
   } | null>(null);
+  const calendarBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const spec = specQuery.data?.spec;
   const daily = dailyQuery.data;
@@ -482,6 +483,7 @@ export function WeekScheduleView({
               ←
             </button>
             <button
+              ref={calendarBtnRef}
               type="button"
               aria-label={t.week.jumpToWeek}
               onClick={() => setCalendarOpen((v) => !v)}
@@ -505,6 +507,7 @@ export function WeekScheduleView({
               todayIso={localTodayIso}
               localeTag={localeTag}
               highlightedWeekDates={weekDates}
+              anchorRef={calendarBtnRef}
               onSelectDate={(iso) => selectWeek(currentIsoWeekId(iso))}
               onClose={() => setCalendarOpen(false)}
             />

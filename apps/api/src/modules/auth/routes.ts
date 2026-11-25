@@ -10,8 +10,10 @@ import {
   type LogoutResponse,
   RegisterRequestSchema,
   UpdatePreferencesRequestSchema,
+  UpdateSystemSettingsRequestSchema,
   UserIdParamSchema,
 } from "@coherence/contracts";
+import type Database from "better-sqlite3";
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { z } from "zod";
@@ -38,6 +40,7 @@ export interface AuthRateLimitOverrides {
 
 export interface AuthRoutesDeps {
   db: AppDatabase;
+  sqlite?: Database.Database;
   env: AppEnv;
   rateLimitOverrides?: AuthRateLimitOverrides;
 }
@@ -65,13 +68,18 @@ async function parseJsonBody<TSchema extends z.ZodType>(
   return schema.parse(rawBody);
 }
 
-function setSessionCookie(c: AppContext, token: string, env: AppEnv): void {
+function setSessionCookie(
+  c: AppContext,
+  token: string,
+  env: AppEnv,
+  ttlDays: number,
+): void {
   setCookie(c, SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     secure: env.COOKIE_SECURE,
     sameSite: "Lax",
     path: "/",
-    maxAge: env.SESSION_TTL_DAYS * 86_400,
+    maxAge: ttlDays * 86_400,
   });
 }
 
@@ -87,7 +95,7 @@ function clearSessionCookie(c: AppContext, env: AppEnv): void {
 export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AppBindings> {
   const router = new Hono<AppBindings>();
   const repo = new DrizzleAuthRepository(deps.db);
-  const service = new DefaultAuthService(repo, deps.env);
+  const service = new DefaultAuthService(repo, deps.env, deps.sqlite);
   const requireAuth = createRequireAuth(repo);
   const trustProxy = deps.env.TRUST_PROXY;
 
@@ -132,11 +140,14 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AppBindings> {
       `auth:login:acct:${ipAddress}:${body.username}`,
     );
 
-    const { response, sessionToken } = await service.login(body, {
-      ipAddress,
-      userAgent: c.req.header("user-agent") ?? null,
-    });
-    setSessionCookie(c, sessionToken, deps.env);
+    const { response, sessionToken, sessionTtlDays } = await service.login(
+      body,
+      {
+        ipAddress,
+        userAgent: c.req.header("user-agent") ?? null,
+      },
+    );
+    setSessionCookie(c, sessionToken, deps.env, sessionTtlDays);
     return c.json(response, 200);
   });
 
@@ -183,11 +194,12 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AppBindings> {
   router.post(AUTH_ROUTES.register, registerLimiter, async (c) => {
     const body = await parseJsonBody(c, RegisterRequestSchema);
     const ipAddress = extractClientIp(c, trustProxy);
-    const { response, sessionToken } = await service.registerWithInvite(body, {
-      ipAddress,
-      userAgent: c.req.header("user-agent") ?? null,
-    });
-    setSessionCookie(c, sessionToken, deps.env);
+    const { response, sessionToken, sessionTtlDays } =
+      await service.registerWithInvite(body, {
+        ipAddress,
+        userAgent: c.req.header("user-agent") ?? null,
+      });
+    setSessionCookie(c, sessionToken, deps.env, sessionTtlDays);
     return c.json(response, 201);
   });
 
@@ -248,6 +260,74 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AppBindings> {
       });
       const body = await parseJsonBody(c, AdminUpdateUserRequestSchema);
       const response = await service.updateUser(admin.id, userId, body);
+      return c.json(response, 200);
+    },
+  );
+
+  router.get(
+    AUTH_ROUTES.adminOverview,
+    requireAuth,
+    requireAdmin,
+    async (c) => {
+      const response = await service.getAdminOverview();
+      return c.json(response, 200);
+    },
+  );
+
+  router.get(
+    AUTH_ROUTES.adminSettings,
+    requireAuth,
+    requireAdmin,
+    async (c) => {
+      const response = await service.getSystemSettings();
+      return c.json(response, 200);
+    },
+  );
+
+  router.patch(
+    AUTH_ROUTES.adminSettings,
+    requireAuth,
+    requireAdmin,
+    async (c) => {
+      const body = await parseJsonBody(c, UpdateSystemSettingsRequestSchema);
+      const response = await service.updateSystemSettings(body);
+      return c.json(response, 200);
+    },
+  );
+
+  router.post(
+    AUTH_ROUTES.adminCleanupSessions,
+    requireAuth,
+    requireAdmin,
+    async (c) => {
+      const response = await service.cleanupExpiredSessions();
+      return c.json(response, 200);
+    },
+  );
+
+  router.delete(
+    "/api/admin/users/:userId",
+    requireAuth,
+    requireAdmin,
+    async (c) => {
+      const admin = getAuthUser(c);
+      const { userId } = UserIdParamSchema.parse({
+        userId: c.req.param("userId"),
+      });
+      const response = await service.deleteUser(admin.id, userId);
+      return c.json(response, 200);
+    },
+  );
+
+  router.post(
+    "/api/admin/users/:userId/sessions/revoke",
+    requireAuth,
+    requireAdmin,
+    async (c) => {
+      const { userId } = UserIdParamSchema.parse({
+        userId: c.req.param("userId"),
+      });
+      const response = await service.revokeUserSessions(userId);
       return c.json(response, 200);
     },
   );

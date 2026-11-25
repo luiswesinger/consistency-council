@@ -79,13 +79,14 @@ export const CreateInviteRequestSchema = z.object({
   label: z.string().trim().min(1).max(80),
   allowedEmail: z.email().trim().toLowerCase().optional(),
   role: UserRoleSchema.default("member"),
-  maxUses: z.number().int().min(1).max(25).default(1),
+  maxUses: z.number().int().min(1).max(100).default(1),
   expiresInHours: z
     .number()
     .int()
     .min(1)
-    .max(24 * 90)
-    .default(24 * 7),
+    .max(24 * 365)
+    .nullable()
+    .default(null),
 });
 export type CreateInviteRequest = z.infer<typeof CreateInviteRequestSchema>;
 
@@ -96,7 +97,7 @@ export const InviteItemSchema = z.object({
   role: UserRoleSchema,
   maxUses: z.number().int(),
   usesCount: z.number().int(),
-  expiresAt: z.string(),
+  expiresAt: z.string().nullable(),
   revokedAt: z.string().nullable(),
   createdAt: z.string(),
 });
@@ -134,3 +135,73 @@ export const AdminUpdateUserRequestSchema = z.object({
 export type AdminUpdateUserRequest = z.infer<
   typeof AdminUpdateUserRequestSchema
 >;
+
+export const AdminUserSummarySchema = AuthUserSchema.extend({
+  activeSessionsCount: z.number().int().min(0),
+  lastSeenAt: z.string().nullable(),
+});
+export type AdminUserSummary = z.infer<typeof AdminUserSummarySchema>;
+
+export const SystemSettingsSchema = z.object({
+  registrationEnabled: z.boolean(),
+  maxAccounts: z.number().int().min(1).max(10_000).nullable(),
+  defaultLocale: LocaleSchema,
+  defaultTimezone: z.string().min(2).max(64),
+  sessionTtlDays: z.number().int().min(1).max(365),
+  announcementBanner: z.string().max(280).nullable(),
+  updatedAt: z.string(),
+});
+export type SystemSettings = z.infer<typeof SystemSettingsSchema>;
+
+export const UpdateSystemSettingsRequestSchema = z.object({
+  registrationEnabled: z.boolean().optional(),
+  maxAccounts: z.number().int().min(1).max(10_000).nullable().optional(),
+  defaultLocale: LocaleSchema.optional(),
+  defaultTimezone: z.string().trim().min(2).max(64).optional(),
+  sessionTtlDays: z.number().int().min(1).max(365).optional(),
+  announcementBanner: z.string().trim().max(280).nullable().optional(),
+});
+export type UpdateSystemSettingsRequest = z.infer<
+  typeof UpdateSystemSettingsRequestSchema
+>;
+
+export const AdminSystemOverviewSchema = z.object({
+  generatedAt: z.string(),
+  system: z.object({
+    appVersion: z.string(),
+    nodeVersion: z.string(),
+    uptimeSec: z.number().int().min(0),
+    dbSizeBytes: z.number().int().min(0).nullable(),
+    dbJournalMode: z.string(),
+    cookieSecure: z.boolean(),
+    trustProxy: z.boolean(),
+    appOrigin: z.string(),
+  }),
+  accounts: z.object({
+    total: z.number().int().min(0),
+    active: z.number().int().min(0),
+    disabled: z.number().int().min(0),
+    admins: z.number().int().min(0),
+    members: z.number().int().min(0),
+  }),
+  sessions: z.object({
+    active: z.number().int().min(0),
+    expired: z.number().int().min(0),
+  }),
+  invites: z.object({
+    total: z.number().int().min(0),
+    active: z.number().int().min(0),
+    used: z.number().int().min(0),
+    expired: z.number().int().min(0),
+    revoked: z.number().int().min(0),
+  }),
+  storage: z.object({
+    userSpecsCount: z.number().int().min(0),
+    dailyLogsCount: z.number().int().min(0),
+    antiGoalLogsCount: z.number().int().min(0),
+    weeklyReviewsCount: z.number().int().min(0),
+    systemPatchesCount: z.number().int().min(0),
+  }),
+  settings: SystemSettingsSchema,
+});
+export type AdminSystemOverview = z.infer<typeof AdminSystemOverviewSchema>;

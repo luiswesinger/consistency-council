@@ -1,19 +1,27 @@
 import {
+  type AdminUserSummary,
   type AuthUser,
   type InviteItem,
   type Locale,
   STARTER_SPEC,
+  type SystemSettings,
   stringifySpecYaml,
+  type UpdateSystemSettingsRequest,
   type UserRole,
 } from "@coherence/contracts";
-import { and, asc, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { AppDatabase } from "../../db/client.js";
 import {
+  antiGoalLogs,
+  dailyLogs,
   invites,
   passwordResetTokens,
   sessions,
+  systemPatches,
+  systemSettings,
   userSpecs,
   users,
+  weeklyReviews,
 } from "../../db/schema.js";
 import { AppError } from "../../shared/errors.js";
 
@@ -53,10 +61,38 @@ export interface CreateUserInput {
   locale: Locale;
 }
 
+export interface SystemCountsSnapshot {
+  accounts: {
+    total: number;
+    active: number;
+    disabled: number;
+    admins: number;
+    members: number;
+  };
+  sessions: {
+    active: number;
+    expired: number;
+  };
+  invites: {
+    total: number;
+    active: number;
+    used: number;
+    expired: number;
+    revoked: number;
+  };
+  storage: {
+    userSpecsCount: number;
+    dailyLogsCount: number;
+    antiGoalLogsCount: number;
+    weeklyReviewsCount: number;
+    systemPatchesCount: number;
+  };
+}
+
 export interface AuthRepository {
   findUserById(userId: string): Promise<AuthUser | null>;
   findUserByUsername(username: string): Promise<UserWithPasswordRow | null>;
-  listUsers(): Promise<AuthUser[]>;
+  listUsers(): Promise<AdminUserSummary[]>;
   updateUserPreferences(
     userId: string,
     patch: { displayName?: string; timezone?: string; locale?: Locale },
@@ -65,6 +101,7 @@ export interface AuthRepository {
     userId: string,
     patch: { isActive: boolean; role?: UserRole },
   ): Promise<AuthUser | null>;
+  deleteUser(userId: string): Promise<boolean>;
   createSession(input: {
     id: string;
     userId: string;
@@ -78,7 +115,8 @@ export interface AuthRepository {
     nowIso: string,
   ): Promise<{ session: SessionRecord; user: AuthUser } | null>;
   deleteSessionByTokenHash(tokenHash: string): Promise<void>;
-  deleteAllSessionsForUser(userId: string): Promise<void>;
+  deleteAllSessionsForUser(userId: string): Promise<number>;
+  cleanupExpiredSessions(nowIso: string): Promise<number>;
   createInvite(input: {
     id: string;
     codeHash: string;
@@ -86,7 +124,7 @@ export interface AuthRepository {
     allowedEmail: string | null;
     role: UserRole;
     maxUses: number;
-    expiresAt: string;
+    expiresAt: string | null;
     createdBy: string;
   }): Promise<InviteItem>;
   findInviteByCodeHash(codeHash: string): Promise<InviteRecord | null>;
@@ -95,6 +133,7 @@ export interface AuthRepository {
   redeemInviteAndCreateUser(input: {
     inviteId: string;
     nowIso: string;
+    maxAccounts: number | null;
     user: CreateUserInput;
   }): Promise<AuthUser>;
   createPasswordResetToken(input: {
@@ -110,6 +149,12 @@ export interface AuthRepository {
     newPasswordHash: string;
   }): Promise<boolean>;
   createBootstrapAdmin(user: CreateUserInput): Promise<AuthUser>;
+  getSystemSettings(defaultSessionTtlDays: number): Promise<SystemSettings>;
+  updateSystemSettings(
+    patch: UpdateSystemSettingsRequest,
+    defaultSessionTtlDays: number,
+  ): Promise<SystemSettings>;
+  getSystemCounts(nowIso: string): Promise<SystemCountsSnapshot>;
 }
 
 type UserRow = typeof users.$inferSelect;
@@ -177,13 +222,49 @@ export class DrizzleAuthRepository implements AuthRepository {
     };
   }
 
-  async listUsers(): Promise<AuthUser[]> {
+  async listUsers(): Promise<AdminUserSummary[]> {
+    const nowIso = new Date().toISOString();
     const rows = this.db
       .select()
       .from(users)
       .orderBy(asc(users.createdAt))
       .all();
-    return rows.map(toAuthUser);
+
+    const sessionRows = this.db
+      .select({
+        userId: sessions.userId,
+        expiresAt: sessions.expiresAt,
+        lastSeenAt: sessions.lastSeenAt,
+      })
+      .from(sessions)
+      .all();
+
+    const statsByUser = new Map<
+      string,
+      { activeSessionsCount: number; lastSeenAt: string | null }
+    >();
+    for (const s of sessionRows) {
+      const current = statsByUser.get(s.userId) ?? {
+        activeSessionsCount: 0,
+        lastSeenAt: null,
+      };
+      if (s.expiresAt > nowIso) {
+        current.activeSessionsCount += 1;
+      }
+      if (!current.lastSeenAt || s.lastSeenAt > current.lastSeenAt) {
+        current.lastSeenAt = s.lastSeenAt;
+      }
+      statsByUser.set(s.userId, current);
+    }
+
+    return rows.map((row) => {
+      const stats = statsByUser.get(row.id);
+      return {
+        ...toAuthUser(row),
+        activeSessionsCount: stats?.activeSessionsCount ?? 0,
+        lastSeenAt: stats?.lastSeenAt ?? null,
+      };
+    });
   }
 
   async updateUserPreferences(
@@ -305,12 +386,33 @@ export class DrizzleAuthRepository implements AuthRepository {
     };
   }
 
+  async deleteUser(userId: string): Promise<boolean> {
+    const deleted = this.db
+      .delete(users)
+      .where(eq(users.id, userId))
+      .returning({ id: users.id })
+      .get();
+    return deleted !== undefined;
+  }
+
   async deleteSessionByTokenHash(tokenHash: string): Promise<void> {
     this.db.delete(sessions).where(eq(sessions.tokenHash, tokenHash)).run();
   }
 
-  async deleteAllSessionsForUser(userId: string): Promise<void> {
-    this.db.delete(sessions).where(eq(sessions.userId, userId)).run();
+  async deleteAllSessionsForUser(userId: string): Promise<number> {
+    const result = this.db
+      .delete(sessions)
+      .where(eq(sessions.userId, userId))
+      .run();
+    return result.changes;
+  }
+
+  async cleanupExpiredSessions(nowIso: string): Promise<number> {
+    const result = this.db
+      .delete(sessions)
+      .where(lte(sessions.expiresAt, nowIso))
+      .run();
+    return result.changes;
   }
 
   async createInvite(input: {
@@ -320,7 +422,7 @@ export class DrizzleAuthRepository implements AuthRepository {
     allowedEmail: string | null;
     role: UserRole;
     maxUses: number;
-    expiresAt: string;
+    expiresAt: string | null;
     createdBy: string;
   }): Promise<InviteItem> {
     const nowIso = new Date().toISOString();
@@ -379,12 +481,27 @@ export class DrizzleAuthRepository implements AuthRepository {
   async redeemInviteAndCreateUser(input: {
     inviteId: string;
     nowIso: string;
+    maxAccounts: number | null;
     user: CreateUserInput;
   }): Promise<AuthUser> {
     const starterJson = JSON.stringify(STARTER_SPEC);
     const starterYaml = stringifySpecYaml(STARTER_SPEC);
 
     return this.db.transaction((tx) => {
+      if (input.maxAccounts !== null) {
+        const countRow = tx
+          .select({ count: sql<number>`count(*)` })
+          .from(users)
+          .get();
+        if ((countRow?.count ?? 0) >= input.maxAccounts) {
+          throw new AppError(
+            403,
+            "FORBIDDEN",
+            "Server account limit has been reached.",
+          );
+        }
+      }
+
       const updatedInvite = tx
         .update(invites)
         .set({ usesCount: sql`${invites.usesCount} + 1` })
@@ -392,7 +509,7 @@ export class DrizzleAuthRepository implements AuthRepository {
           and(
             eq(invites.id, input.inviteId),
             isNull(invites.revokedAt),
-            gt(invites.expiresAt, input.nowIso),
+            or(isNull(invites.expiresAt), gt(invites.expiresAt, input.nowIso)),
             lt(invites.usesCount, invites.maxUses),
           ),
         )
@@ -569,5 +686,183 @@ export class DrizzleAuthRepository implements AuthRepository {
 
       return toAuthUser(createdUser);
     });
+  }
+
+  async getSystemSettings(
+    defaultSessionTtlDays: number,
+  ): Promise<SystemSettings> {
+    const row = this.db
+      .select()
+      .from(systemSettings)
+      .where(eq(systemSettings.id, 1))
+      .get();
+
+    if (!row) {
+      return {
+        registrationEnabled: true,
+        maxAccounts: null,
+        defaultLocale: "de",
+        defaultTimezone: "Europe/Berlin",
+        sessionTtlDays: defaultSessionTtlDays,
+        announcementBanner: null,
+        updatedAt: new Date().toISOString(),
+      };
+    }
+
+    return {
+      registrationEnabled: row.registrationEnabled,
+      maxAccounts: row.maxAccounts,
+      defaultLocale: row.defaultLocale,
+      defaultTimezone: row.defaultTimezone,
+      sessionTtlDays: row.sessionTtlDays,
+      announcementBanner: row.announcementBanner,
+      updatedAt: row.updatedAt,
+    };
+  }
+
+  async updateSystemSettings(
+    patch: UpdateSystemSettingsRequest,
+    defaultSessionTtlDays: number,
+  ): Promise<SystemSettings> {
+    const current = await this.getSystemSettings(defaultSessionTtlDays);
+    const nowIso = new Date().toISOString();
+    const next: SystemSettings = {
+      registrationEnabled:
+        patch.registrationEnabled ?? current.registrationEnabled,
+      maxAccounts:
+        patch.maxAccounts !== undefined
+          ? patch.maxAccounts
+          : current.maxAccounts,
+      defaultLocale: patch.defaultLocale ?? current.defaultLocale,
+      defaultTimezone: patch.defaultTimezone ?? current.defaultTimezone,
+      sessionTtlDays: patch.sessionTtlDays ?? current.sessionTtlDays,
+      announcementBanner:
+        patch.announcementBanner !== undefined
+          ? patch.announcementBanner
+          : current.announcementBanner,
+      updatedAt: nowIso,
+    };
+
+    this.db
+      .insert(systemSettings)
+      .values({
+        id: 1,
+        registrationEnabled: next.registrationEnabled,
+        maxAccounts: next.maxAccounts,
+        defaultLocale: next.defaultLocale,
+        defaultTimezone: next.defaultTimezone,
+        sessionTtlDays: next.sessionTtlDays,
+        announcementBanner: next.announcementBanner,
+        updatedAt: nowIso,
+      })
+      .onConflictDoUpdate({
+        target: systemSettings.id,
+        set: {
+          registrationEnabled: next.registrationEnabled,
+          maxAccounts: next.maxAccounts,
+          defaultLocale: next.defaultLocale,
+          defaultTimezone: next.defaultTimezone,
+          sessionTtlDays: next.sessionTtlDays,
+          announcementBanner: next.announcementBanner,
+          updatedAt: nowIso,
+        },
+      })
+      .run();
+
+    return next;
+  }
+
+  async getSystemCounts(nowIso: string): Promise<SystemCountsSnapshot> {
+    const allUsers = this.db
+      .select({ role: users.role, isActive: users.isActive })
+      .from(users)
+      .all();
+
+    let activeUsers = 0;
+    let disabledUsers = 0;
+    let admins = 0;
+    let members = 0;
+    for (const u of allUsers) {
+      if (u.isActive) activeUsers += 1;
+      else disabledUsers += 1;
+      if (u.role === "admin") admins += 1;
+      else members += 1;
+    }
+
+    const allSessions = this.db
+      .select({ expiresAt: sessions.expiresAt })
+      .from(sessions)
+      .all();
+    let activeSessions = 0;
+    let expiredSessions = 0;
+    for (const s of allSessions) {
+      if (s.expiresAt > nowIso) activeSessions += 1;
+      else expiredSessions += 1;
+    }
+
+    const allInvites = this.db
+      .select({
+        maxUses: invites.maxUses,
+        usesCount: invites.usesCount,
+        expiresAt: invites.expiresAt,
+        revokedAt: invites.revokedAt,
+      })
+      .from(invites)
+      .all();
+    let activeInvites = 0;
+    let usedInvites = 0;
+    let expiredInvites = 0;
+    let revokedInvites = 0;
+    for (const inv of allInvites) {
+      if (inv.revokedAt !== null) revokedInvites += 1;
+      else if (inv.usesCount >= inv.maxUses) usedInvites += 1;
+      else if (inv.expiresAt !== null && inv.expiresAt <= nowIso)
+        expiredInvites += 1;
+      else activeInvites += 1;
+    }
+
+    const userSpecsCount =
+      this.db.select({ count: sql<number>`count(*)` }).from(userSpecs).get()
+        ?.count ?? 0;
+    const dailyLogsCount =
+      this.db.select({ count: sql<number>`count(*)` }).from(dailyLogs).get()
+        ?.count ?? 0;
+    const antiGoalLogsCount =
+      this.db.select({ count: sql<number>`count(*)` }).from(antiGoalLogs).get()
+        ?.count ?? 0;
+    const weeklyReviewsCount =
+      this.db.select({ count: sql<number>`count(*)` }).from(weeklyReviews).get()
+        ?.count ?? 0;
+    const systemPatchesCount =
+      this.db.select({ count: sql<number>`count(*)` }).from(systemPatches).get()
+        ?.count ?? 0;
+
+    return {
+      accounts: {
+        total: allUsers.length,
+        active: activeUsers,
+        disabled: disabledUsers,
+        admins,
+        members,
+      },
+      sessions: {
+        active: activeSessions,
+        expired: expiredSessions,
+      },
+      invites: {
+        total: allInvites.length,
+        active: activeInvites,
+        used: usedInvites,
+        expired: expiredInvites,
+        revoked: revokedInvites,
+      },
+      storage: {
+        userSpecsCount,
+        dailyLogsCount,
+        antiGoalLogsCount,
+        weeklyReviewsCount,
+        systemPatchesCount,
+      },
+    };
   }
 }

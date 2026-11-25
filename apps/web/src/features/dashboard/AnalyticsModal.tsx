@@ -1,5 +1,6 @@
 import type { AnalyticsOverview, IsoDate, Locale } from "@coherence/contracts";
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { useAuthMe } from "../auth/use-auth.js";
 import { buildCurve14dModel, buildDonutSegments } from "./chart-math.js";
 import { getTodayInTimezone } from "./date-utils.js";
@@ -82,9 +83,9 @@ function AnalyticsModalContent({
     ? buildCurve14dModel(overview.last14Days)
     : buildCurve14dModel([]);
 
-  return (
+  const modal = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="analytics-modal-title"
@@ -435,6 +436,11 @@ function AnalyticsModalContent({
       </div>
     </div>
   );
+
+  if (typeof document !== "undefined") {
+    return createPortal(modal, document.body);
+  }
+  return modal;
 }
 
 function ConnectedAnalyticsModal({

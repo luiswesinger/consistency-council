@@ -1,10 +1,17 @@
+import { existsSync, statSync } from "node:fs";
 import type {
+  AdminCleanupSessionsResponse,
   AdminCreateInviteBody,
   AdminCreateInviteResponse,
   AdminCreatePasswordResetResponse,
+  AdminDeleteUserResponse,
   AdminListInvitesResponse,
   AdminListUsersResponse,
+  AdminOverviewResponse,
   AdminRevokeInviteResponse,
+  AdminRevokeUserSessionsResponse,
+  AdminSystemSettingsResponse,
+  AdminUpdateSystemSettingsBody,
   AdminUpdateUserBody,
   AdminUpdateUserResponse,
   AuthMeResponse,
@@ -20,6 +27,7 @@ import type {
   UpdatePreferencesResponse,
   UserRole,
 } from "@coherence/contracts";
+import type Database from "better-sqlite3";
 import type { AppEnv } from "../../config/env.js";
 import { AppError } from "../../shared/errors.js";
 import {
@@ -36,7 +44,11 @@ export interface AuthService {
   login(
     body: LoginBody,
     meta: { ipAddress: string | null; userAgent: string | null },
-  ): Promise<{ response: LoginResponse; sessionToken: string }>;
+  ): Promise<{
+    response: LoginResponse;
+    sessionToken: string;
+    sessionTtlDays: number;
+  }>;
   logout(sessionToken: string | undefined): Promise<void>;
   getMe(userId: string): Promise<AuthMeResponse>;
   updatePreferences(
@@ -47,7 +59,11 @@ export interface AuthService {
   registerWithInvite(
     body: RegisterBody,
     meta: { ipAddress: string | null; userAgent: string | null },
-  ): Promise<{ response: RegisterResponse; sessionToken: string }>;
+  ): Promise<{
+    response: RegisterResponse;
+    sessionToken: string;
+    sessionTtlDays: number;
+  }>;
   confirmPasswordReset(
     body: ConfirmPasswordResetBody,
   ): Promise<ConfirmPasswordResetResponse>;
@@ -63,10 +79,23 @@ export interface AuthService {
     targetUserId: string,
     body: AdminUpdateUserBody,
   ): Promise<AdminUpdateUserResponse>;
+  deleteUser(
+    adminUserId: string,
+    targetUserId: string,
+  ): Promise<AdminDeleteUserResponse>;
+  revokeUserSessions(
+    targetUserId: string,
+  ): Promise<AdminRevokeUserSessionsResponse>;
+  cleanupExpiredSessions(): Promise<AdminCleanupSessionsResponse>;
   createPasswordResetLink(
     adminUserId: string,
     targetUserId: string,
   ): Promise<AdminCreatePasswordResetResponse>;
+  getSystemSettings(): Promise<AdminSystemSettingsResponse>;
+  updateSystemSettings(
+    body: AdminUpdateSystemSettingsBody,
+  ): Promise<AdminSystemSettingsResponse>;
+  getAdminOverview(): Promise<AdminOverviewResponse>;
 }
 
 const PASSWORD_RESET_TTL_MS = 24 * 60 * 60 * 1000;
@@ -83,16 +112,16 @@ export class DefaultAuthService implements AuthService {
   constructor(
     private readonly repo: AuthRepository,
     private readonly env: AppEnv,
+    private readonly sqlite?: Database.Database,
   ) {}
 
   private async issueSession(
     userId: string,
+    ttlDays: number,
     meta: { ipAddress: string | null; userAgent: string | null },
   ): Promise<string> {
     const rawToken = generateOpaqueToken();
-    const expiresAt = new Date(
-      Date.now() + this.env.SESSION_TTL_DAYS * 86_400_000,
-    ).toISOString();
+    const expiresAt = new Date(Date.now() + ttlDays * 86_400_000).toISOString();
 
     await this.repo.createSession({
       id: generateEntityId(),
@@ -108,7 +137,11 @@ export class DefaultAuthService implements AuthService {
   async login(
     body: LoginBody,
     meta: { ipAddress: string | null; userAgent: string | null },
-  ): Promise<{ response: LoginResponse; sessionToken: string }> {
+  ): Promise<{
+    response: LoginResponse;
+    sessionToken: string;
+    sessionTtlDays: number;
+  }> {
     const found = await this.repo.findUserByUsername(body.username);
     const passwordOk = await verifyPassword(
       body.password,
@@ -119,8 +152,19 @@ export class DefaultAuthService implements AuthService {
       throw new AppError(401, "UNAUTHORIZED", "Invalid username or password.");
     }
 
-    const sessionToken = await this.issueSession(found.user.id, meta);
-    return { response: { user: found.user }, sessionToken };
+    const settings = await this.repo.getSystemSettings(
+      this.env.SESSION_TTL_DAYS,
+    );
+    const sessionToken = await this.issueSession(
+      found.user.id,
+      settings.sessionTtlDays,
+      meta,
+    );
+    return {
+      response: { user: found.user },
+      sessionToken,
+      sessionTtlDays: settings.sessionTtlDays,
+    };
   }
 
   async logout(sessionToken: string | undefined): Promise<void> {
@@ -133,7 +177,13 @@ export class DefaultAuthService implements AuthService {
     if (!user?.isActive) {
       throw new AppError(401, "UNAUTHORIZED", "Authentication required.");
     }
-    return { user };
+    const settings = await this.repo.getSystemSettings(
+      this.env.SESSION_TTL_DAYS,
+    );
+    return {
+      user,
+      announcementBanner: settings.announcementBanner,
+    };
   }
 
   async updatePreferences(
@@ -161,12 +211,24 @@ export class DefaultAuthService implements AuthService {
   }
 
   async checkInvite(code: string): Promise<CheckInviteResponse> {
+    const settings = await this.repo.getSystemSettings(
+      this.env.SESSION_TTL_DAYS,
+    );
+    if (!settings.registrationEnabled) {
+      return {
+        valid: false,
+        label: null,
+        requiresEmailMatch: false,
+        expiresAt: null,
+      };
+    }
+
     const invite = await this.repo.findInviteByCodeHash(hashToken(code));
     const nowIso = new Date().toISOString();
     const isUsable =
       invite !== null &&
       invite.revokedAt === null &&
-      invite.expiresAt > nowIso &&
+      (invite.expiresAt === null || invite.expiresAt > nowIso) &&
       invite.usesCount < invite.maxUses;
 
     if (!isUsable) {
@@ -189,8 +251,23 @@ export class DefaultAuthService implements AuthService {
   async registerWithInvite(
     body: RegisterBody,
     meta: { ipAddress: string | null; userAgent: string | null },
-  ): Promise<{ response: RegisterResponse; sessionToken: string }> {
-    const timezone = body.timezone ?? "Europe/Berlin";
+  ): Promise<{
+    response: RegisterResponse;
+    sessionToken: string;
+    sessionTtlDays: number;
+  }> {
+    const settings = await this.repo.getSystemSettings(
+      this.env.SESSION_TTL_DAYS,
+    );
+    if (!settings.registrationEnabled) {
+      throw new AppError(
+        403,
+        "FORBIDDEN",
+        "New registrations are currently disabled by the administrator.",
+      );
+    }
+
+    const timezone = body.timezone ?? settings.defaultTimezone;
     assertValidTimezone(timezone);
 
     const invite = await this.repo.findInviteByCodeHash(
@@ -200,7 +277,7 @@ export class DefaultAuthService implements AuthService {
     if (
       !invite ||
       invite.revokedAt !== null ||
-      invite.expiresAt <= nowIso ||
+      (invite.expiresAt !== null && invite.expiresAt <= nowIso) ||
       invite.usesCount >= invite.maxUses
     ) {
       throw new AppError(
@@ -231,6 +308,7 @@ export class DefaultAuthService implements AuthService {
     const createdUser = await this.repo.redeemInviteAndCreateUser({
       inviteId: invite.id,
       nowIso: new Date().toISOString(),
+      maxAccounts: settings.maxAccounts,
       user: {
         id: generateEntityId(),
         username: body.username,
@@ -239,12 +317,20 @@ export class DefaultAuthService implements AuthService {
         passwordHash,
         role: invite.role,
         timezone,
-        locale: body.locale ?? "de",
+        locale: body.locale ?? settings.defaultLocale,
       },
     });
 
-    const sessionToken = await this.issueSession(createdUser.id, meta);
-    return { response: { user: createdUser }, sessionToken };
+    const sessionToken = await this.issueSession(
+      createdUser.id,
+      settings.sessionTtlDays,
+      meta,
+    );
+    return {
+      response: { user: createdUser },
+      sessionToken,
+      sessionTtlDays: settings.sessionTtlDays,
+    };
   }
 
   async confirmPasswordReset(
@@ -276,9 +362,10 @@ export class DefaultAuthService implements AuthService {
     body: AdminCreateInviteBody,
   ): Promise<AdminCreateInviteResponse> {
     const inviteCode = generateOpaqueToken();
-    const expiresAt = new Date(
-      Date.now() + body.expiresInHours * 3_600_000,
-    ).toISOString();
+    const expiresAt =
+      body.expiresInHours === null
+        ? null
+        : new Date(Date.now() + body.expiresInHours * 3_600_000).toISOString();
 
     const invite = await this.repo.createInvite({
       id: generateEntityId(),
@@ -383,6 +470,136 @@ export class DefaultAuthService implements AuthService {
       resetToken,
       resetPath: `/reset-password?token=${encodeURIComponent(resetToken)}`,
       expiresAt,
+    };
+  }
+
+  async deleteUser(
+    adminUserId: string,
+    targetUserId: string,
+  ): Promise<AdminDeleteUserResponse> {
+    if (adminUserId === targetUserId) {
+      throw new AppError(
+        400,
+        "VALIDATION_ERROR",
+        "Admins cannot delete their own account.",
+      );
+    }
+
+    const deleted = await this.repo.deleteUser(targetUserId);
+    if (!deleted) {
+      throw new AppError(404, "NOT_FOUND", "User not found.");
+    }
+    return { deleted: true, userId: targetUserId };
+  }
+
+  async revokeUserSessions(
+    targetUserId: string,
+  ): Promise<AdminRevokeUserSessionsResponse> {
+    const target = await this.repo.findUserById(targetUserId);
+    if (!target) {
+      throw new AppError(404, "NOT_FOUND", "User not found.");
+    }
+    const revokedCount = await this.repo.deleteAllSessionsForUser(targetUserId);
+    return { revokedCount, userId: targetUserId };
+  }
+
+  async cleanupExpiredSessions(): Promise<AdminCleanupSessionsResponse> {
+    const deletedCount = await this.repo.cleanupExpiredSessions(
+      new Date().toISOString(),
+    );
+    return { deletedCount };
+  }
+
+  async getSystemSettings(): Promise<AdminSystemSettingsResponse> {
+    const settings = await this.repo.getSystemSettings(
+      this.env.SESSION_TTL_DAYS,
+    );
+    return { settings };
+  }
+
+  async updateSystemSettings(
+    body: AdminUpdateSystemSettingsBody,
+  ): Promise<AdminSystemSettingsResponse> {
+    if (body.defaultTimezone !== undefined) {
+      assertValidTimezone(body.defaultTimezone);
+    }
+
+    const normalized: AdminUpdateSystemSettingsBody = {};
+    if (body.registrationEnabled !== undefined) {
+      normalized.registrationEnabled = body.registrationEnabled;
+    }
+    if (body.maxAccounts !== undefined) {
+      normalized.maxAccounts = body.maxAccounts;
+    }
+    if (body.defaultLocale !== undefined) {
+      normalized.defaultLocale = body.defaultLocale;
+    }
+    if (body.defaultTimezone !== undefined) {
+      normalized.defaultTimezone = body.defaultTimezone;
+    }
+    if (body.sessionTtlDays !== undefined) {
+      normalized.sessionTtlDays = body.sessionTtlDays;
+    }
+    if (body.announcementBanner !== undefined) {
+      const trimmed = body.announcementBanner?.trim() ?? "";
+      normalized.announcementBanner = trimmed.length > 0 ? trimmed : null;
+    }
+
+    const settings = await this.repo.updateSystemSettings(
+      normalized,
+      this.env.SESSION_TTL_DAYS,
+    );
+    return { settings };
+  }
+
+  async getAdminOverview(): Promise<AdminOverviewResponse> {
+    const nowIso = new Date().toISOString();
+    const [counts, settings] = await Promise.all([
+      this.repo.getSystemCounts(nowIso),
+      this.repo.getSystemSettings(this.env.SESSION_TTL_DAYS),
+    ]);
+
+    let dbSizeBytes: number | null = null;
+    if (
+      this.env.DATABASE_PATH !== ":memory:" &&
+      existsSync(this.env.DATABASE_PATH)
+    ) {
+      try {
+        dbSizeBytes = statSync(this.env.DATABASE_PATH).size;
+      } catch {
+        dbSizeBytes = null;
+      }
+    }
+
+    let dbJournalMode = "unknown";
+    if (this.sqlite) {
+      try {
+        const mode = this.sqlite.pragma("journal_mode", { simple: true });
+        if (typeof mode === "string") {
+          dbJournalMode = mode;
+        }
+      } catch {
+        dbJournalMode = "unknown";
+      }
+    }
+
+    return {
+      generatedAt: nowIso,
+      system: {
+        appVersion: this.env.APP_VERSION,
+        nodeVersion: process.version,
+        uptimeSec: Math.floor(process.uptime()),
+        dbSizeBytes,
+        dbJournalMode,
+        cookieSecure: this.env.COOKIE_SECURE,
+        trustProxy: this.env.TRUST_PROXY,
+        appOrigin: this.env.APP_ORIGIN,
+      },
+      accounts: counts.accounts,
+      sessions: counts.sessions,
+      invites: counts.invites,
+      storage: counts.storage,
+      settings,
     };
   }
 }

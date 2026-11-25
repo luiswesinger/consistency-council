@@ -597,20 +597,54 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
       );
       expect(guardHtml).toContain(copy.guard.checkingSession);
 
-      const adminHtml = decodeBasicHtmlEntities(
+      const adminOverviewHtml = decodeBasicHtmlEntities(
         renderToStaticMarkup(
           createElement(
             QueryClientProvider,
             { client: queryClient },
-            createElement(AdminInvitesPage, { locale }),
+            createElement(AdminInvitesPage, { locale, initialTab: "overview" }),
           ),
         ),
       );
-      expect(adminHtml).toContain(copy.admin.createTitle);
-      expect(adminHtml).toContain(copy.admin.invitesTitle);
-      expect(adminHtml).toContain(copy.admin.statusActive);
-      expect(adminHtml).toContain(copy.admin.accountsTitle);
-      expect(adminHtml).toContain("Family Invite");
+      expect(adminOverviewHtml).toContain(copy.admin.dashboardTitle);
+      expect(adminOverviewHtml).toContain(copy.admin.systemInfoTitle);
+
+      const adminInvitesHtml = decodeBasicHtmlEntities(
+        renderToStaticMarkup(
+          createElement(
+            QueryClientProvider,
+            { client: queryClient },
+            createElement(AdminInvitesPage, { locale, initialTab: "invites" }),
+          ),
+        ),
+      );
+      expect(adminInvitesHtml).toContain(copy.admin.createTitle);
+      expect(adminInvitesHtml).toContain(copy.admin.invitesTitle);
+      expect(adminInvitesHtml).toContain(copy.admin.statusActive);
+      expect(adminInvitesHtml).toContain(copy.admin.validityPermanent);
+      expect(adminInvitesHtml).toContain("Family Invite");
+
+      const adminUsersHtml = decodeBasicHtmlEntities(
+        renderToStaticMarkup(
+          createElement(
+            QueryClientProvider,
+            { client: queryClient },
+            createElement(AdminInvitesPage, { locale, initialTab: "users" }),
+          ),
+        ),
+      );
+      expect(adminUsersHtml).toContain(copy.admin.accountsTitle);
+
+      const adminSettingsHtml = decodeBasicHtmlEntities(
+        renderToStaticMarkup(
+          createElement(
+            QueryClientProvider,
+            { client: queryClient },
+            createElement(AdminInvitesPage, { locale, initialTab: "settings" }),
+          ),
+        ),
+      );
+      expect(adminSettingsHtml).toContain(copy.admin.settingsTitle);
 
       const guestClient = makeTestQueryClient();
       guestClient.setQueryData(AUTH_QUERY_KEYS.me, null);

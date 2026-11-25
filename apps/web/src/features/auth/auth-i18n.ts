@@ -92,6 +92,19 @@ export interface AuthCopy {
     errorFallback: string;
   };
   admin: {
+    dashboardTitle: string;
+    dashboardSubtitle: string;
+    tabOverview: string;
+    tabUsers: string;
+    tabInvites: string;
+    tabSettings: string;
+    kpiAccounts: string;
+    kpiSessions: string;
+    kpiInvites: string;
+    kpiStorage: string;
+    systemInfoTitle: string;
+    cleanupSessionsBtn: string;
+    cleanupSessionsDone: string;
     createTitle: string;
     createSubtitle: string;
     inviteOnlyBadge: string;
@@ -103,7 +116,13 @@ export interface AuthCopy {
     roleMember: string;
     roleAdmin: string;
     maxUsesLabel: string;
-    expiresHoursLabel: string;
+    maxUsesHint: string;
+    validityLabel: string;
+    validityPermanent: string;
+    validity24h: string;
+    validity7d: string;
+    validity30d: string;
+    expiresPermanentBadge: string;
     createBtn: string;
     creatingBtn: string;
     createdInvitePrefix: string;
@@ -124,21 +143,44 @@ export interface AuthCopy {
     revokeBtn: string;
     accountsTitle: string;
     accountsPrivacyNote: string;
+    searchUsersPlaceholder: string;
+    filterAll: string;
     createdResetPrefix: string;
     copyResetSubject: string;
     colName: string;
     colUsername: string;
     colRole: string;
+    colSessions: string;
+    colLastSeen: string;
     colActions: string;
     statusUserActive: string;
     statusUserDisabled: string;
     createResetBtn: string;
+    forceLogoutBtn: string;
+    forceLogoutDone: string;
     deactivateBtn: string;
     activateBtn: string;
+    deleteUserBtn: string;
+    deleteUserConfirmTitle: string;
+    deleteUserConfirmBody: string;
+    deleteUserConfirmBtn: string;
+    settingsTitle: string;
+    settingsSubtitle: string;
+    settingRegistrationLabel: string;
+    settingRegistrationHint: string;
+    settingMaxAccountsLabel: string;
+    settingMaxAccountsPlaceholder: string;
+    settingDefaultLocaleLabel: string;
+    settingDefaultTimezoneLabel: string;
+    settingSessionTtlLabel: string;
+    settingBannerLabel: string;
+    settingBannerPlaceholder: string;
+    settingsSaved: string;
     copiedSuffix: string;
     copyFailed: string;
     errCreateInviteFailed: string;
     errCreateResetFailed: string;
+    errActionFailed: string;
   };
 }
 
@@ -246,9 +288,23 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       errorFallback: "Passwort-Reset fehlgeschlagen.",
     },
     admin: {
+      dashboardTitle: "System-Dashboard & Administration",
+      dashboardSubtitle:
+        "Zentrale Steuerung für Accounts, Sessions, Einladungen und globale Server-Einstellungen.",
+      tabOverview: "Übersicht & System",
+      tabUsers: "Benutzerverwaltung",
+      tabInvites: "Einladungen",
+      tabSettings: "System-Einstellungen",
+      kpiAccounts: "Accounts",
+      kpiSessions: "Aktive Sessions",
+      kpiInvites: "Aktive Einladungen",
+      kpiStorage: "Datenbank & Speicher",
+      systemInfoTitle: "Server-Telemetrie & Datenschutz-Garantie",
+      cleanupSessionsBtn: "Abgelaufene Sessions aufräumen",
+      cleanupSessionsDone: "abgelaufene Session(s) entfernt.",
       createTitle: "Einladungslink erstellen",
       createSubtitle:
-        "Single-Use-Links werden nur gehasht gespeichert und einmalig angezeigt.",
+        "Einladungslinks werden nur gehasht gespeichert und einmalig im Klartext angezeigt.",
       inviteOnlyBadge: "INVITE-ONLY",
       labelInput: "Name / Notiz (z. B. Max)",
       labelPlaceholder: "z. B. Mama",
@@ -257,11 +313,18 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       roleLabel: "Rolle",
       roleMember: "Member",
       roleAdmin: "Admin",
-      maxUsesLabel: "Max. Nutzungen",
-      expiresHoursLabel: "Gültigkeit (Stunden)",
+      maxUsesLabel: "Max. Nutzungen pro Link",
+      maxUsesHint:
+        "1 = Einmal-Link für 1 Person · >1 = Gruppen-Link (mehrfach einlösbar)",
+      validityLabel: "Gültigkeit",
+      validityPermanent: "Unbegrenzt (dauerhaft)",
+      validity24h: "24 Std.",
+      validity7d: "7 Tage",
+      validity30d: "30 Tage",
+      expiresPermanentBadge: "Dauerhaft",
       createBtn: "Einladungslink generieren",
       creatingBtn: "Erstelle...",
-      createdInvitePrefix: "Einmaliger Einladungslink für",
+      createdInvitePrefix: "Einladungslink für",
       copyLinkBtn: "Link kopieren",
       copyInviteSubject: "Einladungslink",
       invitesTitle: "Einladungen",
@@ -269,7 +332,7 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       colNote: "Notiz",
       colEmailLock: "E-Mail-Lock",
       colUses: "Nutzung",
-      colExpires: "Läuft ab",
+      colExpires: "Gültigkeit",
       colStatus: "Status",
       colAction: "Aktion",
       statusRevoked: "Widerrufen",
@@ -277,24 +340,51 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       statusExpired: "Abgelaufen",
       statusActive: "Aktiv",
       revokeBtn: "Widerrufen",
-      accountsTitle: "Accounts & Passwort-Reset",
+      accountsTitle: "Benutzerverwaltung & Passwort-Reset",
       accountsPrivacyNote:
-        "Datenschutz: Admins sehen ausschließlich Account-Metadaten, niemals fremde Habit-Logs oder Specs.",
+        "Datenschutz: Admins sehen ausschließlich Account- & Session-Metadaten, niemals fremde Habit-Logs, Notizen oder Specs.",
+      searchUsersPlaceholder: "Nach Name, @username oder E-Mail suchen...",
+      filterAll: "Alle",
       createdResetPrefix: "Einmaliger Passwort-Reset-Link (gültig bis",
       copyResetSubject: "Reset-Link",
       colName: "Name",
       colUsername: "Username",
       colRole: "Rolle",
+      colSessions: "Sessions",
+      colLastSeen: "Zuletzt aktiv",
       colActions: "Aktionen",
       statusUserActive: "Aktiv",
       statusUserDisabled: "Deaktiviert",
-      createResetBtn: "Reset-Link erzeugen",
+      createResetBtn: "Reset-Link",
+      forceLogoutBtn: "Abmelden",
+      forceLogoutDone: "Session(s) beendet.",
       deactivateBtn: "Deaktivieren",
       activateBtn: "Aktivieren",
+      deleteUserBtn: "Löschen",
+      deleteUserConfirmTitle: "Account endgültig löschen?",
+      deleteUserConfirmBody:
+        "Alle Daten dieses Accounts (Sessions, System-Spec, Habit-Logs und Reviews) werden unwiderruflich gelöscht.",
+      deleteUserConfirmBtn: "Endgültig löschen",
+      settingsTitle: "Globale System-Einstellungen",
+      settingsSubtitle:
+        "Steuere Registrierung, Account-Limits, Standardwerte und optionale Hinweisbanner für den gesamten Server.",
+      settingRegistrationLabel: "Neue Registrierungen erlauben",
+      settingRegistrationHint:
+        "Wenn deaktiviert, sind auch aktive Einladungslinks vorübergehend gesperrt.",
+      settingMaxAccountsLabel: "Max. Accounts auf dem Server (optional)",
+      settingMaxAccountsPlaceholder: "Leer lassen = unbegrenzt",
+      settingDefaultLocaleLabel: "Standard-Sprache neuer Accounts",
+      settingDefaultTimezoneLabel: "Standard-Zeitzone (IANA)",
+      settingSessionTtlLabel: "Session-Laufzeit (Tage)",
+      settingBannerLabel: "System-Hinweisbanner (optional)",
+      settingBannerPlaceholder:
+        "z. B. Wartung am Sonntag um 03:00 Uhr (leer = kein Banner)",
+      settingsSaved: "System-Einstellungen gespeichert.",
       copiedSuffix: "in Zwischenablage kopiert.",
       copyFailed: "Kopieren nicht möglich – bitte manuell markieren.",
       errCreateInviteFailed: "Einladung konnte nicht erstellt werden.",
       errCreateResetFailed: "Reset-Link fehlgeschlagen.",
+      errActionFailed: "Aktion fehlgeschlagen.",
     },
   },
   en: {
@@ -399,9 +489,23 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       errorFallback: "Password reset failed.",
     },
     admin: {
+      dashboardTitle: "System Dashboard & Administration",
+      dashboardSubtitle:
+        "Central control for accounts, sessions, invitations, and global server settings.",
+      tabOverview: "Overview & System",
+      tabUsers: "User Management",
+      tabInvites: "Invitations",
+      tabSettings: "System Settings",
+      kpiAccounts: "Accounts",
+      kpiSessions: "Active Sessions",
+      kpiInvites: "Active Invites",
+      kpiStorage: "Database & Storage",
+      systemInfoTitle: "Server Telemetry & Privacy Guarantee",
+      cleanupSessionsBtn: "Clean up expired sessions",
+      cleanupSessionsDone: "expired session(s) removed.",
       createTitle: "Create invite link",
       createSubtitle:
-        "Single-use links are stored hashed only and displayed once.",
+        "Invite links are stored hashed only and displayed in plaintext once.",
       inviteOnlyBadge: "INVITE-ONLY",
       labelInput: "Name / Note (e.g. Max)",
       labelPlaceholder: "e.g. Mom",
@@ -410,11 +514,18 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       roleLabel: "Role",
       roleMember: "Member",
       roleAdmin: "Admin",
-      maxUsesLabel: "Max uses",
-      expiresHoursLabel: "Validity (hours)",
+      maxUsesLabel: "Max uses per link",
+      maxUsesHint:
+        "1 = personal single-use link · >1 = group link (reusable up to N times)",
+      validityLabel: "Validity",
+      validityPermanent: "Unlimited (permanent)",
+      validity24h: "24h",
+      validity7d: "7 days",
+      validity30d: "30 days",
+      expiresPermanentBadge: "Permanent",
       createBtn: "Generate invite link",
       creatingBtn: "Creating...",
-      createdInvitePrefix: "One-time invite link for",
+      createdInvitePrefix: "Invite link for",
       copyLinkBtn: "Copy link",
       copyInviteSubject: "Invite link",
       invitesTitle: "Invitations",
@@ -422,7 +533,7 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       colNote: "Note",
       colEmailLock: "Email lock",
       colUses: "Uses",
-      colExpires: "Expires",
+      colExpires: "Validity",
       colStatus: "Status",
       colAction: "Action",
       statusRevoked: "Revoked",
@@ -430,24 +541,51 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       statusExpired: "Expired",
       statusActive: "Active",
       revokeBtn: "Revoke",
-      accountsTitle: "Accounts & Password Reset",
+      accountsTitle: "User Management & Password Reset",
       accountsPrivacyNote:
-        "Privacy: Admins see account metadata only — never other users' habit logs or specs.",
+        "Privacy: Admins see account & session metadata only — never other users' habit logs, notes, or specs.",
+      searchUsersPlaceholder: "Search by name, @username, or email...",
+      filterAll: "All",
       createdResetPrefix: "One-time password reset link (valid until",
       copyResetSubject: "Reset link",
       colName: "Name",
       colUsername: "Username",
       colRole: "Role",
+      colSessions: "Sessions",
+      colLastSeen: "Last active",
       colActions: "Actions",
       statusUserActive: "Active",
       statusUserDisabled: "Disabled",
-      createResetBtn: "Generate reset link",
+      createResetBtn: "Reset link",
+      forceLogoutBtn: "Force logout",
+      forceLogoutDone: "session(s) revoked.",
       deactivateBtn: "Disable",
       activateBtn: "Enable",
+      deleteUserBtn: "Delete",
+      deleteUserConfirmTitle: "Permanently delete account?",
+      deleteUserConfirmBody:
+        "All data belonging to this account (sessions, system spec, habit logs, and reviews) will be permanently deleted.",
+      deleteUserConfirmBtn: "Delete permanently",
+      settingsTitle: "Global System Settings",
+      settingsSubtitle:
+        "Control registrations, account caps, defaults, and optional announcement banners server-wide.",
+      settingRegistrationLabel: "Allow new registrations",
+      settingRegistrationHint:
+        "When disabled, even active invite links are temporarily blocked.",
+      settingMaxAccountsLabel: "Max accounts on server (optional)",
+      settingMaxAccountsPlaceholder: "Leave empty = unlimited",
+      settingDefaultLocaleLabel: "Default language for new accounts",
+      settingDefaultTimezoneLabel: "Default timezone (IANA)",
+      settingSessionTtlLabel: "Session lifetime (days)",
+      settingBannerLabel: "System announcement banner (optional)",
+      settingBannerPlaceholder:
+        "e.g. Scheduled maintenance on Sunday 03:00 UTC (empty = hidden)",
+      settingsSaved: "System settings saved.",
       copiedSuffix: "copied to clipboard.",
       copyFailed: "Unable to copy — please select manually.",
       errCreateInviteFailed: "Could not create invitation.",
       errCreateResetFailed: "Reset link failed.",
+      errActionFailed: "Action failed.",
     },
   },
   es: {
@@ -552,9 +690,23 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       errorFallback: "Error al restablecer la contraseña.",
     },
     admin: {
+      dashboardTitle: "Panel del Sistema y Administración",
+      dashboardSubtitle:
+        "Control central de cuentas, sesiones, invitaciones y ajustes globales del servidor.",
+      tabOverview: "Resumen y Sistema",
+      tabUsers: "Gestión de usuarios",
+      tabInvites: "Invitaciones",
+      tabSettings: "Ajustes del sistema",
+      kpiAccounts: "Cuentas",
+      kpiSessions: "Sesiones activas",
+      kpiInvites: "Invitaciones activas",
+      kpiStorage: "Base de datos y almacenamiento",
+      systemInfoTitle: "Telemetría del servidor y garantía de privacidad",
+      cleanupSessionsBtn: "Limpiar sesiones caducadas",
+      cleanupSessionsDone: "sesión(es) caducada(s) eliminada(s).",
       createTitle: "Crear enlace de invitación",
       createSubtitle:
-        "Los enlaces de un solo uso se almacenan con hash y se muestran una sola vez.",
+        "Los enlaces se almacenan solo con hash y se muestran una sola vez.",
       inviteOnlyBadge: "INVITE-ONLY",
       labelInput: "Nombre / Nota (p. ej. Max)",
       labelPlaceholder: "p. ej. Mamá",
@@ -563,11 +715,18 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       roleLabel: "Rol",
       roleMember: "Miembro",
       roleAdmin: "Admin",
-      maxUsesLabel: "Usos máx.",
-      expiresHoursLabel: "Validez (horas)",
+      maxUsesLabel: "Usos máx. por enlace",
+      maxUsesHint:
+        "1 = enlace personal de un uso · >1 = enlace grupal (reutilizable)",
+      validityLabel: "Validez",
+      validityPermanent: "Ilimitada (permanente)",
+      validity24h: "24 h",
+      validity7d: "7 días",
+      validity30d: "30 días",
+      expiresPermanentBadge: "Permanente",
       createBtn: "Generar enlace de invitación",
       creatingBtn: "Creando...",
-      createdInvitePrefix: "Enlace de invitación único para",
+      createdInvitePrefix: "Enlace de invitación para",
       copyLinkBtn: "Copiar enlace",
       copyInviteSubject: "Enlace de invitación",
       invitesTitle: "Invitaciones",
@@ -575,7 +734,7 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       colNote: "Nota",
       colEmailLock: "Correo vinculado",
       colUses: "Usos",
-      colExpires: "Caduca",
+      colExpires: "Validez",
       colStatus: "Estado",
       colAction: "Acción",
       statusRevoked: "Revocada",
@@ -583,24 +742,51 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       statusExpired: "Caducada",
       statusActive: "Activa",
       revokeBtn: "Revocar",
-      accountsTitle: "Cuentas y restablecimiento de contraseña",
+      accountsTitle: "Gestión de usuarios y restablecimiento",
       accountsPrivacyNote:
-        "Privacidad: Los administradores solo ven metadatos de cuenta, nunca registros de hábitos ni especificaciones.",
+        "Privacidad: Los administradores solo ven metadatos de cuenta y sesión, nunca registros de hábitos, notas ni especificaciones.",
+      searchUsersPlaceholder: "Buscar por nombre, @usuario o correo...",
+      filterAll: "Todos",
       createdResetPrefix: "Enlace único de restablecimiento (válido hasta",
       copyResetSubject: "Enlace de restablecimiento",
       colName: "Nombre",
       colUsername: "Usuario",
       colRole: "Rol",
+      colSessions: "Sesiones",
+      colLastSeen: "Última actividad",
       colActions: "Acciones",
       statusUserActive: "Activa",
       statusUserDisabled: "Desactivada",
-      createResetBtn: "Generar enlace de restablecimiento",
+      createResetBtn: "Enlace reset",
+      forceLogoutBtn: "Cerrar sesión",
+      forceLogoutDone: "sesión(es) revocada(s).",
       deactivateBtn: "Desactivar",
       activateBtn: "Activar",
+      deleteUserBtn: "Eliminar",
+      deleteUserConfirmTitle: "¿Eliminar cuenta permanentemente?",
+      deleteUserConfirmBody:
+        "Todos los datos de esta cuenta (sesiones, spec, registros de hábitos y revisiones) se eliminarán de forma irreversible.",
+      deleteUserConfirmBtn: "Eliminar permanentemente",
+      settingsTitle: "Ajustes globales del sistema",
+      settingsSubtitle:
+        "Controla registros, límites de cuentas, valores predeterminados y avisos globales.",
+      settingRegistrationLabel: "Permitir nuevos registros",
+      settingRegistrationHint:
+        "Si está desactivado, incluso los enlaces de invitación activos quedarán bloqueados.",
+      settingMaxAccountsLabel: "Máximo de cuentas en el servidor (opcional)",
+      settingMaxAccountsPlaceholder: "Vacío = ilimitado",
+      settingDefaultLocaleLabel: "Idioma predeterminado",
+      settingDefaultTimezoneLabel: "Zona horaria predeterminada (IANA)",
+      settingSessionTtlLabel: "Duración de sesión (días)",
+      settingBannerLabel: "Aviso del sistema (opcional)",
+      settingBannerPlaceholder:
+        "p. ej. Mantenimiento el domingo a las 03:00 (vacío = oculto)",
+      settingsSaved: "Ajustes del sistema guardados.",
       copiedSuffix: "copiado al portapapeles.",
       copyFailed: "No se pudo copiar — selecciona manualmente.",
       errCreateInviteFailed: "No se pudo crear la invitación.",
       errCreateResetFailed: "Error al generar el enlace.",
+      errActionFailed: "La acción falló.",
     },
   },
 };

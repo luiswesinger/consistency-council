@@ -7,6 +7,7 @@ import type {
   SystemSpec,
 } from "@coherence/contracts";
 import {
+  type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   useEffect,
   useMemo,
@@ -231,6 +232,7 @@ export function TodayView() {
     habit: AtomicHabit;
   } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AtomicHabit | null>(null);
+  const calendarBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const dailyQuery = useDaily(selectedDate);
   const specQuery = useSpec();
@@ -595,6 +597,7 @@ export function TodayView() {
               ←
             </button>
             <button
+              ref={calendarBtnRef}
               type="button"
               aria-label={t.today.openCalendar}
               onClick={() => setCalendarOpen((v) => !v)}
@@ -627,6 +630,7 @@ export function TodayView() {
             selectedDate={selectedDate}
             todayIso={localTodayIso}
             localeTag={localeTag}
+            anchorRef={calendarBtnRef}
             onSelectDate={(iso) => selectDateWithDirection(iso)}
             onClose={() => setCalendarOpen(false)}
           />
@@ -924,54 +928,159 @@ export function TodayView() {
                         )}
 
                         {/* Expandable Note & Duration drawer */}
-                        {showNoteEditor && (
-                          <div className="mt-3 grid gap-3 rounded-xl border border-white/10 bg-[#090c10]/60 p-3 sm:grid-cols-4">
-                            <label className="grid gap-1 text-xs text-[#7d8b9e]">
-                              {t.today.durationLabel}
-                              <input
-                                type="number"
-                                min={0}
-                                max={720}
-                                value={durationDrafts[draftKey] ?? ""}
-                                onChange={(e) =>
-                                  setDurationDrafts((prev) => ({
-                                    ...prev,
-                                    [draftKey]: e.target.value,
-                                  }))
-                                }
-                                className="rounded-lg border border-white/10 bg-[#161d26] px-2.5 py-1.5 text-xs text-[#eef2f6] outline-none focus:border-[#38bdf8]"
-                              />
-                            </label>
-                            <label className="grid gap-1 text-xs text-[#7d8b9e] sm:col-span-2">
-                              {t.today.noteLabel}
-                              <input
-                                type="text"
-                                maxLength={500}
-                                value={noteDrafts[draftKey] ?? ""}
-                                onChange={(e) =>
-                                  setNoteDrafts((prev) => ({
-                                    ...prev,
-                                    [draftKey]: e.target.value,
-                                  }))
-                                }
-                                placeholder={t.today.notePlaceholder}
-                                className="rounded-lg border border-white/10 bg-[#161d26] px-2.5 py-1.5 text-xs text-[#eef2f6] outline-none focus:border-[#38bdf8]"
-                              />
-                            </label>
-                            <div className="flex items-end">
-                              <button
-                                type="button"
-                                disabled={habitActionDisabled}
-                                onClick={() =>
-                                  void handleSaveNoteDuration(habit)
-                                }
-                                className="w-full cursor-pointer rounded-lg bg-[#38bdf8] px-3 py-1.5 text-xs font-semibold text-[#071018] hover:brightness-110 disabled:opacity-50"
-                              >
-                                {t.today.saveLog}
-                              </button>
-                            </div>
-                          </div>
-                        )}
+                        {showNoteEditor &&
+                          (() => {
+                            const parsedMin = Number(
+                              durationDrafts[draftKey] ?? habit.duration_min,
+                            );
+                            const currentMin = Number.isFinite(parsedMin)
+                              ? Math.max(
+                                  0,
+                                  Math.min(720, Math.round(parsedMin)),
+                                )
+                              : habit.duration_min;
+                            const sliderMax = Math.max(
+                              180,
+                              habit.duration_min * 2,
+                              currentMin,
+                            );
+                            const sliderPct =
+                              sliderMax > 0
+                                ? Math.min(100, (currentMin / sliderMax) * 100)
+                                : 0;
+                            const durationBadge =
+                              currentMin >= 60
+                                ? `${Math.floor(currentMin / 60)}h ${currentMin % 60 > 0 ? `${currentMin % 60}m` : ""}`.trim()
+                                : `${currentMin} min`;
+                            const presetValues = Array.from(
+                              new Set([
+                                0,
+                                15,
+                                30,
+                                habit.duration_min,
+                                60,
+                                90,
+                                120,
+                              ]),
+                            )
+                              .filter((v) => v <= sliderMax)
+                              .sort((a, b) => a - b);
+
+                            const setMin = (next: number) => {
+                              const clamped = Math.max(
+                                0,
+                                Math.min(720, Math.round(next)),
+                              );
+                              setDurationDrafts((prev) => ({
+                                ...prev,
+                                [draftKey]: String(clamped),
+                              }));
+                            };
+
+                            return (
+                              <div className="mt-3 grid gap-3.5 rounded-xl border border-white/10 bg-[#090c10]/65 p-3.5">
+                                <div className="grid gap-2">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="text-xs font-medium text-[#7d8b9e]">
+                                      {t.today.durationLabel}
+                                    </span>
+                                    <div className="flex items-center gap-1.5">
+                                      <button
+                                        type="button"
+                                        aria-label="-5 min"
+                                        onClick={() => setMin(currentMin - 5)}
+                                        className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-white/10 bg-[#161d26] text-xs font-bold text-[#eef2f6] transition hover:border-[#38bdf8] hover:text-[#38bdf8]"
+                                      >
+                                        −
+                                      </button>
+                                      <span className="min-w-[64px] rounded-md border border-[#38bdf8]/40 bg-[#38bdf8]/15 px-2 py-0.5 text-center font-mono text-xs font-bold text-[#bae6fd]">
+                                        {durationBadge}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        aria-label="+5 min"
+                                        onClick={() => setMin(currentMin + 5)}
+                                        className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-white/10 bg-[#161d26] text-xs font-bold text-[#eef2f6] transition hover:border-[#38bdf8] hover:text-[#38bdf8]"
+                                      >
+                                        +
+                                      </button>
+                                    </div>
+                                  </div>
+
+                                  <input
+                                    type="range"
+                                    aria-label={t.today.durationLabel}
+                                    min={0}
+                                    max={sliderMax}
+                                    step={5}
+                                    value={currentMin}
+                                    onChange={(e) =>
+                                      setMin(Number(e.target.value))
+                                    }
+                                    style={
+                                      {
+                                        "--slider-pct": `${sliderPct}%`,
+                                      } as CSSProperties
+                                    }
+                                    className="liquid-slider"
+                                  />
+
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {presetValues.map((val) => {
+                                      const isSelected = currentMin === val;
+                                      const isPlanned =
+                                        val === habit.duration_min;
+                                      return (
+                                        <button
+                                          key={val}
+                                          type="button"
+                                          onClick={() => setMin(val)}
+                                          className={`cursor-pointer rounded-md border px-2 py-0.5 font-mono text-[11px] transition ${
+                                            isSelected
+                                              ? "border-[#38bdf8] bg-[#38bdf8]/20 font-semibold text-[#bae6fd]"
+                                              : "border-white/10 bg-[#161d26] text-[#7d8b9e] hover:border-white/25 hover:text-[#eef2f6]"
+                                          }`}
+                                        >
+                                          {val}m{isPlanned ? " ★" : ""}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+
+                                <div className="grid gap-2 sm:grid-cols-4">
+                                  <label className="grid gap-1 text-xs text-[#7d8b9e] sm:col-span-3">
+                                    {t.today.noteLabel}
+                                    <input
+                                      type="text"
+                                      maxLength={500}
+                                      value={noteDrafts[draftKey] ?? ""}
+                                      onChange={(e) =>
+                                        setNoteDrafts((prev) => ({
+                                          ...prev,
+                                          [draftKey]: e.target.value,
+                                        }))
+                                      }
+                                      placeholder={t.today.notePlaceholder}
+                                      className="rounded-lg border border-white/10 bg-[#161d26] px-2.5 py-1.5 text-xs text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+                                    />
+                                  </label>
+                                  <div className="flex items-end">
+                                    <button
+                                      type="button"
+                                      disabled={habitActionDisabled}
+                                      onClick={() =>
+                                        void handleSaveNoteDuration(habit)
+                                      }
+                                      className="w-full cursor-pointer rounded-lg bg-[#38bdf8] px-3 py-1.5 text-xs font-semibold text-[#071018] hover:brightness-110 disabled:opacity-50"
+                                    >
+                                      {t.today.saveLog}
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })()}
                       </article>
                     );
                   })}

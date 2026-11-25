@@ -36,7 +36,7 @@ export const BASE_I18N: Record<Locale, BaseCopy> = {
     },
     nav: {
       login: "Anmelden",
-      invites: "Einladungen",
+      invites: "System",
       logout: "Abmelden",
       preferences: "Einstellungen",
       editPreferences: "Profil & Einstellungen öffnen",
@@ -55,7 +55,7 @@ export const BASE_I18N: Record<Locale, BaseCopy> = {
     },
     nav: {
       login: "Sign In",
-      invites: "Invites",
+      invites: "System",
       logout: "Sign Out",
       preferences: "Preferences",
       editPreferences: "Open profile & preferences",
@@ -74,7 +74,7 @@ export const BASE_I18N: Record<Locale, BaseCopy> = {
     },
     nav: {
       login: "Iniciar Sesión",
-      invites: "Invitaciones",
+      invites: "Sistema",
       logout: "Cerrar sesión",
       preferences: "Preferencias",
       editPreferences: "Abrir perfil y preferencias",

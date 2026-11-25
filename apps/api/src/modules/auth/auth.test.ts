@@ -15,6 +15,7 @@ import { createDbClient, runMigrations } from "../../db/client.js";
 import {
   invites,
   passwordResetTokens,
+  sessions,
   userSpecs,
   users,
 } from "../../db/schema.js";
@@ -602,6 +603,230 @@ describe("Auth sessions, invites, password resets & access control", () => {
         }
       }
       expect(hitRateLimit).toBe(true);
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  it("supports permanent invites, admin system dashboard overview, runtime settings, force logout, session cleanup, and user deletion with strict RBAC & privacy", async () => {
+    const { app, db, sqlite, adminUser, adminPassword, loginAs } =
+      await setupAuthTestApp();
+    try {
+      const { cookie: adminCookie } = await loginAs("luis", adminPassword);
+
+      // 1. Create permanent invite (default expiresInHours = null)
+      const permInvRes = await app.request("/api/admin/invites", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: adminCookie,
+        },
+        body: JSON.stringify({ label: "Permanent Family Link", maxUses: 2 }),
+      });
+      expect(permInvRes.status).toBe(201);
+      const permInv = (await permInvRes.json()) as AdminCreateInviteResponse;
+      expect(permInv.invite.expiresAt).toBeNull();
+
+      const checkPerm = await app.request(
+        `/api/auth/invites/check?code=${encodeURIComponent(permInv.inviteCode)}`,
+      );
+      expect(checkPerm.status).toBe(200);
+      expect(await checkPerm.json()).toMatchObject({
+        valid: true,
+        label: "Permanent Family Link",
+        expiresAt: null,
+      });
+
+      // Register member via permanent invite
+      const regRes = await app.request("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          inviteCode: permInv.inviteCode,
+          username: "nina",
+          displayName: "Nina",
+          password: "nina-super-secret-password",
+        }),
+      });
+      expect(regRes.status).toBe(201);
+      const ninaCookie = extractSessionCookie(regRes);
+
+      // 2. Non-admin gets 403 on all new admin endpoints
+      expect(
+        (
+          await app.request("/api/admin/overview", {
+            headers: { Cookie: ninaCookie },
+          })
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await app.request("/api/admin/settings", {
+            headers: { Cookie: ninaCookie },
+          })
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await app.request("/api/admin/sessions/cleanup", {
+            method: "POST",
+            headers: { Cookie: ninaCookie },
+          })
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await app.request(`/api/admin/users/${adminUser.id}`, {
+            method: "DELETE",
+            headers: { Cookie: ninaCookie },
+          })
+        ).status,
+      ).toBe(403);
+
+      // 3. Admin overview returns privacy-safe counts & telemetry
+      const overviewRes = await app.request("/api/admin/overview", {
+        headers: { Cookie: adminCookie },
+      });
+      expect(overviewRes.status).toBe(200);
+      const overview = (await overviewRes.json()) as {
+        accounts: { total: number; active: number; admins: number };
+        sessions: { active: number };
+        invites: { total: number; active: number };
+        system: { appVersion: string; nodeVersion: string };
+      };
+      expect(overview.accounts.total).toBe(2);
+      expect(overview.accounts.active).toBe(2);
+      expect(overview.accounts.admins).toBe(1);
+      expect(overview.sessions.active).toBe(2);
+      expect(overview.invites.total).toBe(1);
+      expect(overview.invites.active).toBe(1);
+      expect(overview.system.nodeVersion).toMatch(/^v\d+/);
+
+      // 4. Runtime settings: announcement banner + registration kill-switch + maxAccounts
+      const patchSettingsRes = await app.request("/api/admin/settings", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: adminCookie,
+        },
+        body: JSON.stringify({
+          registrationEnabled: false,
+          maxAccounts: 2,
+          announcementBanner: "Maintenance Sunday 03:00 UTC",
+        }),
+      });
+      expect(patchSettingsRes.status).toBe(200);
+
+      // /api/auth/me exposes announcementBanner
+      const meRes = await app.request("/api/auth/me", {
+        headers: { Cookie: ninaCookie },
+      });
+      expect(meRes.status).toBe(200);
+      const meBody = (await meRes.json()) as {
+        announcementBanner?: string | null;
+      };
+      expect(meBody.announcementBanner).toBe("Maintenance Sunday 03:00 UTC");
+
+      // Registration kill-switch blocks invite check & register
+      const blockedCheck = await app.request(
+        `/api/auth/invites/check?code=${encodeURIComponent(permInv.inviteCode)}`,
+      );
+      expect((await blockedCheck.json()) as { valid: boolean }).toMatchObject({
+        valid: false,
+      });
+
+      const blockedReg = await app.request("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          inviteCode: permInv.inviteCode,
+          username: "otto",
+          displayName: "Otto",
+          password: "otto-super-secret-password",
+        }),
+      });
+      expect(blockedReg.status).toBe(403);
+
+      // Re-enable registration, but maxAccounts = 2 still blocks 3rd account
+      await app.request("/api/admin/settings", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: adminCookie,
+        },
+        body: JSON.stringify({ registrationEnabled: true }),
+      });
+      const cappedReg = await app.request("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          inviteCode: permInv.inviteCode,
+          username: "otto",
+          displayName: "Otto",
+          password: "otto-super-secret-password",
+        }),
+      });
+      expect(cappedReg.status).toBe(403);
+
+      // 5. Force logout revokes Nina's session immediately
+      const usersRes = (await (
+        await app.request("/api/admin/users", {
+          headers: { Cookie: adminCookie },
+        })
+      ).json()) as AdminListUsersResponse;
+      const ninaUser = usersRes.users.find((u) => u.username === "nina");
+      expect(ninaUser?.activeSessionsCount).toBe(1);
+
+      const forceLogoutRes = await app.request(
+        `/api/admin/users/${ninaUser?.id ?? ""}/sessions/revoke`,
+        {
+          method: "POST",
+          headers: { Cookie: adminCookie },
+        },
+      );
+      expect(forceLogoutRes.status).toBe(200);
+      expect(await forceLogoutRes.json()).toMatchObject({ revokedCount: 1 });
+
+      expect(
+        (await app.request("/api/auth/me", { headers: { Cookie: ninaCookie } }))
+          .status,
+      ).toBe(401);
+
+      // 6. Cleanup expired sessions removes expired rows
+      db.insert(sessions)
+        .values({
+          id: "expired-sess-1",
+          userId: adminUser.id,
+          tokenHash: hashToken("expired-token-value"),
+          expiresAt: "2020-01-01T00:00:00.000Z",
+        })
+        .run();
+      const cleanupRes = await app.request("/api/admin/sessions/cleanup", {
+        method: "POST",
+        headers: { Cookie: adminCookie },
+      });
+      expect(cleanupRes.status).toBe(200);
+      expect(await cleanupRes.json()).toEqual({ deletedCount: 1 });
+
+      // 7. Admin cannot delete self, can delete Nina
+      const selfDelRes = await app.request(`/api/admin/users/${adminUser.id}`, {
+        method: "DELETE",
+        headers: { Cookie: adminCookie },
+      });
+      expect(selfDelRes.status).toBe(400);
+
+      const delNinaRes = await app.request(
+        `/api/admin/users/${ninaUser?.id ?? ""}`,
+        {
+          method: "DELETE",
+          headers: { Cookie: adminCookie },
+        },
+      );
+      expect(delNinaRes.status).toBe(200);
+      expect(await delNinaRes.json()).toEqual({
+        deleted: true,
+        userId: ninaUser?.id,
+      });
     } finally {
       sqlite.close();
     }

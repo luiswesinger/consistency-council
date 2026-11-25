@@ -76,7 +76,7 @@ export function createApp({
     return c.json(body, dbReady ? 200 : 503);
   });
 
-  app.route("/", createAuthRoutes({ db, env }));
+  app.route("/", createAuthRoutes({ db, sqlite, env }));
   app.route("/", createTrackingRoutes({ db, env }));
   app.route("/", createAnalyticsRoutes({ db, env }));
 

@@ -65,7 +65,7 @@ export const invites = sqliteTable(
       .default("member"),
     maxUses: integer("max_uses").notNull().default(1),
     usesCount: integer("uses_count").notNull().default(0),
-    expiresAt: text("expires_at").notNull(),
+    expiresAt: text("expires_at"),
     revokedAt: text("revoked_at"),
     createdBy: text("created_by").references(() => users.id, {
       onDelete: "set null",
@@ -228,3 +228,20 @@ export const systemPatches = sqliteTable(
     ),
   ],
 );
+
+export const systemSettings = sqliteTable("system_settings", {
+  id: integer("id").primaryKey().default(1),
+  registrationEnabled: integer("registration_enabled", { mode: "boolean" })
+    .notNull()
+    .default(true),
+  maxAccounts: integer("max_accounts"),
+  defaultLocale: text("default_locale", { enum: ["de", "en", "es"] })
+    .notNull()
+    .default("de"),
+  defaultTimezone: text("default_timezone").notNull().default("Europe/Berlin"),
+  sessionTtlDays: integer("session_ttl_days").notNull().default(30),
+  announcementBanner: text("announcement_banner"),
+  updatedAt: text("updated_at")
+    .notNull()
+    .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
+});

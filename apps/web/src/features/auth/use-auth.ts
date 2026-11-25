@@ -1,10 +1,16 @@
 import type {
+  AdminCleanupSessionsResponse,
   AdminCreateInviteBody,
   AdminCreateInviteResponse,
   AdminCreatePasswordResetResponse,
+  AdminDeleteUserResponse,
   AdminListInvitesResponse,
   AdminListUsersResponse,
+  AdminOverviewResponse,
   AdminRevokeInviteResponse,
+  AdminRevokeUserSessionsResponse,
+  AdminSystemSettingsResponse,
+  AdminUpdateSystemSettingsBody,
   AdminUpdateUserBody,
   AdminUpdateUserResponse,
   AuthMeResponse,
@@ -27,20 +33,29 @@ import { invalidateNonAuthQueries } from "./preferences-helpers.js";
 
 export const AUTH_QUERY_KEYS = {
   me: ["auth", "me"] as const,
+  announcement: ["auth", "announcement"] as const,
   invites: ["auth", "admin", "invites"] as const,
   users: ["auth", "admin", "users"] as const,
+  overview: ["auth", "admin", "overview"] as const,
+  settings: ["auth", "admin", "settings"] as const,
   inviteCheck: (code: string) => ["auth", "invite-check", code] as const,
 };
 
 export function useAuthMe() {
+  const queryClient = useQueryClient();
   return useQuery<AuthUser | null>({
     queryKey: AUTH_QUERY_KEYS.me,
     queryFn: async () => {
       try {
         const res = await apiRequest<AuthMeResponse>(AUTH_ROUTES.me);
+        queryClient.setQueryData(
+          AUTH_QUERY_KEYS.announcement,
+          res.announcementBanner ?? null,
+        );
         return res.user;
       } catch (err) {
         if (err instanceof ApiClientError && err.status === 401) {
+          queryClient.setQueryData(AUTH_QUERY_KEYS.announcement, null);
           return null;
         }
         throw err;
@@ -48,6 +63,15 @@ export function useAuthMe() {
     },
     retry: false,
     staleTime: 60_000,
+  });
+}
+
+export function useAnnouncementBanner() {
+  return useQuery<string | null>({
+    queryKey: AUTH_QUERY_KEYS.announcement,
+    queryFn: () => null,
+    enabled: false,
+    initialData: null,
   });
 }
 
@@ -153,6 +177,9 @@ export function useCreateInvite() {
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEYS.invites });
+      void queryClient.invalidateQueries({
+        queryKey: AUTH_QUERY_KEYS.overview,
+      });
     },
   });
 }
@@ -167,6 +194,9 @@ export function useRevokeInvite() {
       ),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEYS.invites });
+      void queryClient.invalidateQueries({
+        queryKey: AUTH_QUERY_KEYS.overview,
+      });
     },
   });
 }
@@ -195,6 +225,96 @@ export function useUpdateAdminUser() {
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEYS.users });
+      void queryClient.invalidateQueries({
+        queryKey: AUTH_QUERY_KEYS.overview,
+      });
+    },
+  });
+}
+
+export function useDeleteAdminUser() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (userId: string) =>
+      apiRequest<AdminDeleteUserResponse>(AUTH_ROUTES.adminDeleteUser(userId), {
+        method: "DELETE",
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEYS.users });
+      void queryClient.invalidateQueries({
+        queryKey: AUTH_QUERY_KEYS.overview,
+      });
+    },
+  });
+}
+
+export function useRevokeUserSessions() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (userId: string) =>
+      apiRequest<AdminRevokeUserSessionsResponse>(
+        AUTH_ROUTES.adminRevokeUserSessions(userId),
+        { method: "POST" },
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEYS.users });
+      void queryClient.invalidateQueries({
+        queryKey: AUTH_QUERY_KEYS.overview,
+      });
+    },
+  });
+}
+
+export function useCleanupExpiredSessions() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      apiRequest<AdminCleanupSessionsResponse>(
+        AUTH_ROUTES.adminCleanupSessions,
+        { method: "POST" },
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: AUTH_QUERY_KEYS.overview,
+      });
+    },
+  });
+}
+
+export function useAdminOverview(enabled = true) {
+  return useQuery<AdminOverviewResponse>({
+    queryKey: AUTH_QUERY_KEYS.overview,
+    queryFn: () => apiRequest<AdminOverviewResponse>(AUTH_ROUTES.adminOverview),
+    enabled,
+  });
+}
+
+export function useAdminSettings(enabled = true) {
+  return useQuery<AdminSystemSettingsResponse>({
+    queryKey: AUTH_QUERY_KEYS.settings,
+    queryFn: () =>
+      apiRequest<AdminSystemSettingsResponse>(AUTH_ROUTES.adminSettings),
+    enabled,
+  });
+}
+
+export function useUpdateAdminSettings() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: AdminUpdateSystemSettingsBody) =>
+      apiRequest<AdminSystemSettingsResponse>(AUTH_ROUTES.adminSettings, {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      }),
+    onSuccess: (data) => {
+      queryClient.setQueryData(AUTH_QUERY_KEYS.settings, data);
+      queryClient.setQueryData(
+        AUTH_QUERY_KEYS.announcement,
+        data.settings.announcementBanner,
+      );
+      void queryClient.invalidateQueries({
+        queryKey: AUTH_QUERY_KEYS.overview,
+      });
     },
   });
 }

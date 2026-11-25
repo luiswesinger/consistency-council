@@ -5,6 +5,7 @@ import {
   type UpdatePreferencesBody,
 } from "@coherence/contracts";
 import { type FormEvent, useEffect, useId, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { getAuthCopy } from "./auth-i18n.js";
 import {
   formatPreferencesApiError,
@@ -113,9 +114,9 @@ export function PreferencesModalContent({
     await onSave(validation.payload);
   }
 
-  return (
+  const modal = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -256,6 +257,11 @@ export function PreferencesModalContent({
       </div>
     </div>
   );
+
+  if (typeof document !== "undefined") {
+    return createPortal(modal, document.body);
+  }
+  return modal;
 }
 
 export interface PreferencesModalProps {

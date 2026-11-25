@@ -10,12 +10,14 @@ import {
 } from "@coherence/contracts";
 import {
   type FormEvent,
+  type RefObject,
   useEffect,
   useId,
   useMemo,
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import {
   CAL_END_MIN,
   CAL_START_MIN,
@@ -58,9 +60,9 @@ function ModalShell({
 
   if (!open) return null;
 
-  return (
+  const modal = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -93,6 +95,11 @@ function ModalShell({
       </div>
     </div>
   );
+
+  if (typeof document !== "undefined") {
+    return createPortal(modal, document.body);
+  }
+  return modal;
 }
 
 function buildTimeOptions(extraValues: readonly string[]): string[] {
@@ -899,6 +906,7 @@ export interface CalendarPopoverProps {
   todayIso: IsoDate;
   localeTag: string;
   highlightedWeekDates?: readonly IsoDate[] | undefined;
+  anchorRef?: RefObject<HTMLElement | null> | undefined;
   onSelectDate: (isoDate: IsoDate) => void;
   onClose: () => void;
 }
@@ -909,6 +917,7 @@ export function CalendarPopover({
   todayIso,
   localeTag,
   highlightedWeekDates,
+  anchorRef,
   onSelectDate,
   onClose,
 }: CalendarPopoverProps) {
@@ -917,6 +926,9 @@ export function CalendarPopover({
   const [viewYear, setViewYear] = useState(initialParts.year);
   const [viewMonth, setViewMonth] = useState(initialParts.month); // 1..12
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const [coords, setCoords] = useState<{ top: number; left: number } | null>(
+    null,
+  );
 
   useEffect(() => {
     if (open) {
@@ -929,21 +941,61 @@ export function CalendarPopover({
   useEscapeClose(open, onClose);
 
   useEffect(() => {
+    if (!open || typeof window === "undefined") return;
+
+    function updatePosition() {
+      const anchor = anchorRef?.current;
+      const popoverWidth = 288; // w-72
+      const estimatedHeight = 340;
+      const margin = 12;
+
+      if (!anchor) {
+        setCoords({
+          top: Math.max(margin, window.innerHeight * 0.2),
+          left: Math.max(margin, (window.innerWidth - popoverWidth) / 2),
+        });
+        return;
+      }
+
+      const rect = anchor.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - rect.bottom - margin;
+      const top =
+        spaceBelow >= estimatedHeight || rect.top < estimatedHeight
+          ? Math.min(
+              window.innerHeight - estimatedHeight - margin,
+              rect.bottom + 8,
+            )
+          : Math.max(margin, rect.top - estimatedHeight - 8);
+      const preferredLeft = rect.right - popoverWidth;
+      const left = Math.max(
+        margin,
+        Math.min(preferredLeft, window.innerWidth - popoverWidth - margin),
+      );
+      setCoords({ top: Math.max(margin, top), left });
+    }
+
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [open, anchorRef]);
+
+  useEffect(() => {
     if (!open || typeof document === "undefined") return;
     function handleOutsidePointerDown(e: PointerEvent) {
-      if (
-        e.target instanceof Node &&
-        containerRef.current &&
-        !containerRef.current.contains(e.target)
-      ) {
-        onClose();
-      }
+      if (!(e.target instanceof Node)) return;
+      if (containerRef.current?.contains(e.target)) return;
+      if (anchorRef?.current?.contains(e.target)) return;
+      onClose();
     }
     document.addEventListener("pointerdown", handleOutsidePointerDown);
     return () => {
       document.removeEventListener("pointerdown", handleOutsidePointerDown);
     };
-  }, [open, onClose]);
+  }, [open, onClose, anchorRef]);
 
   if (!open) return null;
 
@@ -977,10 +1029,15 @@ export function CalendarPopover({
     setViewMonth(dt.getUTCMonth() + 1);
   }
 
-  return (
+  const popover = (
     <div
       ref={containerRef}
-      className="glass-surface absolute right-0 top-full z-40 mt-2 w-72 rounded-2xl p-4"
+      style={
+        coords
+          ? { top: `${coords.top}px`, left: `${coords.left}px` }
+          : undefined
+      }
+      className="glass-surface fixed z-[120] w-72 rounded-2xl border border-white/15 bg-[#0f151e]/95 p-4 shadow-2xl"
       role="dialog"
       aria-label={t.modals.calendarTitle}
     >
@@ -1066,4 +1123,9 @@ export function CalendarPopover({
       </div>
     </div>
   );
+
+  if (typeof document !== "undefined") {
+    return createPortal(popover, document.body);
+  }
+  return popover;
 }
