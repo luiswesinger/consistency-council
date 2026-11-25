@@ -24,7 +24,12 @@ import {
   type UpdatePatchBody,
   type UpdatePatchResponse,
 } from "@coherence/contracts";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { apiRequest } from "../../lib/api-client.js";
 
 export const TRACKING_QUERY_KEYS = {
@@ -68,6 +73,7 @@ export function useDaily(logDate: IsoDate) {
       apiRequest<GetDailyResponse>(
         `${TRACKING_ROUTES.daily}?logDate=${encodeURIComponent(logDate)}`,
       ),
+    placeholderData: keepPreviousData,
   });
 }
 

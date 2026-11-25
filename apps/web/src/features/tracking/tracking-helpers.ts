@@ -1,7 +1,9 @@
 import {
   type DayOfWeek,
+  type ExecutionStatus,
   type ExportBundle,
   ExportBundleSchema,
+  type HabitDailyItem,
   type IsoDate,
   type IsoWeekId,
   type LegacyPrototypeExport,
@@ -203,6 +205,253 @@ export function computeDraggedStartMin(
   return Math.max(CAL_START_MIN, Math.min(maxStart, snapped));
 }
 
+export function resolveWeekAnchorDate(
+  selectedWeekId: IsoWeekId,
+  localTodayIso: IsoDate,
+): IsoDate {
+  if (selectedWeekId === currentIsoWeekId(localTodayIso)) {
+    return localTodayIso;
+  }
+  const dates = getIsoWeekDates(selectedWeekId);
+  return dates[0] ?? localTodayIso;
+}
+
+export interface DayLockState {
+  isPast: boolean;
+  isToday: boolean;
+  isLocked: boolean;
+  isDimmed: boolean;
+}
+
+export function getDayLockState({
+  isoDate,
+  localTodayIso,
+  selectedWeekId,
+  currentWeekId,
+  unlockedDates,
+}: {
+  isoDate: IsoDate | undefined;
+  localTodayIso: IsoDate;
+  selectedWeekId: IsoWeekId;
+  currentWeekId: IsoWeekId;
+  unlockedDates?: Readonly<Record<string, boolean>> | undefined;
+}): DayLockState {
+  const isToday = Boolean(isoDate && isoDate === localTodayIso);
+  const isPast = Boolean(isoDate && isoDate < localTodayIso);
+  const isHistoricalWeek = selectedWeekId < currentWeekId;
+  const isManuallyUnlocked = Boolean(isoDate && unlockedDates?.[isoDate]);
+  const isLocked = isPast && !isHistoricalWeek && !isManuallyUnlocked;
+  return {
+    isPast,
+    isToday,
+    isLocked,
+    isDimmed: isLocked,
+  };
+}
+
+function formatMinutesInTimezone(tz: string, instant: Date): number {
+  const formatter = new Intl.DateTimeFormat("en-GB", {
+    timeZone: tz,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+  const parts = formatter.formatToParts(instant);
+  const hourStr = parts.find((p) => p.type === "hour")?.value;
+  const minStr = parts.find((p) => p.type === "minute")?.value;
+  if (!hourStr || !minStr) {
+    throw new RangeError(`Cannot format time in timezone '${tz}'.`);
+  }
+  const hour = Number.parseInt(hourStr, 10) % 24;
+  const minute = Number.parseInt(minStr, 10);
+  if (Number.isNaN(hour) || Number.isNaN(minute)) {
+    throw new RangeError(`Invalid time parts in timezone '${tz}'.`);
+  }
+  return hour * 60 + minute;
+}
+
+export function resolveLocalMinutesOfDay(
+  timeZone?: string | undefined,
+  now?: Date | undefined,
+): number {
+  const instant = now && !Number.isNaN(now.getTime()) ? now : new Date();
+  const candidate =
+    typeof timeZone === "string" && timeZone.trim().length > 0
+      ? timeZone.trim()
+      : DEFAULT_TRACKING_TIMEZONE;
+
+  try {
+    return formatMinutesInTimezone(candidate, instant);
+  } catch {
+    try {
+      return formatMinutesInTimezone(DEFAULT_TRACKING_TIMEZONE, instant);
+    } catch {
+      return instant.getHours() * 60 + instant.getMinutes();
+    }
+  }
+}
+
+export function computeNowLineTopPx(nowMin: number): number | null {
+  if (nowMin < CAL_START_MIN || nowMin > CAL_END_MIN) {
+    return null;
+  }
+  return ((nowMin - CAL_START_MIN) / 60) * PX_PER_HOUR;
+}
+
+export function computeResizedEndMin(
+  pointerClientY: number,
+  colTopPx: number,
+  blockStartMin: number,
+): number {
+  const relY = pointerClientY - colTopPx;
+  const rawMin = CAL_START_MIN + (relY / PX_PER_HOUR) * 60;
+  const snapped = snap15(rawMin);
+  const minEnd = Math.min(CAL_END_MIN, blockStartMin + 15);
+  return Math.max(minEnd, Math.min(CAL_END_MIN, snapped));
+}
+
+export interface WeeklyScheduledLoad {
+  scheduledMinutes: number;
+  scheduledHours: number;
+  budgetHours: number | null;
+  isOverBudget: boolean;
+}
+
+export function computeWeeklyScheduledLoad(
+  spec: SystemSpec,
+): WeeklyScheduledLoad {
+  let scheduledMinutes = 0;
+  for (const blk of spec.weekly_schedule) {
+    scheduledMinutes += Math.max(
+      0,
+      timeToMin(blk.end_time) - timeToMin(blk.start_time),
+    );
+  }
+  const scheduledHours = Math.round((scheduledMinutes / 60) * 10) / 10;
+  const rawBudget =
+    spec.system_state.weekly_load_hours ??
+    spec.system_state.academic_load_hours_per_week;
+  const budgetHours =
+    rawBudget !== undefined && rawBudget > 0 ? rawBudget : null;
+  const isOverBudget = budgetHours !== null && scheduledHours > budgetHours;
+
+  return {
+    scheduledMinutes,
+    scheduledHours,
+    budgetHours,
+    isOverBudget,
+  };
+}
+
+export function resolveBlockDayStatus(
+  block: WeeklyBlock,
+  habits: readonly HabitDailyItem[],
+  dayIdx: number,
+): ExecutionStatus | null {
+  if (dayIdx < 0 || dayIdx >= 7) {
+    return null;
+  }
+  const matching = habits.filter((h) => h.parent_kr === block.parent_kr);
+  if (matching.length === 0) {
+    return null;
+  }
+  const normTitle = block.title.toLowerCase();
+  const preferred =
+    matching.find((h) => {
+      const habitName = h.name.toLowerCase();
+      const firstWord = habitName.split(/\s+/)[0] ?? "";
+      return (
+        normTitle.includes(habitName) ||
+        habitName.includes(normTitle) ||
+        (firstWord.length >= 3 && normTitle.includes(firstWord))
+      );
+    }) ?? matching[0];
+  return preferred?.weekDays[dayIdx] ?? null;
+}
+
+export function buildDuplicateBlockDraft(
+  allBlocks: readonly WeeklyBlock[],
+  sourceBlock: WeeklyBlock,
+  copySuffix = "(Copy)",
+): WeeklyBlock {
+  const newId = nextAvailableId(
+    allBlocks.map((b) => b.id),
+    "BLK-",
+  );
+  const durationMin = Math.max(
+    15,
+    timeToMin(sourceBlock.end_time) - timeToMin(sourceBlock.start_time),
+  );
+  const titleBase = sourceBlock.title.trim();
+  const suffix = copySuffix.trim();
+  const duplicateTitle = (
+    suffix && !titleBase.endsWith(suffix) ? `${titleBase} ${suffix}` : titleBase
+  )
+    .trim()
+    .slice(0, 160);
+
+  const sourceDayIdx = WEEKDAY_CODES.indexOf(sourceBlock.day);
+  const orderedDays: DayOfWeek[] = [];
+  for (let offset = 1; offset <= WEEKDAY_CODES.length; offset += 1) {
+    const idx = (Math.max(sourceDayIdx, 0) + offset) % 7;
+    const dayCode = WEEKDAY_CODES[idx];
+    if (dayCode) {
+      orderedDays.push(dayCode);
+    }
+  }
+
+  const sourceStartMin = Math.max(
+    CAL_START_MIN,
+    Math.min(CAL_END_MIN - durationMin, timeToMin(sourceBlock.start_time)),
+  );
+
+  // First try the same time slot on subsequent days (including wrapping back to source day)
+  for (const dayCode of orderedDays) {
+    const candidate: WeeklyBlock = {
+      ...sourceBlock,
+      id: newId,
+      title: duplicateTitle,
+      day: dayCode,
+      start_time: minToTime(sourceStartMin),
+      end_time: minToTime(sourceStartMin + durationMin),
+    };
+    if (validateSchedulePlacement(allBlocks, candidate) === null) {
+      return candidate;
+    }
+  }
+
+  // Next scan 15-minute slots across days starting from source day
+  const startOrderedDays: DayOfWeek[] = [
+    sourceBlock.day,
+    ...orderedDays.filter((d) => d !== sourceBlock.day),
+  ];
+  for (const dayCode of startOrderedDays) {
+    for (
+      let startMin = CAL_START_MIN;
+      startMin + durationMin <= CAL_END_MIN;
+      startMin += 15
+    ) {
+      const candidate: WeeklyBlock = {
+        ...sourceBlock,
+        id: newId,
+        title: duplicateTitle,
+        day: dayCode,
+        start_time: minToTime(startMin),
+        end_time: minToTime(startMin + durationMin),
+      };
+      if (validateSchedulePlacement(allBlocks, candidate) === null) {
+        return candidate;
+      }
+    }
+  }
+
+  return {
+    ...sourceBlock,
+    id: newId,
+    title: duplicateTitle,
+  };
+}
+
 export type ScheduleIssue =
   | { kind: "min_duration"; conflictBlockId: string }
   | { kind: "overlap"; conflictBlockId: string }
@@ -284,13 +533,8 @@ export function computeScheduleAdvisories(
 ): ScheduleAdvisory[] {
   const advisories: ScheduleAdvisory[] = [];
   const byDay = new Map<DayOfWeek, WeeklyBlock[]>();
-  let totalMin = 0;
 
   for (const blk of spec.weekly_schedule) {
-    totalMin += Math.max(
-      0,
-      timeToMin(blk.end_time) - timeToMin(blk.start_time),
-    );
     const list = byDay.get(blk.day) ?? [];
     list.push(blk);
     byDay.set(blk.day, list);
@@ -331,18 +575,13 @@ export function computeScheduleAdvisories(
     }
   }
 
-  const budgetHours =
-    spec.system_state.weekly_load_hours ??
-    spec.system_state.academic_load_hours_per_week;
-  if (budgetHours !== undefined && budgetHours > 0) {
-    const scheduledHours = Math.round((totalMin / 60) * 10) / 10;
-    if (scheduledHours > budgetHours) {
-      advisories.push({
-        kind: "weekly_load_exceeded",
-        scheduledHours,
-        budgetHours,
-      });
-    }
+  const load = computeWeeklyScheduledLoad(spec);
+  if (load.isOverBudget && load.budgetHours !== null) {
+    advisories.push({
+      kind: "weekly_load_exceeded",
+      scheduledHours: load.scheduledHours,
+      budgetHours: load.budgetHours,
+    });
   }
 
   return advisories;

@@ -59,11 +59,22 @@ export interface TrackingCopy {
     antiGoalClean: string;
     antiGoalBreach: string;
     noHabits: string;
+    habitOptions: string;
+    antiGoalSwitchLabel: string;
   };
   week: {
     title: string;
     subtitle: string;
     addBlock: string;
+    prevWeek: string;
+    nextWeek: string;
+    currentWeek: string;
+    jumpToWeek: string;
+    scheduledLoad: string;
+    unlockPastDay: string;
+    lockPastDay: string;
+    historicalUnlockedBanner: string;
+    resizeHandle: string;
     advisoriesTitle: string;
     advisoryUltradian: string;
     advisoryWeeklyLoad: string;
@@ -132,6 +143,8 @@ export interface TrackingCopy {
     reflectionLabel: string;
     reflectionPlaceholder: string;
     recoveryLabel: string;
+    recoveryDoneHint: string;
+    recoveryPendingHint: string;
     submitBtn: string;
     savedBanner: string;
     patchLogTitle: string;
@@ -179,16 +192,20 @@ export interface TrackingCopy {
     calendarTitle: string;
     prevMonth: string;
     nextMonth: string;
+    duplicateBlock: string;
+    copySuffix: string;
+    durationUnitShort: string;
+    weeklyDaysUnitShort: string;
   };
 }
 
-const DAY_LABELS: Record<Locale, readonly string[]> = {
+export const DAY_LABELS: Record<Locale, readonly string[]> = {
   de: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
   en: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
   es: ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"],
 };
 
-const FULL_DAY_NAMES: Record<Locale, readonly string[]> = {
+export const FULL_DAY_NAMES: Record<Locale, readonly string[]> = {
   de: [
     "Montag",
     "Dienstag",
@@ -218,7 +235,7 @@ const FULL_DAY_NAMES: Record<Locale, readonly string[]> = {
   ],
 };
 
-const TRACKING_DICT: Record<Locale, TrackingCopy> = {
+export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
   de: {
     common: {
       loading: "Lade Tracking-Daten...",
@@ -271,12 +288,24 @@ const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       antiGoalClean: "Sauber",
       antiGoalBreach: "Verstoß",
       noHabits: "Keine Habits definiert.",
+      habitOptions: "Habit-Optionen",
+      antiGoalSwitchLabel: "Anti-Ziel Status umschalten",
     },
     week: {
       title: "Ebene 4: Wochen-Architektur",
       subtitle:
         "Ziehen zum Verschieben (15-Min-Raster) · Klick auf Block zum Bearbeiten · Klick auf Slot zum Hinzufügen",
       addBlock: "+ Block",
+      prevWeek: "Vorherige Woche",
+      nextWeek: "Nächste Woche",
+      currentWeek: "Aktuelle Woche",
+      jumpToWeek: "Zu Woche springen",
+      scheduledLoad: "Wochenlast",
+      unlockPastDay: "Vergangenen Tag entsperren",
+      lockPastDay: "Vergangenen Tag sperren",
+      historicalUnlockedBanner:
+        "Vergangene Woche automatisch entsperrt — historische Tagesdaten & Wochenarchitektur bearbeitbar",
+      resizeHandle: "Blockdauer anpassen",
       advisoriesTitle: "Architektur-Hinweise (nicht blockierend)",
       advisoryUltradian:
         "Ultradian-Puffer (< 15 Min.) zwischen zwei HIGH-Energie-Fokusblöcken",
@@ -367,6 +396,9 @@ const TRACKING_DICT: Record<Locale, TrackingCopy> = {
         "Was hat funktioniert? Welche Erkenntnisse aus Fokus, Studium oder Training nimmst du mit?",
       recoveryLabel:
         "Geschützte Erholungszeit (Selfcare / Reset) eingeplant oder durchgeführt",
+      recoveryDoneHint: "Eingeplant oder abgeschlossen — Schutzschild aktiv",
+      recoveryPendingHint:
+        "Noch offen — Erholungsfenster diese Woche einplanen",
       submitBtn: "Weekly Review speichern",
       savedBanner: "Weekly Review gespeichert.",
       patchLogTitle: "System-Patch-Lifecycle (OPEN → APPLIED → VERIFIED)",
@@ -423,6 +455,10 @@ const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       calendarTitle: "Datum wählen",
       prevMonth: "Vorheriger Monat",
       nextMonth: "Nächster Monat",
+      duplicateBlock: "Duplizieren",
+      copySuffix: "(Kopie)",
+      durationUnitShort: "Min",
+      weeklyDaysUnitShort: "x",
     },
   },
   en: {
@@ -477,12 +513,24 @@ const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       antiGoalClean: "Clean",
       antiGoalBreach: "Breach",
       noHabits: "No habits defined.",
+      habitOptions: "Habit options",
+      antiGoalSwitchLabel: "Toggle anti-goal status",
     },
     week: {
       title: "Layer 4: Weekly Architecture",
       subtitle:
         "Drag to reschedule (15m snap) · Click block to edit · Click empty slot to add",
       addBlock: "+ Block",
+      prevWeek: "Previous week",
+      nextWeek: "Next week",
+      currentWeek: "Current week",
+      jumpToWeek: "Jump to week",
+      scheduledLoad: "Scheduled",
+      unlockPastDay: "Unlock past day",
+      lockPastDay: "Lock past day",
+      historicalUnlockedBanner:
+        "Past week automatically unlocked — historical telemetry and weekly blocks editable",
+      resizeHandle: "Resize block duration",
       advisoriesTitle: "Architecture Advisories (non-blocking)",
       advisoryUltradian:
         "Ultradian recovery gap (< 15m) between two HIGH-energy cognitive blocks",
@@ -573,6 +621,9 @@ const TRACKING_DICT: Record<Locale, TrackingCopy> = {
         "What worked well? What insights from deep work, study, or training stand out?",
       recoveryLabel:
         "Protected recovery / self-care time scheduled or completed",
+      recoveryDoneHint: "Scheduled or completed — recovery shield active",
+      recoveryPendingHint:
+        "Not yet scheduled — protect a recovery window this week",
       submitBtn: "Save Weekly Review",
       savedBanner: "Weekly review saved.",
       patchLogTitle: "System Patch Lifecycle (OPEN → APPLIED → VERIFIED)",
@@ -629,6 +680,10 @@ const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       calendarTitle: "Select Date",
       prevMonth: "Previous month",
       nextMonth: "Next month",
+      duplicateBlock: "Duplicate",
+      copySuffix: "(Copy)",
+      durationUnitShort: "min",
+      weeklyDaysUnitShort: "x",
     },
   },
   es: {
@@ -683,12 +738,24 @@ const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       antiGoalClean: "Limpio",
       antiGoalBreach: "Infracción",
       noHabits: "No hay hábitos definidos.",
+      habitOptions: "Opciones del hábito",
+      antiGoalSwitchLabel: "Cambiar estado del anti-objetivo",
     },
     week: {
       title: "Nivel 4: Arquitectura Semanal",
       subtitle:
         "Arrastra para mover (15m) · Clic en bloque para editar · Clic en espacio para añadir",
       addBlock: "+ Bloque",
+      prevWeek: "Semana anterior",
+      nextWeek: "Semana siguiente",
+      currentWeek: "Semana actual",
+      jumpToWeek: "Ir a la semana",
+      scheduledLoad: "Carga",
+      unlockPastDay: "Desbloquear día pasado",
+      lockPastDay: "Bloquear día pasado",
+      historicalUnlockedBanner:
+        "Semana pasada desbloqueada automáticamente — telemetría histórica y bloques editables",
+      resizeHandle: "Ajustar duración del bloque",
       advisoriesTitle: "Avisos de Arquitectura (no bloqueantes)",
       advisoryUltradian:
         "Pausa ultradiana (< 15m) entre dos bloques cognitivos de energía ALTA",
@@ -780,6 +847,10 @@ const TRACKING_DICT: Record<Locale, TrackingCopy> = {
         "¿Qué funcionó bien? ¿Qué ideas o aprendizajes destacan?",
       recoveryLabel:
         "Tiempo protegido de recuperación / autocuidado planificado o completado",
+      recoveryDoneHint:
+        "Planificado o completado — escudo de recuperación activo",
+      recoveryPendingHint:
+        "Pendiente — protege una ventana de recuperación esta semana",
       submitBtn: "Guardar Revisión Semanal",
       savedBanner: "Revisión semanal guardada.",
       patchLogTitle: "Ciclo de Parches (OPEN → APPLIED → VERIFIED)",
@@ -836,9 +907,17 @@ const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       calendarTitle: "Seleccionar Fecha",
       prevMonth: "Mes anterior",
       nextMonth: "Mes siguiente",
+      duplicateBlock: "Duplicar",
+      copySuffix: "(Copia)",
+      durationUnitShort: "min",
+      weeklyDaysUnitShort: "x",
     },
   },
 };
+
+export function getTrackingCopy(locale: Locale = "de"): TrackingCopy {
+  return TRACKING_DICT[locale];
+}
 
 export function useTrackingI18n(): {
   locale: Locale;

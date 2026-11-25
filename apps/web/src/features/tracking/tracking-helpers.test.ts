@@ -1,4 +1,7 @@
 import {
+  type HabitDailyItem,
+  type Locale,
+  LocaleSchema,
   STARTER_SPEC,
   type SystemPatchItem,
   type SystemSpec,
@@ -8,30 +11,65 @@ import {
 } from "@coherence/contracts";
 import { describe, expect, it } from "vitest";
 import {
+  buildDuplicateBlockDraft,
   buildTodayDraftKey,
   CAL_END_MIN,
   CAL_START_MIN,
   compareKrId,
   computeDraggedStartMin,
   computeMveSharePct,
+  computeNowLineTopPx,
   computePatchEmpiricalDelta,
+  computeResizedEndMin,
   computeScheduleAdvisories,
+  computeWeeklyScheduledLoad,
   currentIsoWeekId,
   findHabitDependencies,
   findKrDependencies,
+  getDayLockState,
   getIsoWeekDates,
   minToTime,
   nextAvailableId,
   nextAvailableKrId,
   PX_PER_HOUR,
   parseImportJsonText,
+  resolveBlockDayStatus,
+  resolveLocalMinutesOfDay,
   resolveLocalTodayIso,
+  resolveWeekAnchorDate,
   shiftIsoDate,
   shiftIsoWeekId,
   snap15,
   timeToMin,
   validateSchedulePlacement,
 } from "./tracking-helpers.js";
+import {
+  DAY_LABELS,
+  FULL_DAY_NAMES,
+  getTrackingCopy,
+  TRACKING_DICT,
+  type TrackingCopy,
+} from "./tracking-i18n.js";
+
+function collectLeafStrings(obj: unknown): string[] {
+  if (typeof obj === "string") {
+    return [obj];
+  }
+  if (obj && typeof obj === "object") {
+    return Object.values(obj).flatMap((v) => collectLeafStrings(v));
+  }
+  return [];
+}
+
+function collectKeys(obj: unknown, prefix = ""): string[] {
+  if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+    return Object.entries(obj).flatMap(([key, val]) => {
+      const next = prefix ? `${prefix}.${key}` : key;
+      return typeof val === "string" ? [next] : collectKeys(val, next);
+    });
+  }
+  return [];
+}
 
 describe("tracking-helpers", () => {
   describe("timezone & ISO calendar helpers", () => {
@@ -397,6 +435,276 @@ describe("tracking-helpers", () => {
       expect(monKey).toBe("2026-03-09:HAB-01");
       expect(monKey).not.toBe(tueKey);
       expect(monKey).not.toBe(otherHabitKey);
+    });
+  });
+
+  describe("M5 calendar navigation, past-day lock, now line, resize & duplicate helpers", () => {
+    it("resolves anchor date for current vs historical/future weeks", () => {
+      expect(resolveWeekAnchorDate("2026-W11", "2026-03-11")).toBe(
+        "2026-03-11",
+      );
+      expect(resolveWeekAnchorDate("2026-W10", "2026-03-11")).toBe(
+        "2026-03-02",
+      );
+      expect(resolveWeekAnchorDate("2026-W12", "2026-03-11")).toBe(
+        "2026-03-16",
+      );
+    });
+
+    it("dims & locks past days in current week, toggles manual unlock, and auto-unlocks historical weeks", () => {
+      // Past day in current week -> dimmed & locked
+      expect(
+        getDayLockState({
+          isoDate: "2026-03-09",
+          localTodayIso: "2026-03-11",
+          selectedWeekId: "2026-W11",
+          currentWeekId: "2026-W11",
+        }),
+      ).toEqual({
+        isPast: true,
+        isToday: false,
+        isLocked: true,
+        isDimmed: true,
+      });
+
+      // Manually unlocked past day in current week -> unlocked & bright
+      expect(
+        getDayLockState({
+          isoDate: "2026-03-09",
+          localTodayIso: "2026-03-11",
+          selectedWeekId: "2026-W11",
+          currentWeekId: "2026-W11",
+          unlockedDates: { "2026-03-09": true },
+        }),
+      ).toEqual({
+        isPast: true,
+        isToday: false,
+        isLocked: false,
+        isDimmed: false,
+      });
+
+      // Historical week -> all days automatically unlocked (including cross-year)
+      expect(
+        getDayLockState({
+          isoDate: "2026-03-05",
+          localTodayIso: "2026-03-11",
+          selectedWeekId: "2026-W10",
+          currentWeekId: "2026-W11",
+        }),
+      ).toEqual({
+        isPast: true,
+        isToday: false,
+        isLocked: false,
+        isDimmed: false,
+      });
+      expect(
+        getDayLockState({
+          isoDate: "2025-12-26",
+          localTodayIso: "2026-01-02",
+          selectedWeekId: "2025-W52",
+          currentWeekId: "2026-W01",
+        }).isLocked,
+      ).toBe(false);
+
+      // Today & future days -> never locked
+      expect(
+        getDayLockState({
+          isoDate: "2026-03-11",
+          localTodayIso: "2026-03-11",
+          selectedWeekId: "2026-W11",
+          currentWeekId: "2026-W11",
+        }),
+      ).toEqual({
+        isPast: false,
+        isToday: true,
+        isLocked: false,
+        isDimmed: false,
+      });
+      expect(
+        getDayLockState({
+          isoDate: "2026-03-14",
+          localTodayIso: "2026-03-11",
+          selectedWeekId: "2026-W11",
+          currentWeekId: "2026-W11",
+        }).isLocked,
+      ).toBe(false);
+    });
+
+    it("computes local minutes of day and Now line top px with bounds", () => {
+      // 2026-03-11T10:30:00Z = 11:30 CET in Europe/Berlin, 06:30 EDT in America/New_York
+      const instant = new Date("2026-03-11T10:30:00.000Z");
+      const berlinMin = resolveLocalMinutesOfDay("Europe/Berlin", instant);
+      expect(berlinMin).toBe(11 * 60 + 30);
+      expect(computeNowLineTopPx(berlinMin)).toBe(4.5 * PX_PER_HOUR);
+
+      const nyMin = resolveLocalMinutesOfDay("America/New_York", instant);
+      expect(nyMin).toBe(6 * 60 + 30);
+      expect(computeNowLineTopPx(nyMin)).toBeNull(); // before 07:00 CAL_START_MIN
+      expect(computeNowLineTopPx(CAL_END_MIN + 15)).toBeNull();
+      expect(resolveLocalMinutesOfDay("Invalid/Zone", instant)).toBe(
+        11 * 60 + 30,
+      );
+    });
+
+    it("snaps resized block end time to 15-minute increments with floor and ceiling", () => {
+      const colTopPx = 100;
+      const startMin = 9 * 60; // 09:00
+      // 10:30 => 3.5h after 07:00 => 100 + 3.5 * 44 = 254px
+      expect(computeResizedEndMin(254, colTopPx, startMin)).toBe(10 * 60 + 30);
+      // Floor at startMin + 15
+      expect(computeResizedEndMin(100, colTopPx, startMin)).toBe(startMin + 15);
+      // Ceiling at CAL_END_MIN
+      expect(
+        computeResizedEndMin(100 + 25 * PX_PER_HOUR, colTopPx, startMin),
+      ).toBe(CAL_END_MIN);
+    });
+
+    it("computes weekly scheduled load across weekly_load_hours, academic fallback, and null budget", () => {
+      const baseLoad = computeWeeklyScheduledLoad(STARTER_SPEC);
+      expect(baseLoad.scheduledMinutes).toBeGreaterThan(0);
+      expect(baseLoad.budgetHours).toBe(
+        STARTER_SPEC.system_state.weekly_load_hours ?? null,
+      );
+
+      const fallbackSpec: SystemSpec = {
+        ...STARTER_SPEC,
+        system_state: {
+          ...STARTER_SPEC.system_state,
+          weekly_load_hours: undefined,
+          academic_load_hours_per_week: 2,
+        },
+        weekly_schedule: [
+          {
+            id: "BLK-01",
+            day: "MON",
+            start_time: "09:00",
+            end_time: "12:00",
+            title: "Long Focus",
+            parent_kr: "KR 1.1",
+            category: "DEEP_WORK",
+            energy_level: "HIGH",
+          },
+        ],
+      };
+      expect(computeWeeklyScheduledLoad(fallbackSpec)).toEqual({
+        scheduledMinutes: 180,
+        scheduledHours: 3,
+        budgetHours: 2,
+        isOverBudget: true,
+      });
+
+      const noBudgetSpec: SystemSpec = {
+        ...fallbackSpec,
+        system_state: {
+          ...fallbackSpec.system_state,
+          weekly_load_hours: undefined,
+          academic_load_hours_per_week: undefined,
+        },
+      };
+      expect(computeWeeklyScheduledLoad(noBudgetSpec)).toEqual({
+        scheduledMinutes: 180,
+        scheduledHours: 3,
+        budgetHours: null,
+        isOverBudget: false,
+      });
+    });
+
+    it("resolves linked habit execution status for a block day and guards out-of-bounds", () => {
+      const block: WeeklyBlock = {
+        id: "BLK-01",
+        day: "MON",
+        start_time: "08:00",
+        end_time: "09:00",
+        title: "Deep Reading Sprint",
+        parent_kr: "KR 2.1",
+        category: "DEEP_WORK",
+        energy_level: "HIGH",
+      };
+      const habits: HabitDailyItem[] = [
+        {
+          id: "HAB-01",
+          name: "Other Habit",
+          parent_kr: "KR 2.1",
+          trigger: "After coffee",
+          action: "Write notes",
+          duration_min: 30,
+          mve: "5m",
+          weekly_target_days: 5,
+          friction_design: "Desk",
+          todayStatus: "MISSED",
+          todayDurationMin: null,
+          todayNote: "",
+          streak: 0,
+          weekDays: ["MISSED", null, null, null, null, null, null],
+        },
+        {
+          id: "HAB-02",
+          name: "Deep Reading",
+          parent_kr: "KR 2.1",
+          trigger: "Morning",
+          action: "Read paper",
+          duration_min: 45,
+          mve: "1 page",
+          weekly_target_days: 5,
+          friction_design: "Book ready",
+          todayStatus: "FULL",
+          todayDurationMin: 45,
+          todayNote: "",
+          streak: 3,
+          weekDays: ["FULL", "MVE", null, null, null, null, null],
+        },
+      ];
+      expect(resolveBlockDayStatus(block, habits, 0)).toBe("FULL");
+      expect(resolveBlockDayStatus(block, habits, 1)).toBe("MVE");
+      expect(resolveBlockDayStatus(block, habits, 2)).toBeNull();
+      expect(resolveBlockDayStatus(block, habits, -1)).toBeNull();
+      expect(resolveBlockDayStatus(block, habits, 7)).toBeNull();
+    });
+
+    it("builds duplicate block drafts with monotonic IDs and conflict-free placement", () => {
+      const source: WeeklyBlock = {
+        id: "BLK-01",
+        day: "MON",
+        start_time: "09:00",
+        end_time: "10:00",
+        title: "Deep Work",
+        parent_kr: "KR 1.1",
+        category: "DEEP_WORK",
+        energy_level: "HIGH",
+      };
+      const existing: WeeklyBlock[] = [
+        source,
+        { ...source, id: "BLK-02", day: "TUE" },
+      ];
+      const dup = buildDuplicateBlockDraft(existing, source, "(Copy)");
+      expect(dup.id).toBe("BLK-03");
+      expect(dup.title).toBe("Deep Work (Copy)");
+      expect(dup.day).toBe("WED");
+      expect(validateSchedulePlacement(existing, dup)).toBeNull();
+    });
+  });
+
+  describe("TRACKING_DICT i18n parity", () => {
+    it("maintains complete non-empty key parity across de, en, and es", () => {
+      const deKeys = collectKeys(TRACKING_DICT.de).sort();
+      expect(deKeys.length).toBeGreaterThan(0);
+
+      for (const locale of LocaleSchema.options) {
+        const dict: TrackingCopy = TRACKING_DICT[locale];
+        expect(collectKeys(dict).sort()).toEqual(deKeys);
+        const leafStrings = collectLeafStrings(dict);
+        expect(leafStrings.length).toBe(deKeys.length);
+        expect(leafStrings.every((s) => s.trim().length > 0)).toBe(true);
+        expect(DAY_LABELS[locale]).toHaveLength(7);
+        expect(FULL_DAY_NAMES[locale]).toHaveLength(7);
+      }
+    });
+
+    it("getTrackingCopy defaults to de and resolves all locales", () => {
+      expect(getTrackingCopy()).toEqual(TRACKING_DICT.de);
+      for (const locale of LocaleSchema.options satisfies readonly Locale[]) {
+        expect(getTrackingCopy(locale)).toEqual(TRACKING_DICT[locale]);
+      }
     });
   });
 });

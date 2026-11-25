@@ -49,6 +49,9 @@ describe("BASE_I18N & LOCALE_TAGS", () => {
     expect(getBaseCopy()).toEqual(BASE_I18N.de);
     for (const locale of LocaleSchema.options satisfies readonly Locale[]) {
       expect(getBaseCopy(locale)).toEqual(BASE_I18N[locale]);
+      expect(getBaseCopy(locale).nav.analytics.trim().length).toBeGreaterThan(
+        0,
+      );
     }
   });
 });

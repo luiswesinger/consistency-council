@@ -8,7 +8,14 @@ import {
   type KeyResult,
   type WeeklyBlock,
 } from "@coherence/contracts";
-import { type FormEvent, useEffect, useId, useMemo, useState } from "react";
+import {
+  type FormEvent,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   CAL_END_MIN,
   CAL_START_MIN,
@@ -65,9 +72,12 @@ function ModalShell({
         onClick={onClose}
         className="fixed inset-0 cursor-default bg-transparent"
       />
-      <div className="glass-surface relative z-10 max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl p-6">
+      <div className="glass-surface relative z-10 max-h-[90vh] w-full max-w-lg overflow-x-hidden overflow-y-auto rounded-2xl p-6">
         <div className="mb-4 flex items-center justify-between gap-3 border-b border-white/10 pb-3">
-          <h3 id={titleId} className="text-base font-bold text-[#eef2f6]">
+          <h3
+            id={titleId}
+            className="min-w-0 flex-1 break-words text-base font-bold text-[#eef2f6]"
+          >
             {title}
           </h3>
           <button
@@ -109,6 +119,7 @@ export interface BlockModalProps {
   onClose: () => void;
   onSave: (block: WeeklyBlock) => void;
   onDelete?: (() => void) | undefined;
+  onDuplicate?: ((draft: WeeklyBlock) => void) | undefined;
 }
 
 export function BlockModal({
@@ -122,6 +133,7 @@ export function BlockModal({
   onClose,
   onSave,
   onDelete,
+  onDuplicate,
 }: BlockModalProps) {
   const { t, fullDayNames } = useTrackingI18n();
   const [title, setTitle] = useState(initialBlock.title);
@@ -189,7 +201,7 @@ export function BlockModal({
       title={mode === "add" ? t.modals.blockAddTitle : t.modals.blockEditTitle}
       onClose={onClose}
     >
-      <form onSubmit={handleSubmit} className="grid gap-3.5">
+      <form onSubmit={handleSubmit} className="grid min-w-0 gap-3.5">
         {errorMessage && (
           <div className="rounded-xl border border-[#ef4444]/60 bg-[#ef4444]/15 px-3 py-2 text-xs text-[#fecaca]">
             {errorMessage}
@@ -201,7 +213,7 @@ export function BlockModal({
           </div>
         )}
 
-        <label className="grid gap-1 text-xs text-[#7d8b9e]">
+        <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
           {t.modals.blockTitleLabel}
           <input
             type="text"
@@ -210,17 +222,17 @@ export function BlockModal({
             maxLength={160}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            className="rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+            className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
           />
         </label>
 
-        <div className="grid grid-cols-3 gap-3">
-          <label className="grid gap-1 text-xs text-[#7d8b9e]">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
             {t.modals.dayLabel}
             <select
               value={day}
               onChange={(e) => setDay(DayOfWeekSchema.parse(e.target.value))}
-              className="rounded-xl border border-white/10 bg-[#161d26] px-2.5 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+              className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-2.5 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
             >
               {WEEKDAY_CODES.map((code, idx) => (
                 <option key={code} value={code}>
@@ -230,12 +242,12 @@ export function BlockModal({
             </select>
           </label>
 
-          <label className="grid gap-1 text-xs text-[#7d8b9e]">
+          <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
             {t.modals.startLabel}
             <select
               value={startTime}
               onChange={(e) => setStartTime(e.target.value)}
-              className="rounded-xl border border-white/10 bg-[#161d26] px-2.5 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+              className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-2.5 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
             >
               {timeOptions.map((opt) => (
                 <option key={opt} value={opt}>
@@ -245,12 +257,12 @@ export function BlockModal({
             </select>
           </label>
 
-          <label className="grid gap-1 text-xs text-[#7d8b9e]">
+          <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
             {t.modals.endLabel}
             <select
               value={endTime}
               onChange={(e) => setEndTime(e.target.value)}
-              className="rounded-xl border border-white/10 bg-[#161d26] px-2.5 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+              className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-2.5 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
             >
               {timeOptions.map((opt) => (
                 <option key={opt} value={opt}>
@@ -261,15 +273,15 @@ export function BlockModal({
           </label>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <label className="grid gap-1 text-xs text-[#7d8b9e]">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
             {t.modals.categoryLabel}
             <select
               value={category}
               onChange={(e) =>
                 setCategory(BlockCategorySchema.parse(e.target.value))
               }
-              className="rounded-xl border border-white/10 bg-[#161d26] px-2.5 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+              className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-2.5 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
             >
               {BlockCategorySchema.options.map((cat) => (
                 <option key={cat} value={cat}>
@@ -279,14 +291,14 @@ export function BlockModal({
             </select>
           </label>
 
-          <label className="grid gap-1 text-xs text-[#7d8b9e]">
+          <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
             {t.modals.energyLabel}
             <select
               value={energyLevel}
               onChange={(e) =>
                 setEnergyLevel(EnergyLevelSchema.parse(e.target.value))
               }
-              className="rounded-xl border border-white/10 bg-[#161d26] px-2.5 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+              className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-2.5 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
             >
               {EnergyLevelSchema.options.map((en) => (
                 <option key={en} value={en}>
@@ -297,12 +309,12 @@ export function BlockModal({
           </label>
         </div>
 
-        <label className="grid gap-1 text-xs text-[#7d8b9e]">
+        <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
           {t.modals.parentKrLabel}
           <select
             value={parentKr}
             onChange={(e) => setParentKr(e.target.value)}
-            className="rounded-xl border border-white/10 bg-[#161d26] px-2.5 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+            className="w-full min-w-0 max-w-full truncate rounded-xl border border-white/10 bg-[#161d26] px-2.5 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
           >
             {sortedKrs.map((kr) => (
               <option key={kr.id} value={kr.id}>
@@ -313,18 +325,33 @@ export function BlockModal({
         </label>
 
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
-          {mode === "edit" && onDelete ? (
-            <button
-              type="button"
-              onClick={onDelete}
-              disabled={isSaving}
-              className="cursor-pointer rounded-xl border border-[#ef4444]/40 px-3 py-2 text-xs font-semibold text-[#fca5a5] transition hover:bg-[#ef4444]/15 disabled:opacity-50"
-            >
-              {t.common.delete}
-            </button>
-          ) : (
-            <span />
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {mode === "edit" && onDelete && (
+              <button
+                type="button"
+                onClick={onDelete}
+                disabled={isSaving}
+                className="cursor-pointer rounded-xl border border-[#ef4444]/40 px-3 py-2 text-xs font-semibold text-[#fca5a5] transition hover:bg-[#ef4444]/15 disabled:opacity-50"
+              >
+                {t.common.delete}
+              </button>
+            )}
+            {mode === "edit" && onDuplicate && (
+              <button
+                type="button"
+                onClick={() =>
+                  onDuplicate({
+                    ...candidate,
+                    title: title.trim() || initialBlock.title,
+                  })
+                }
+                disabled={isSaving}
+                className="cursor-pointer rounded-xl border border-[#38bdf8]/40 bg-[#38bdf8]/10 px-3 py-2 text-xs font-semibold text-[#38bdf8] transition hover:bg-[#38bdf8]/20 disabled:opacity-50"
+              >
+                {t.modals.duplicateBlock}
+              </button>
+            )}
+          </div>
 
           <div className="flex items-center gap-2">
             <button
@@ -359,6 +386,9 @@ export interface HabitModalProps {
   onSave: (habit: AtomicHabit) => void;
 }
 
+const DURATION_PRESETS = [5, 15, 30, 45, 60, 90, 120] as const;
+const WEEKLY_DAY_OPTIONS = [1, 2, 3, 4, 5, 6, 7] as const;
+
 export function HabitModal({
   open,
   mode,
@@ -375,6 +405,9 @@ export function HabitModal({
   const [trigger, setTrigger] = useState(initialHabit.trigger);
   const [action, setAction] = useState(initialHabit.action);
   const [durationMin, setDurationMin] = useState(initialHabit.duration_min);
+  const [durationDraft, setDurationDraft] = useState(
+    String(initialHabit.duration_min),
+  );
   const [mve, setMve] = useState(initialHabit.mve);
   const [weeklyTargetDays, setWeeklyTargetDays] = useState(
     initialHabit.weekly_target_days,
@@ -390,6 +423,7 @@ export function HabitModal({
       setTrigger(initialHabit.trigger);
       setAction(initialHabit.action);
       setDurationMin(initialHabit.duration_min);
+      setDurationDraft(String(initialHabit.duration_min));
       setMve(initialHabit.mve);
       setWeeklyTargetDays(initialHabit.weekly_target_days);
       setFrictionDesign(initialHabit.friction_design);
@@ -425,44 +459,42 @@ export function HabitModal({
       title={mode === "add" ? t.modals.habitAddTitle : t.modals.habitEditTitle}
       onClose={onClose}
     >
-      <form onSubmit={handleSubmit} className="grid gap-3">
+      <form onSubmit={handleSubmit} className="grid min-w-0 gap-3">
         {errorMessage && (
           <div className="rounded-xl border border-[#ef4444]/60 bg-[#ef4444]/15 px-3 py-2 text-xs text-[#fecaca]">
             {errorMessage}
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-3">
-          <label className="grid gap-1 text-xs text-[#7d8b9e]">
-            {t.modals.habitNameLabel}
-            <input
-              type="text"
-              required
-              minLength={2}
-              maxLength={120}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
-            />
-          </label>
+        <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
+          {t.modals.habitNameLabel}
+          <input
+            type="text"
+            required
+            minLength={2}
+            maxLength={120}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+          />
+        </label>
 
-          <label className="grid gap-1 text-xs text-[#7d8b9e]">
-            {t.modals.parentKrLabel}
-            <select
-              value={parentKr}
-              onChange={(e) => setParentKr(e.target.value)}
-              className="rounded-xl border border-white/10 bg-[#161d26] px-2.5 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
-            >
-              {sortedKrs.map((kr) => (
-                <option key={kr.id} value={kr.id}>
-                  {kr.id} — {kr.title}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+        <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
+          {t.modals.parentKrLabel}
+          <select
+            value={parentKr}
+            onChange={(e) => setParentKr(e.target.value)}
+            className="w-full min-w-0 max-w-full truncate rounded-xl border border-white/10 bg-[#161d26] px-2.5 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+          >
+            {sortedKrs.map((kr) => (
+              <option key={kr.id} value={kr.id}>
+                {kr.id} — {kr.title}
+              </option>
+            ))}
+          </select>
+        </label>
 
-        <label className="grid gap-1 text-xs text-[#7d8b9e]">
+        <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
           {t.modals.habitTriggerLabel}
           <input
             type="text"
@@ -471,11 +503,11 @@ export function HabitModal({
             maxLength={400}
             value={trigger}
             onChange={(e) => setTrigger(e.target.value)}
-            className="rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+            className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
           />
         </label>
 
-        <label className="grid gap-1 text-xs text-[#7d8b9e]">
+        <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
           {t.modals.habitActionLabel}
           <input
             type="text"
@@ -484,39 +516,113 @@ export function HabitModal({
             maxLength={400}
             value={action}
             onChange={(e) => setAction(e.target.value)}
-            className="rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+            className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
           />
         </label>
 
-        <div className="grid grid-cols-2 gap-3">
-          <label className="grid gap-1 text-xs text-[#7d8b9e]">
-            {t.modals.habitDurationLabel}
-            <input
-              type="number"
-              required
-              min={1}
-              max={480}
-              value={durationMin}
-              onChange={(e) => setDurationMin(Number(e.target.value) || 1)}
-              className="rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
-            />
-          </label>
+        <div className="grid min-w-0 gap-2.5 rounded-xl border border-white/10 bg-[#161d26]/70 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-[#7d8b9e]">
+              {t.modals.habitDurationLabel}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="number"
+                required
+                min={1}
+                max={480}
+                aria-label={t.modals.habitDurationLabel}
+                value={durationDraft}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setDurationDraft(raw);
+                  const parsed = Number.parseInt(raw, 10);
+                  if (!Number.isNaN(parsed) && parsed >= 1 && parsed <= 480) {
+                    setDurationMin(parsed);
+                  }
+                }}
+                onBlur={() => {
+                  const parsed = Number.parseInt(durationDraft, 10);
+                  const clamped = Number.isNaN(parsed)
+                    ? durationMin
+                    : Math.max(1, Math.min(480, parsed));
+                  setDurationMin(clamped);
+                  setDurationDraft(String(clamped));
+                }}
+                className="no-spinner w-16 rounded-lg border border-white/10 bg-[#090c10] px-2 py-1 text-right font-mono text-xs font-semibold text-[#38bdf8] outline-none focus:border-[#38bdf8]"
+              />
+              <span className="text-xs text-[#7d8b9e]">
+                {t.modals.durationUnitShort}
+              </span>
+            </div>
+          </div>
 
-          <label className="grid gap-1 text-xs text-[#7d8b9e]">
-            {t.modals.habitWeeklyDaysLabel}
-            <input
-              type="number"
-              required
-              min={1}
-              max={7}
-              value={weeklyTargetDays}
-              onChange={(e) => setWeeklyTargetDays(Number(e.target.value) || 1)}
-              className="rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
-            />
-          </label>
+          <input
+            type="range"
+            min={5}
+            max={180}
+            step={5}
+            aria-label={t.modals.habitDurationLabel}
+            value={Math.min(180, Math.max(5, durationMin))}
+            onChange={(e) => {
+              const next = Number(e.target.value);
+              setDurationMin(next);
+              setDurationDraft(String(next));
+            }}
+            className="modern-slider"
+          />
+
+          <div className="flex flex-wrap gap-1.5">
+            {DURATION_PRESETS.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => {
+                  setDurationMin(preset);
+                  setDurationDraft(String(preset));
+                }}
+                className={`cursor-pointer rounded-lg border px-2 py-0.5 font-mono text-[11px] font-semibold transition ${
+                  durationMin === preset
+                    ? "border-[#38bdf8] bg-[#38bdf8]/20 text-[#38bdf8]"
+                    : "border-white/10 bg-[#090c10]/70 text-[#7d8b9e] hover:border-white/25 hover:text-white"
+                }`}
+              >
+                {preset}m
+              </button>
+            ))}
+          </div>
         </div>
 
-        <label className="grid gap-1 text-xs text-[#7d8b9e]">
+        <div className="grid min-w-0 gap-2 rounded-xl border border-white/10 bg-[#161d26]/70 p-3">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="font-medium text-[#7d8b9e]">
+              {t.modals.habitWeeklyDaysLabel}
+            </span>
+            <span className="font-mono font-semibold text-[#38bdf8]">
+              {weeklyTargetDays}
+              {t.modals.weeklyDaysUnitShort}
+            </span>
+          </div>
+          <div className="grid grid-cols-7 gap-1.5">
+            {WEEKLY_DAY_OPTIONS.map((days) => (
+              <button
+                key={days}
+                type="button"
+                aria-pressed={weeklyTargetDays === days}
+                onClick={() => setWeeklyTargetDays(days)}
+                className={`cursor-pointer rounded-lg border py-1.5 font-mono text-xs font-semibold transition ${
+                  weeklyTargetDays === days
+                    ? "border-[#38bdf8] bg-[#38bdf8]/20 text-[#38bdf8]"
+                    : "border-white/10 bg-[#090c10]/70 text-[#7d8b9e] hover:border-white/25 hover:text-white"
+                }`}
+              >
+                {days}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
           {t.modals.habitMveLabel}
           <input
             type="text"
@@ -525,11 +631,11 @@ export function HabitModal({
             maxLength={300}
             value={mve}
             onChange={(e) => setMve(e.target.value)}
-            className="rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+            className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
           />
         </label>
 
-        <label className="grid gap-1 text-xs text-[#7d8b9e]">
+        <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
           {t.modals.habitFrictionLabel}
           <input
             type="text"
@@ -538,7 +644,7 @@ export function HabitModal({
             maxLength={400}
             value={frictionDesign}
             onChange={(e) => setFrictionDesign(e.target.value)}
-            className="rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+            className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
           />
         </label>
 
@@ -618,15 +724,15 @@ export function KrModal({
       title={`${mode === "add" ? t.modals.krAddTitle : t.modals.krEditTitle} · ${objectiveTitle}`}
       onClose={onClose}
     >
-      <form onSubmit={handleSubmit} className="grid gap-3">
+      <form onSubmit={handleSubmit} className="grid min-w-0 gap-3">
         {errorMessage && (
           <div className="rounded-xl border border-[#ef4444]/60 bg-[#ef4444]/15 px-3 py-2 text-xs text-[#fecaca]">
             {errorMessage}
           </div>
         )}
 
-        <div className="grid grid-cols-3 gap-3">
-          <label className="grid gap-1 text-xs text-[#7d8b9e]">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
             {t.modals.krIdLabel}
             <input
               type="text"
@@ -635,11 +741,11 @@ export function KrModal({
               pattern="^KR \d+\.\d+$"
               value={krId}
               onChange={(e) => setKrId(e.target.value)}
-              className="rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 font-mono text-sm text-[#eef2f6] outline-none read-only:opacity-60 focus:border-[#38bdf8]"
+              className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 font-mono text-sm text-[#eef2f6] outline-none read-only:opacity-60 focus:border-[#38bdf8]"
             />
           </label>
 
-          <label className="col-span-2 grid gap-1 text-xs text-[#7d8b9e]">
+          <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e] sm:col-span-2">
             {t.modals.krTitleLabel}
             <input
               type="text"
@@ -648,13 +754,13 @@ export function KrModal({
               maxLength={200}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+              className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
             />
           </label>
         </div>
 
-        <div className="grid grid-cols-3 gap-3">
-          <label className="grid gap-1 text-xs text-[#7d8b9e]">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
             {t.modals.krTarget90dLabel}
             <input
               type="number"
@@ -663,11 +769,11 @@ export function KrModal({
               max={10000}
               value={target90d}
               onChange={(e) => setTarget90d(Number(e.target.value) || 1)}
-              className="rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+              className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
             />
           </label>
 
-          <label className="grid gap-1 text-xs text-[#7d8b9e]">
+          <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
             {t.modals.krWeeklyTargetLabel}
             <input
               type="number"
@@ -676,11 +782,11 @@ export function KrModal({
               max={100}
               value={weeklyTarget}
               onChange={(e) => setWeeklyTarget(Number(e.target.value) || 1)}
-              className="rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+              className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
             />
           </label>
 
-          <label className="grid gap-1 text-xs text-[#7d8b9e]">
+          <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
             {t.modals.krUnitLabel}
             <input
               type="text"
@@ -689,7 +795,7 @@ export function KrModal({
               maxLength={40}
               value={unit}
               onChange={(e) => setUnit(e.target.value)}
-              className="rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+              className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
             />
           </label>
         </div>
@@ -792,6 +898,7 @@ export interface CalendarPopoverProps {
   selectedDate: IsoDate;
   todayIso: IsoDate;
   localeTag: string;
+  highlightedWeekDates?: readonly IsoDate[] | undefined;
   onSelectDate: (isoDate: IsoDate) => void;
   onClose: () => void;
 }
@@ -801,6 +908,7 @@ export function CalendarPopover({
   selectedDate,
   todayIso,
   localeTag,
+  highlightedWeekDates,
   onSelectDate,
   onClose,
 }: CalendarPopoverProps) {
@@ -808,6 +916,7 @@ export function CalendarPopover({
   const initialParts = parseIsoDateParts(selectedDate);
   const [viewYear, setViewYear] = useState(initialParts.year);
   const [viewMonth, setViewMonth] = useState(initialParts.month); // 1..12
+  const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -819,8 +928,26 @@ export function CalendarPopover({
 
   useEscapeClose(open, onClose);
 
+  useEffect(() => {
+    if (!open || typeof document === "undefined") return;
+    function handleOutsidePointerDown(e: PointerEvent) {
+      if (
+        e.target instanceof Node &&
+        containerRef.current &&
+        !containerRef.current.contains(e.target)
+      ) {
+        onClose();
+      }
+    }
+    document.addEventListener("pointerdown", handleOutsidePointerDown);
+    return () => {
+      document.removeEventListener("pointerdown", handleOutsidePointerDown);
+    };
+  }, [open, onClose]);
+
   if (!open) return null;
 
+  const highlightedSet = new Set(highlightedWeekDates ?? []);
   const firstOfMonth = new Date(Date.UTC(viewYear, viewMonth - 1, 1));
   const leadingBlanks = (firstOfMonth.getUTCDay() + 6) % 7; // Monday = 0
   const daysInMonth = new Date(Date.UTC(viewYear, viewMonth, 0)).getUTCDate();
@@ -852,6 +979,7 @@ export function CalendarPopover({
 
   return (
     <div
+      ref={containerRef}
       className="glass-surface absolute right-0 top-full z-40 mt-2 w-72 rounded-2xl p-4"
       role="dialog"
       aria-label={t.modals.calendarTitle}
@@ -892,6 +1020,7 @@ export function CalendarPopover({
           const iso = cell.iso;
           const isSelected = iso === selectedDate;
           const isToday = iso === todayIso;
+          const inHighlightedWeek = highlightedSet.has(iso);
           return (
             <button
               key={cell.key}
@@ -905,7 +1034,9 @@ export function CalendarPopover({
                   ? "bg-[#38bdf8] font-bold text-[#071018]"
                   : isToday
                     ? "border border-[#38bdf8]/60 bg-[#38bdf8]/15 text-[#38bdf8]"
-                    : "text-[#eef2f6] hover:bg-white/10"
+                    : inHighlightedWeek
+                      ? "bg-[#38bdf8]/10 text-[#bae6fd] hover:bg-[#38bdf8]/20"
+                      : "text-[#eef2f6] hover:bg-white/10"
               }`}
             >
               {cell.dayNum}

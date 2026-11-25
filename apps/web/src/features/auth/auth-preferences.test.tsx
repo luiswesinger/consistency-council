@@ -13,6 +13,8 @@ import { describe, expect, it } from "vitest";
 import { AuthenticatedShell } from "../../App.js";
 import { ApiClientError } from "../../lib/api-client.js";
 import { BASE_I18N } from "../../lib/i18n.js";
+import { DASHBOARD_I18N } from "../dashboard/i18n.js";
+import { OkrsView } from "../dashboard/OkrsView.js";
 import { AdminInvitesPage } from "./AdminInvitesPage.js";
 import { AuthLoadingScreen } from "./AuthGuard.js";
 import { AUTH_I18N, type AuthCopy, getAuthCopy } from "./auth-i18n.js";
@@ -340,6 +342,11 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
       expect(adminHtml).toContain(base.nav.invites);
       expect(adminHtml).toContain(base.nav.logout);
       expect(adminHtml).toContain(base.nav.editPreferences);
+      expect(adminHtml).toContain(base.nav.analytics);
+      expect(adminHtml).toContain("liquid-nav");
+      expect(adminHtml).toContain("tab-stage");
+      expect(adminHtml).toContain("bottom-dock");
+      expect(adminHtml).toContain("fab-analytics");
       expect(adminHtml).toContain("Luis Admin");
       if (locale !== "de") {
         expect(adminHtml).not.toContain("Abmelden");
@@ -425,6 +432,82 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
     expect(html).toContain('aria-modal="true"');
     expect(html).toContain(AUTH_I18N.en.preferences.title);
     expect(html).toContain("Europe/Madrid");
+  });
+
+  it("renders exactly one global Analytics FAB on /okrs and opens AnalyticsModal when initialAnalyticsOpen is true", () => {
+    const queryClient = makeTestQueryClient();
+    queryClient.setQueryData(
+      AUTH_QUERY_KEYS.me,
+      makeUser({
+        locale: "en",
+        displayName: "Elena",
+        timezone: "Europe/Berlin",
+      }),
+    );
+    queryClient.setQueryData(["okrs", "progress"], []);
+    queryClient.setQueryData(["analytics", "trends"], []);
+    queryClient.setQueryData(["tracking", "reviews"], []);
+    queryClient.setQueryData(["tracking", "spec"], null);
+
+    const okrsHtml = decodeBasicHtmlEntities(
+      renderToStaticMarkup(
+        createElement(
+          QueryClientProvider,
+          { client: queryClient },
+          createElement(
+            MemoryRouter,
+            { initialEntries: ["/okrs"] },
+            createElement(
+              Routes,
+              null,
+              createElement(
+                Route,
+                { element: createElement(AuthenticatedShell) },
+                createElement(Route, {
+                  path: "/okrs",
+                  element: createElement(OkrsView),
+                }),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(okrsHtml.match(/fab-analytics/g)?.length ?? 0).toBe(1);
+    expect(okrsHtml).toContain(BASE_I18N.en.nav.analytics);
+
+    const analyticsOpenHtml = decodeBasicHtmlEntities(
+      renderToStaticMarkup(
+        createElement(
+          QueryClientProvider,
+          { client: queryClient },
+          createElement(
+            MemoryRouter,
+            { initialEntries: ["/today"] },
+            createElement(
+              Routes,
+              null,
+              createElement(
+                Route,
+                {
+                  element: createElement(AuthenticatedShell, {
+                    initialAnalyticsOpen: true,
+                  }),
+                },
+                createElement(Route, {
+                  path: "/today",
+                  element: createElement("div", null, "today-stub"),
+                }),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(analyticsOpenHtml).toContain('role="dialog"');
+    expect(analyticsOpenHtml).toContain(DASHBOARD_I18N.en.analytics.modalTitle);
   });
 
   it("renders PreferencesModal and PreferencesModalContent cleanly in open/closed and error states", () => {

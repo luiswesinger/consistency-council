@@ -1,7 +1,6 @@
 import type { PrototypeImportPayload } from "@coherence/contracts";
 import { type ChangeEvent, useRef, useState } from "react";
 import { useAuthMe } from "../auth/use-auth.js";
-import { AnalyticsModal } from "./AnalyticsModal.js";
 import {
   buildTrendChartModel,
   compareKrId,
@@ -43,7 +42,6 @@ export function OkrsView() {
   const exportMutation = useExportBundle();
   const importMutation = useImportBundle();
 
-  const [analyticsOpen, setAnalyticsOpen] = useState(false);
   const [statusNotice, setStatusNotice] = useState<{
     kind: "ok" | "error";
     text: string;
@@ -157,7 +155,7 @@ export function OkrsView() {
   }
 
   return (
-    <div className="space-y-6 pb-20">
+    <div className="space-y-6">
       {/* Header & Backup Controls */}
       <header className="glass-surface flex flex-wrap items-center justify-between gap-4 rounded-2xl p-5">
         <div>
@@ -514,29 +512,6 @@ export function OkrsView() {
           </div>
         )}
       </section>
-
-      {/* Floating Analytics Trigger FAB */}
-      <button
-        type="button"
-        onClick={() => setAnalyticsOpen(true)}
-        className="fixed right-6 bottom-6 z-40 flex items-center gap-2 rounded-full border border-accent/40 bg-surface-elevated/95 px-4 py-2.5 text-xs font-semibold text-accent shadow-xl backdrop-blur-md transition hover:border-accent hover:bg-accent/15"
-      >
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 20 20"
-          fill="currentColor"
-          className="h-4 w-4"
-        >
-          <path d="M3 16.5a1 1 0 0 1-1-1v-4a1 1 0 1 1 2 0v4a1 1 0 0 1-1 1Zm5 0a1 1 0 0 1-1-1v-8a1 1 0 1 1 2 0v8a1 1 0 0 1-1 1Zm5 0a1 1 0 0 1-1-1v-5a1 1 0 1 1 2 0v5a1 1 0 0 1-1 1Zm5 0a1 1 0 0 1-1-1v-11a1 1 0 1 1 2 0v11a1 1 0 0 1-1 1Z" />
-        </svg>
-        <span>{copy.analytics.fabLabel}</span>
-      </button>
-
-      <AnalyticsModal
-        open={analyticsOpen}
-        onClose={() => setAnalyticsOpen(false)}
-        refDate={refDate}
-      />
     </div>
   );
 }
