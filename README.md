@@ -198,8 +198,8 @@ Die Anwendung läuft komfortabel auf einem kleinen Linux-VPS (z. B. **2 vCPU / 2
 
 ### Schritt 2: Repository klonen & `.env` konfigurieren
 ```bash
-git clone git@github.com:luiswesinger/coherence-council.git
-cd coherence-council
+git clone git@github.com:luiswesinger/consistency-council.git
+cd consistency-council
 cp .env.example .env
 nano .env
 ```
