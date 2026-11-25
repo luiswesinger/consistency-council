@@ -1,4 +1,10 @@
-import { HealthResponseSchema } from "@coherence/contracts";
+import {
+  ANALYTICS_ROUTES,
+  ApiErrorResponseSchema,
+  AUTH_ROUTES,
+  HealthResponseSchema,
+  TRACKING_ROUTES,
+} from "@coherence/contracts";
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
 import { loadEnv } from "./config/env.js";
@@ -68,21 +74,15 @@ describe("Coherence API scaffold & DB migrations", () => {
   it("mounts auth protection and wired module routes cleanly", async () => {
     const { app, sqlite } = createTestContext();
     try {
-      const unauthMe = await app.request("/api/auth/me");
-      expect(unauthMe.status).toBe(401);
-      const unauthBody = (await unauthMe.json()) as { error: { code: string } };
-      expect(unauthBody.error.code).toBe("UNAUTHORIZED");
-
       for (const [method, url] of [
-        ["GET", "/api/daily"],
-        ["GET", "/api/okrs/progress"],
+        ["GET", AUTH_ROUTES.me],
+        ["GET", TRACKING_ROUTES.daily],
+        ["GET", ANALYTICS_ROUTES.okrProgress],
       ] as const) {
         const res = await app.request(url, { method });
-        expect([401, 501]).toContain(res.status);
-        const body = (await res.json()) as { error: { code: string } };
-        expect(body.error.code).toBe(
-          res.status === 401 ? "UNAUTHORIZED" : "NOT_IMPLEMENTED",
-        );
+        expect(res.status).toBe(401);
+        const body = ApiErrorResponseSchema.parse(await res.json());
+        expect(body.error.code).toBe("UNAUTHORIZED");
       }
 
       const missing = await app.request("/api/does-not-exist");
