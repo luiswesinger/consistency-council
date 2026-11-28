@@ -298,6 +298,7 @@ export class DefaultTrackingService implements TrackingService {
         todayStatus: todayLog ? todayLog.status : null,
         todayDurationMin: todayLog ? todayLog.durationMin : null,
         todayNote: todayLog ? todayLog.note : "",
+        todayIsAutoMissed: todayLog ? todayLog.isAutoMissed : false,
         streak: computeHabitStreak(
           habitLogs,
           targetDate,
@@ -350,11 +351,11 @@ export class DefaultTrackingService implements TrackingService {
       );
     }
 
-    await this.repo.upsertDailyLog(userId, {
+    await this.repo.resolveAndUpsertDailyLog(userId, {
       logDate: body.logDate,
       habitId: body.habitId,
       status: body.status,
-      durationMin: body.durationMin ?? null,
+      durationMin: body.durationMin,
       note: body.note,
     });
 

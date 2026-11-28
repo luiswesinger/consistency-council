@@ -3,8 +3,12 @@ import {
   type GetDailyResponse,
   type GetWeeklyTelemetryResponse,
   type KeyResult,
+  type Locale,
+  LocaleSchema,
   STARTER_SPEC,
+  type SystemPatchItem,
   type WeeklyBlock,
+  type WeeklyReviewRecord,
 } from "@coherence/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
@@ -13,10 +17,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AUTH_QUERY_KEYS } from "../auth/use-auth.js";
 import { AntiGoalLiquidSwitch, TodayView } from "./TodayView.js";
 import { BlockModal, HabitModal } from "./TrackingModals.js";
-import { getTrackingCopy } from "./tracking-i18n.js";
+import { DAY_LABELS, getTrackingCopy } from "./tracking-i18n.js";
 import { TRACKING_QUERY_KEYS } from "./use-tracking.js";
 import { WeeklyReviewView } from "./WeeklyReviewView.js";
 import { WeekScheduleView } from "./WeekScheduleView.js";
+
+function escapeHtml(text: string): string {
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+}
 
 function makeTestQueryClient(): QueryClient {
   return new QueryClient({
@@ -53,6 +64,7 @@ function makeDailyResponse(logDate: string, weekId: string): GetDailyResponse {
       todayStatus: idx === 0 ? "FULL" : null,
       todayDurationMin: idx === 0 ? h.duration_min : null,
       todayNote: "",
+      todayIsAutoMissed: false,
       streak: idx === 0 ? 4 : 0,
       weekDays:
         idx === 0
@@ -238,7 +250,7 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
       createElement(
         QueryClientProvider,
         { client: queryClient },
-        createElement(WeeklyReviewView),
+        createElement(WeeklyReviewView, { initialStep: 3 }),
       ),
     );
 
@@ -334,5 +346,321 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
     );
     expect(blockEditHtml).toContain(copy.modals.duplicateBlock);
     expect(blockEditHtml).toContain("w-full min-w-0 max-w-full truncate");
+  });
+
+  it("renders M3 TodayView top quick bar, 3-card KPI strip, decluttered metadata, retroactive banner, auto-missed note clearing, and weekday popover", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-03-11T10:30:00.000Z"));
+
+    for (const locale of LocaleSchema.options satisfies readonly Locale[]) {
+      const copy = getTrackingCopy(locale);
+      const labels = DAY_LABELS[locale];
+      const queryClient = makeTestQueryClient();
+      queryClient.setQueryData(AUTH_QUERY_KEYS.me, makeUser({ locale }));
+      queryClient.setQueryData(TRACKING_QUERY_KEYS.spec, {
+        spec: STARTER_SPEC,
+        version: 1,
+        updatedAt: "2026-03-01T10:00:00.000Z",
+      });
+      queryClient.setQueryData(
+        TRACKING_QUERY_KEYS.daily("2026-03-11"),
+        makeDailyResponse("2026-03-11", "2026-W11"),
+      );
+      queryClient.setQueryData(TRACKING_QUERY_KEYS.patches, []);
+
+      const todayHtml = renderToStaticMarkup(
+        createElement(
+          QueryClientProvider,
+          { client: queryClient },
+          createElement(TodayView),
+        ),
+      );
+
+      // 3-card KPI strip without redundant dateNav card
+      expect(todayHtml).toContain("sm:grid-cols-3");
+      expect(todayHtml).not.toContain(`>${copy.kpi.dateNav}<`);
+      // Top quick bar controls
+      expect(todayHtml).toContain(copy.today.quickBarLabel);
+      expect(todayHtml).toContain(copy.today.yesterdayBtn);
+      expect(todayHtml).toContain(copy.common.todayBtn);
+      expect(todayHtml).toContain(copy.today.openCalendar);
+      expect(todayHtml).toContain(`${copy.today.todayShort} ·`);
+      expect(todayHtml).toContain("2026-03-11 · 2026-W11");
+      // No retroactive role="status" banner when today is active
+      expect(todayHtml).not.toContain('role="status"');
+      // Interactive weekday buttons & decluttered ghost Details button
+      expect(todayHtml).toContain('aria-haspopup="dialog"');
+      expect(todayHtml).toContain(`>${labels[0]}<`);
+      expect(todayHtml).toContain(`>${copy.today.detailsToggle}<`);
+      expect(todayHtml).toContain("border-0 bg-transparent");
+    }
+
+    // Retroactive date + auto-missed note clearing
+    const retroClient = makeTestQueryClient();
+    const copyDe = getTrackingCopy("de");
+    retroClient.setQueryData(AUTH_QUERY_KEYS.me, makeUser({ locale: "de" }));
+    retroClient.setQueryData(TRACKING_QUERY_KEYS.spec, {
+      spec: STARTER_SPEC,
+      version: 1,
+      updatedAt: "2026-03-01T10:00:00.000Z",
+    });
+    const baseRetroDaily = makeDailyResponse("2026-03-10", "2026-W11");
+    const retroDaily: GetDailyResponse = {
+      ...baseRetroDaily,
+      habits: baseRetroDaily.habits.map((h, idx) =>
+        idx === 0
+          ? {
+              ...h,
+              todayStatus: "MISSED",
+              todayDurationMin: null,
+              todayNote: "auto-missed",
+              todayIsAutoMissed: true,
+            }
+          : h,
+      ),
+    };
+    retroClient.setQueryData(
+      TRACKING_QUERY_KEYS.daily("2026-03-10"),
+      retroDaily,
+    );
+    retroClient.setQueryData(TRACKING_QUERY_KEYS.patches, []);
+
+    const retroHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: retroClient },
+        createElement(TodayView, {
+          initialDate: "2026-03-10",
+          initialExpandedNoteHabitId: "HAB-01",
+        }),
+      ),
+    );
+    expect(retroHtml).toContain('role="status"');
+    expect(retroHtml).toContain(copyDe.today.retroactiveBannerPrefix);
+    expect(retroHtml).toContain(copyDe.today.backToTodayBtn);
+    expect(retroHtml).toContain("2026-03-10 · 2026-W11");
+    expect(retroHtml).not.toContain('value="auto-missed"');
+
+    // Weekday popover state slice: Fri-Sun right-aligned, Mon-Thu left-aligned
+    const rightPopoverHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: retroClient },
+        createElement(TodayView, {
+          initialDate: "2026-03-10",
+          initialWeekdayPopover: { habitId: "HAB-01", dayIndex: 5 },
+        }),
+      ),
+    );
+    expect(rightPopoverHtml).toContain('data-weekday-popover="true"');
+    expect(rightPopoverHtml).toContain('role="dialog"');
+    expect(rightPopoverHtml).toContain(copyDe.today.fullBtn);
+    expect(rightPopoverHtml).toContain(copyDe.today.mveBtn);
+    expect(rightPopoverHtml).toContain(copyDe.today.missedBtn);
+    expect(rightPopoverHtml).toContain("z-50");
+    expect(rightPopoverHtml).toContain("right-0");
+
+    const leftPopoverHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: retroClient },
+        createElement(TodayView, {
+          initialDate: "2026-03-10",
+          initialWeekdayPopover: { habitId: "HAB-01", dayIndex: 1 },
+        }),
+      ),
+    );
+    expect(leftPopoverHtml).toContain('data-weekday-popover="true"');
+    expect(leftPopoverHtml).toContain("left-0");
+  });
+
+  it("renders M3 WeeklyReviewView 4-step wizard across Steps 1-4", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-03-11T10:30:00.000Z"));
+
+    const copy = getTrackingCopy("de");
+    const baseSummary = makeDailyResponse(
+      "2026-03-11",
+      "2026-W11",
+    ).weeklySummary;
+    const debugTelemetry: GetWeeklyTelemetryResponse = {
+      ...baseSummary,
+      averageRatePct: 62,
+      habitRates: baseSummary.habitRates.map((hr, idx) =>
+        idx === 0
+          ? {
+              ...hr,
+              completedCount: 1,
+              fullCount: 1,
+              mveCount: 0,
+              targetDays: 5,
+              ratePct: 20,
+              needsDebug: true,
+            }
+          : hr,
+      ),
+    };
+
+    const patches: SystemPatchItem[] = [
+      {
+        id: 11,
+        weekId: "2026-W11",
+        habitId: "HAB-01",
+        rootCause: "FRICTION",
+        systemPatch: "Lay out gear next to desk before sleep.",
+        status: "OPEN",
+        createdAt: "2026-03-11T10:00:00Z",
+        updatedAt: "2026-03-11T10:00:00Z",
+      },
+    ];
+    const reviews: WeeklyReviewRecord[] = [
+      {
+        weekId: "2026-W11",
+        submittedAt: "2026-03-11T10:05:00Z",
+        payload: {
+          weekId: "2026-W11",
+          habitRates: debugTelemetry.habitRates,
+          diagnostics: [
+            {
+              habitId: "HAB-01",
+              rootCause: "FRICTION",
+              systemPatch: "Lay out gear next to desk before sleep.",
+            },
+          ],
+          reflectionNote: "Protected morning block worked well.",
+          recoveryCompleted: true,
+        },
+      },
+    ];
+
+    const queryClient = makeTestQueryClient();
+    queryClient.setQueryData(AUTH_QUERY_KEYS.me, makeUser({ locale: "de" }));
+    queryClient.setQueryData(
+      TRACKING_QUERY_KEYS.weeklyTelemetry("2026-W11"),
+      debugTelemetry,
+    );
+    queryClient.setQueryData(TRACKING_QUERY_KEYS.weeklyReviews, []);
+    queryClient.setQueryData(TRACKING_QUERY_KEYS.patches, patches);
+
+    // Step 1: Overview & stepper
+    const step1Html = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(WeeklyReviewView, { initialStep: 1 }),
+      ),
+    );
+    expect(step1Html).toContain(escapeHtml(copy.review.step1Title));
+    expect(step1Html).toContain(escapeHtml(copy.review.step2Title));
+    expect(step1Html).toContain(escapeHtml(copy.review.step3Title));
+    expect(step1Html).toContain(escapeHtml(copy.review.step4Title));
+    expect(step1Html).toContain(copy.review.nextStepBtn);
+    expect(step1Html).toContain(escapeHtml(copy.review.habitsBelow70Label));
+
+    // Step 2 (< 70% habit present): renders select + text input
+    const step2DebugHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(WeeklyReviewView, { initialStep: 2 }),
+      ),
+    );
+    expect(step2DebugHtml).toContain(escapeHtml(copy.review.diagnosticsTitle));
+    expect(step2DebugHtml).toContain("<select");
+    expect(step2DebugHtml).toContain('type="text"');
+    expect(step2DebugHtml).toContain(escapeHtml(copy.review.systemPatchMinLen));
+
+    // Step 2 (all >= 70%): renders confirmation and 0 text inputs
+    const healthyClient = makeTestQueryClient();
+    healthyClient.setQueryData(AUTH_QUERY_KEYS.me, makeUser({ locale: "de" }));
+    healthyClient.setQueryData(
+      TRACKING_QUERY_KEYS.weeklyTelemetry("2026-W11"),
+      baseSummary,
+    );
+    healthyClient.setQueryData(TRACKING_QUERY_KEYS.weeklyReviews, []);
+    healthyClient.setQueryData(TRACKING_QUERY_KEYS.patches, []);
+
+    const step2HealthyHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: healthyClient },
+        createElement(WeeklyReviewView, { initialStep: 2 }),
+      ),
+    );
+    expect(step2HealthyHtml).toContain(escapeHtml(copy.review.allAbove70Title));
+    expect(step2HealthyHtml).toContain(escapeHtml(copy.review.allAbove70Desc));
+    expect(step2HealthyHtml).not.toContain('type="text"');
+
+    // Step 3 with missing diagnostics: renders warning + jump-to-Step-2 button
+    const step3WarnHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(WeeklyReviewView, { initialStep: 3 }),
+      ),
+    );
+    expect(step3WarnHtml).toContain(copy.review.diagnosticsMissingWarning);
+    expect(step3WarnHtml).toContain(copy.review.jumpToDiagnosticsBtn);
+    expect(step3WarnHtml).toContain(copy.review.submitBtn);
+
+    // Step 4 without saved review: renders pending notice
+    const step4UnsavedHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(WeeklyReviewView, { initialStep: 4 }),
+      ),
+    );
+    expect(step4UnsavedHtml).toContain(copy.review.recapNotSavedStatus);
+    expect(step4UnsavedHtml).toContain(copy.review.jumpToWrapUpBtn);
+    expect(step4UnsavedHtml).toContain("<table");
+    expect(step4UnsavedHtml).toContain("<select");
+
+    // Step 4 with saved review: renders saved recap & patch table
+    const savedClient = makeTestQueryClient();
+    savedClient.setQueryData(AUTH_QUERY_KEYS.me, makeUser({ locale: "de" }));
+    savedClient.setQueryData(
+      TRACKING_QUERY_KEYS.weeklyTelemetry("2026-W11"),
+      debugTelemetry,
+    );
+    savedClient.setQueryData(TRACKING_QUERY_KEYS.weeklyReviews, reviews);
+    savedClient.setQueryData(TRACKING_QUERY_KEYS.patches, patches);
+
+    const step4SavedHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: savedClient },
+        createElement(WeeklyReviewView, { initialStep: 4 }),
+      ),
+    );
+    expect(step4SavedHtml).toContain(copy.review.recapSavedStatus);
+    expect(step4SavedHtml).toContain("Protected morning block worked well.");
+    expect(step4SavedHtml).toContain(copy.review.weekPatchesTitle);
+    expect(step4SavedHtml).toContain("<table");
+    expect(step4SavedHtml).toContain("<select");
+
+    // Step 4 with empty patches: renders table shell + noPatches row without <select>
+    const emptyPatchesClient = makeTestQueryClient();
+    emptyPatchesClient.setQueryData(
+      AUTH_QUERY_KEYS.me,
+      makeUser({ locale: "de" }),
+    );
+    emptyPatchesClient.setQueryData(
+      TRACKING_QUERY_KEYS.weeklyTelemetry("2026-W11"),
+      baseSummary,
+    );
+    emptyPatchesClient.setQueryData(TRACKING_QUERY_KEYS.weeklyReviews, []);
+    emptyPatchesClient.setQueryData(TRACKING_QUERY_KEYS.patches, []);
+
+    const step4EmptyPatchesHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: emptyPatchesClient },
+        createElement(WeeklyReviewView, { initialStep: 4 }),
+      ),
+    );
+    expect(step4EmptyPatchesHtml).toContain("<table");
+    expect(step4EmptyPatchesHtml).toContain(copy.review.noPatches);
+    expect(step4EmptyPatchesHtml).not.toContain("<select");
   });
 });

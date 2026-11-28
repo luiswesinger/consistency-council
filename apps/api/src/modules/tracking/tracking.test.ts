@@ -28,7 +28,12 @@ import {
 } from "../../db/schema.js";
 import { generateEntityId, hashPassword } from "../auth/crypto.js";
 import { DrizzleAuthRepository } from "../auth/repository.js";
-import { addDaysIso, resolveTodayIso } from "./engine.js";
+import {
+  addDaysIso,
+  currentWeekId,
+  getIsoWeekBounds,
+  resolveTodayIso,
+} from "./engine.js";
 
 function extractSessionCookie(res: Response): string {
   const setCookie = res.headers.get("set-cookie");
@@ -1395,5 +1400,1083 @@ describe("Tracking HTTP routes, domain rules, and multi-tenant isolation", () =>
     } finally {
       sqlite.close();
     }
+  });
+
+  it("clears auto-missed notes on manual override and preserves manual notes and durations when omitted", async () => {
+    const { app, db, sqlite, aliceId, bobId, aliceCookie, bobCookie } =
+      await setupTrackingTestApp();
+    try {
+      const getLogRow = (userId: string, logDate: string, habitId: string) =>
+        db
+          .select()
+          .from(dailyLogs)
+          .where(
+            and(
+              eq(dailyLogs.userId, userId),
+              eq(dailyLogs.logDate, logDate),
+              eq(dailyLogs.habitId, habitId),
+            ),
+          )
+          .get();
+
+      const todayBerlin = resolveTodayIso("Europe/Berlin");
+      const fourDaysAgo = addDaysIso(todayBerlin, -4);
+      const threeDaysAgo = addDaysIso(todayBerlin, -3);
+      const twoDaysAgo = addDaysIso(todayBerlin, -2);
+      const yesterday = addDaysIso(todayBerlin, -1);
+      const cycleStart = addDaysIso(todayBerlin, -10);
+      const cycleEnd = addDaysIso(todayBerlin, 30);
+
+      const cycleSpec: SystemSpec = {
+        ...STARTER_SPEC,
+        system_state: {
+          ...STARTER_SPEC.system_state,
+          start_date: cycleStart,
+          end_date: cycleEnd,
+        },
+      };
+      await app.request(TRACKING_ROUTES.specJson, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: aliceCookie,
+        },
+        body: JSON.stringify(cycleSpec),
+      });
+
+      db.update(users)
+        .set({ createdAt: `${fourDaysAgo}T08:00:00.000Z` })
+        .where(eq(users.id, aliceId))
+        .run();
+
+      // Trigger backfill via GET /api/daily for yesterday
+      const backfilledDailyRes = await app.request(
+        `${TRACKING_ROUTES.daily}?logDate=${yesterday}`,
+        { headers: { Cookie: aliceCookie } },
+      );
+      expect(backfilledDailyRes.status).toBe(200);
+      const backfilledDaily =
+        (await backfilledDailyRes.json()) as DailyResponse;
+      const hab1Yesterday = backfilledDaily.habits.find(
+        (h) => h.id === "HAB-01",
+      );
+      expect(hab1Yesterday?.todayStatus).toBe("MISSED");
+      expect(hab1Yesterday?.todayNote).toBe("auto-missed");
+      expect(hab1Yesterday?.todayIsAutoMissed).toBe(true);
+      expect(hab1Yesterday?.todayDurationMin).toBeNull();
+
+      // Unlogged today row reports todayIsAutoMissed: false
+      const todayDailyRes = await app.request(
+        `${TRACKING_ROUTES.daily}?logDate=${todayBerlin}`,
+        { headers: { Cookie: aliceCookie } },
+      );
+      expect(todayDailyRes.status).toBe(200);
+      const todayDaily = (await todayDailyRes.json()) as DailyResponse;
+      expect(
+        todayDaily.habits.find((h) => h.id === "HAB-01")?.todayIsAutoMissed,
+      ).toBe(false);
+      expect(todayDaily.habits.find((h) => h.id === "HAB-01")?.todayNote).toBe(
+        "",
+      );
+
+      // 1. Override auto-missed rows to FULL, MVE, MISSED with omitted note, "", and "auto-missed"
+      const overrideCases: readonly {
+        logDate: string;
+        habitId: string;
+        status: "FULL" | "MVE" | "MISSED";
+        durationMin?: number | null;
+        note?: string;
+        expectedDuration: number | null;
+      }[] = [
+        {
+          logDate: yesterday,
+          habitId: "HAB-01",
+          status: "FULL",
+          durationMin: 45,
+          expectedDuration: 45,
+        },
+        {
+          logDate: yesterday,
+          habitId: "HAB-02",
+          status: "MVE",
+          durationMin: 15,
+          note: "",
+          expectedDuration: 15,
+        },
+        {
+          logDate: yesterday,
+          habitId: "HAB-03",
+          status: "MISSED",
+          expectedDuration: null,
+        },
+        {
+          logDate: yesterday,
+          habitId: "HAB-04",
+          status: "MISSED",
+          note: "",
+          expectedDuration: null,
+        },
+        {
+          logDate: yesterday,
+          habitId: "HAB-05",
+          status: "FULL",
+          durationMin: 30,
+          note: "auto-missed",
+          expectedDuration: 30,
+        },
+        {
+          logDate: twoDaysAgo,
+          habitId: "HAB-01",
+          status: "MISSED",
+          durationMin: 20,
+          note: "auto-missed",
+          expectedDuration: null,
+        },
+      ];
+
+      for (const tc of overrideCases) {
+        const res = await app.request(TRACKING_ROUTES.dailyLog, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: aliceCookie,
+          },
+          body: JSON.stringify({
+            logDate: tc.logDate,
+            habitId: tc.habitId,
+            status: tc.status,
+            ...(tc.durationMin !== undefined
+              ? { durationMin: tc.durationMin }
+              : {}),
+            ...(tc.note !== undefined ? { note: tc.note } : {}),
+          }),
+        });
+        expect(res.status).toBe(200);
+
+        const row = getLogRow(aliceId, tc.logDate, tc.habitId);
+        expect(row?.status).toBe(tc.status);
+        expect(row?.note).toBe("");
+        expect(row?.isAutoMissed).toBe(false);
+        expect(row?.durationMin).toBe(tc.expectedDuration);
+      }
+
+      // GET /api/daily reflects cleaned note & todayIsAutoMissed: false
+      const cleanedDailyRes = await app.request(
+        `${TRACKING_ROUTES.daily}?logDate=${yesterday}`,
+        { headers: { Cookie: aliceCookie } },
+      );
+      expect(cleanedDailyRes.status).toBe(200);
+      const cleanedDaily = (await cleanedDailyRes.json()) as DailyResponse;
+      for (const habitId of [
+        "HAB-01",
+        "HAB-02",
+        "HAB-03",
+        "HAB-04",
+        "HAB-05",
+      ]) {
+        const item = cleanedDaily.habits.find((h) => h.id === habitId);
+        expect(item?.todayNote).toBe("");
+        expect(item?.todayIsAutoMissed).toBe(false);
+      }
+
+      // 2. Override auto-missed row with custom note ("Krank") -> preserves custom note
+      const sickRes = await app.request(TRACKING_ROUTES.dailyLog, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: aliceCookie,
+        },
+        body: JSON.stringify({
+          logDate: twoDaysAgo,
+          habitId: "HAB-02",
+          status: "MISSED",
+          durationMin: 10,
+          note: "Krank",
+        }),
+      });
+      expect(sickRes.status).toBe(200);
+      const sickRow = getLogRow(aliceId, twoDaysAgo, "HAB-02");
+      expect(sickRow?.status).toBe("MISSED");
+      expect(sickRow?.note).toBe("Krank");
+      expect(sickRow?.isAutoMissed).toBe(false);
+      expect(sickRow?.durationMin).toBeNull();
+
+      // 3. Legacy/corrupted row (status: MISSED, isAutoMissed: false, note: "auto-missed")
+      db.update(dailyLogs)
+        .set({ isAutoMissed: false, status: "MISSED", note: "auto-missed" })
+        .where(
+          and(
+            eq(dailyLogs.userId, aliceId),
+            eq(dailyLogs.logDate, threeDaysAgo),
+            eq(dailyLogs.habitId, "HAB-01"),
+          ),
+        )
+        .run();
+
+      const legacyFixRes = await app.request(TRACKING_ROUTES.dailyLog, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: aliceCookie,
+        },
+        body: JSON.stringify({
+          logDate: threeDaysAgo,
+          habitId: "HAB-01",
+          status: "MVE",
+        }),
+      });
+      expect(legacyFixRes.status).toBe(200);
+      const legacyFixedRow = getLogRow(aliceId, threeDaysAgo, "HAB-01");
+      expect(legacyFixedRow?.status).toBe("MVE");
+      expect(legacyFixedRow?.note).toBe("");
+      expect(legacyFixedRow?.isAutoMissed).toBe(false);
+
+      // 4. Manual row note & durationMin preservation, explicit update, explicit clearing, and MISSED nulling
+      const createManualRes = await app.request(TRACKING_ROUTES.dailyLog, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: aliceCookie,
+        },
+        body: JSON.stringify({
+          logDate: todayBerlin,
+          habitId: "HAB-01",
+          status: "FULL",
+          durationMin: 40,
+          note: "Morning run",
+        }),
+      });
+      expect(createManualRes.status).toBe(200);
+
+      // Update FULL -> MVE omitting note and durationMin -> both preserved
+      const toggleMveRes = await app.request(TRACKING_ROUTES.dailyLog, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: aliceCookie,
+        },
+        body: JSON.stringify({
+          logDate: todayBerlin,
+          habitId: "HAB-01",
+          status: "MVE",
+        }),
+      });
+      expect(toggleMveRes.status).toBe(200);
+      const preservedRow = getLogRow(aliceId, todayBerlin, "HAB-01");
+      expect(preservedRow?.status).toBe("MVE");
+      expect(preservedRow?.note).toBe("Morning run");
+      expect(preservedRow?.durationMin).toBe(40);
+      expect(preservedRow?.isAutoMissed).toBe(false);
+
+      // Explicit custom note update
+      const updateNoteRes = await app.request(TRACKING_ROUTES.dailyLog, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: aliceCookie,
+        },
+        body: JSON.stringify({
+          logDate: todayBerlin,
+          habitId: "HAB-01",
+          status: "FULL",
+          note: "Updated run note",
+        }),
+      });
+      expect(updateNoteRes.status).toBe(200);
+      expect(getLogRow(aliceId, todayBerlin, "HAB-01")?.note).toBe(
+        "Updated run note",
+      );
+      expect(getLogRow(aliceId, todayBerlin, "HAB-01")?.durationMin).toBe(40);
+
+      // Explicit durationMin: null clears duration while omitted note preserves note
+      const clearDurationRes = await app.request(TRACKING_ROUTES.dailyLog, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: aliceCookie,
+        },
+        body: JSON.stringify({
+          logDate: todayBerlin,
+          habitId: "HAB-01",
+          status: "FULL",
+          durationMin: null,
+        }),
+      });
+      expect(clearDurationRes.status).toBe(200);
+      expect(getLogRow(aliceId, todayBerlin, "HAB-01")?.durationMin).toBeNull();
+      expect(getLogRow(aliceId, todayBerlin, "HAB-01")?.note).toBe(
+        "Updated run note",
+      );
+
+      // Explicit note: "" clears manual note; restore duration then MISSED forces durationMin: null
+      await app.request(TRACKING_ROUTES.dailyLog, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: aliceCookie,
+        },
+        body: JSON.stringify({
+          logDate: todayBerlin,
+          habitId: "HAB-01",
+          status: "FULL",
+          durationMin: 25,
+          note: "",
+        }),
+      });
+      expect(getLogRow(aliceId, todayBerlin, "HAB-01")?.note).toBe("");
+      expect(getLogRow(aliceId, todayBerlin, "HAB-01")?.durationMin).toBe(25);
+
+      await app.request(TRACKING_ROUTES.dailyLog, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: aliceCookie,
+        },
+        body: JSON.stringify({
+          logDate: todayBerlin,
+          habitId: "HAB-01",
+          status: "MISSED",
+        }),
+      });
+      expect(getLogRow(aliceId, todayBerlin, "HAB-01")?.durationMin).toBeNull();
+
+      // 5. Cross-user isolation on getDailyLog / logDaily with same (logDate, habitId)
+      const sharedDate = todayBerlin;
+      await app.request(TRACKING_ROUTES.dailyLog, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: aliceCookie,
+        },
+        body: JSON.stringify({
+          logDate: sharedDate,
+          habitId: "HAB-02",
+          status: "FULL",
+          durationMin: 55,
+          note: "Alice confidential note",
+        }),
+      });
+
+      const bobLogRes = await app.request(TRACKING_ROUTES.dailyLog, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: bobCookie,
+        },
+        body: JSON.stringify({
+          logDate: sharedDate,
+          habitId: "HAB-02",
+          status: "MVE",
+        }),
+      });
+      expect(bobLogRes.status).toBe(200);
+
+      const bobRow = getLogRow(bobId, sharedDate, "HAB-02");
+      expect(bobRow?.status).toBe("MVE");
+      expect(bobRow?.note).toBe("");
+      expect(bobRow?.durationMin).toBeNull();
+      expect(bobRow?.isAutoMissed).toBe(false);
+
+      const aliceSharedRow = getLogRow(aliceId, sharedDate, "HAB-02");
+      expect(aliceSharedRow?.status).toBe("FULL");
+      expect(aliceSharedRow?.note).toBe("Alice confidential note");
+      expect(aliceSharedRow?.durationMin).toBe(55);
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  describe("Tier 5 Adversarial API, Concurrency & Security Hardening", () => {
+    it("serializes concurrent POST /api/daily/log calls atomically on empty and auto-missed rows without clobbering note or durationMin", async () => {
+      const { app, db, sqlite, aliceId, aliceCookie } =
+        await setupTrackingTestApp();
+      try {
+        const todayBerlin = resolveTodayIso("Europe/Berlin");
+        const emptyDay = addDaysIso(todayBerlin, -1);
+        const autoMissedDay = addDaysIso(todayBerlin, -2);
+
+        const activeSpec: SystemSpec = {
+          ...STARTER_SPEC,
+          system_state: {
+            ...STARTER_SPEC.system_state,
+            start_date: addDaysIso(todayBerlin, -14),
+            end_date: addDaysIso(todayBerlin, 30),
+          },
+        };
+        await app.request(TRACKING_ROUTES.specJson, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: aliceCookie,
+          },
+          body: JSON.stringify(activeSpec),
+        });
+
+        // Case A: Concurrent POST /api/daily/log on unlogged row
+        const [r1, r2] = await Promise.all([
+          app.request(TRACKING_ROUTES.dailyLog, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Cookie: aliceCookie,
+            },
+            body: JSON.stringify({
+              logDate: emptyDay,
+              habitId: "HAB-01",
+              status: "FULL",
+              durationMin: 45,
+              note: "Important note from req1",
+            }),
+          }),
+          app.request(TRACKING_ROUTES.dailyLog, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Cookie: aliceCookie,
+            },
+            body: JSON.stringify({
+              logDate: emptyDay,
+              habitId: "HAB-01",
+              status: "MVE",
+            }),
+          }),
+        ]);
+        expect(r1.status).toBe(200);
+        expect(r2.status).toBe(200);
+
+        const emptyDayRow = db
+          .select()
+          .from(dailyLogs)
+          .where(
+            and(
+              eq(dailyLogs.userId, aliceId),
+              eq(dailyLogs.logDate, emptyDay),
+              eq(dailyLogs.habitId, "HAB-01"),
+            ),
+          )
+          .get();
+        expect(emptyDayRow?.note).toBe("Important note from req1");
+        expect(emptyDayRow?.durationMin).toBe(45);
+        expect(emptyDayRow?.isAutoMissed).toBe(false);
+
+        // Case B: Seed auto-missed row, then race full override vs MVE popover
+        db.insert(dailyLogs)
+          .values({
+            userId: aliceId,
+            logDate: autoMissedDay,
+            habitId: "HAB-01",
+            status: "MISSED",
+            durationMin: null,
+            note: "auto-missed",
+            isAutoMissed: true,
+            updatedAt: new Date().toISOString(),
+          })
+          .run();
+
+        const [a1, a2] = await Promise.all([
+          app.request(TRACKING_ROUTES.dailyLog, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Cookie: aliceCookie,
+            },
+            body: JSON.stringify({
+              logDate: autoMissedDay,
+              habitId: "HAB-01",
+              status: "FULL",
+              durationMin: 20,
+              note: "Custom note during override",
+            }),
+          }),
+          app.request(TRACKING_ROUTES.dailyLog, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Cookie: aliceCookie,
+            },
+            body: JSON.stringify({
+              logDate: autoMissedDay,
+              habitId: "HAB-01",
+              status: "MVE",
+            }),
+          }),
+        ]);
+        expect(a1.status).toBe(200);
+        expect(a2.status).toBe(200);
+
+        const autoMissedRow = db
+          .select()
+          .from(dailyLogs)
+          .where(
+            and(
+              eq(dailyLogs.userId, aliceId),
+              eq(dailyLogs.logDate, autoMissedDay),
+              eq(dailyLogs.habitId, "HAB-01"),
+            ),
+          )
+          .get();
+        expect(autoMissedRow?.note).toBe("Custom note during override");
+        expect(autoMissedRow?.durationMin).toBe(20);
+        expect(autoMissedRow?.isAutoMissed).toBe(false);
+      } finally {
+        sqlite.close();
+      }
+    });
+
+    it("keeps manual log intact when GET /api/daily (ensureBackfill) races with POST /api/daily/log", async () => {
+      const { app, db, sqlite, aliceId, aliceCookie } =
+        await setupTrackingTestApp();
+      try {
+        const todayBerlin = resolveTodayIso("Europe/Berlin");
+        const anchorDate = addDaysIso(todayBerlin, -5);
+        const raceDate = addDaysIso(todayBerlin, -2);
+
+        const activeSpec: SystemSpec = {
+          ...STARTER_SPEC,
+          system_state: {
+            ...STARTER_SPEC.system_state,
+            start_date: addDaysIso(todayBerlin, -14),
+            end_date: addDaysIso(todayBerlin, 30),
+          },
+        };
+        await app.request(TRACKING_ROUTES.specJson, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: aliceCookie,
+          },
+          body: JSON.stringify(activeSpec),
+        });
+
+        await app.request(TRACKING_ROUTES.dailyLog, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: aliceCookie,
+          },
+          body: JSON.stringify({
+            logDate: anchorDate,
+            habitId: "HAB-05",
+            status: "FULL",
+          }),
+        });
+
+        const [dailyRes, logRes] = await Promise.all([
+          app.request(TRACKING_ROUTES.daily, {
+            headers: { Cookie: aliceCookie },
+          }),
+          app.request(TRACKING_ROUTES.dailyLog, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Cookie: aliceCookie,
+            },
+            body: JSON.stringify({
+              logDate: raceDate,
+              habitId: "HAB-01",
+              status: "MVE",
+              durationMin: 15,
+              note: "Kept across backfill",
+            }),
+          }),
+        ]);
+        expect(dailyRes.status).toBe(200);
+        expect(logRes.status).toBe(200);
+
+        // Trigger a subsequent backfill check as well
+        const followUpDaily = await app.request(TRACKING_ROUTES.daily, {
+          headers: { Cookie: aliceCookie },
+        });
+        expect(followUpDaily.status).toBe(200);
+
+        const row = db
+          .select()
+          .from(dailyLogs)
+          .where(
+            and(
+              eq(dailyLogs.userId, aliceId),
+              eq(dailyLogs.logDate, raceDate),
+              eq(dailyLogs.habitId, "HAB-01"),
+            ),
+          )
+          .get();
+        expect(row?.status).toBe("MVE");
+        expect(row?.note).toBe("Kept across backfill");
+        expect(row?.isAutoMissed).toBe(false);
+      } finally {
+        sqlite.close();
+      }
+    });
+
+    it("rejects whitespace-only systemPatch (422), deduplicates concurrent weekly reviews, and cleans stale OPEN patches on resubmit while keeping APPLIED audit rows", async () => {
+      const { app, sqlite, aliceCookie } = await setupTrackingTestApp();
+      try {
+        const weekId = "2026-W11";
+        const { startDate } = getIsoWeekBounds(weekId);
+        const activeSpec: SystemSpec = {
+          ...STARTER_SPEC,
+          system_state: {
+            ...STARTER_SPEC.system_state,
+            start_date: "2026-01-01",
+            end_date: "2026-12-31",
+          },
+        };
+        await app.request(TRACKING_ROUTES.specJson, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: aliceCookie,
+          },
+          body: JSON.stringify(activeSpec),
+        });
+
+        const telBeforeRes = await app.request(
+          `${TRACKING_ROUTES.weeklyTelemetry}?weekId=${weekId}`,
+          { headers: { Cookie: aliceCookie } },
+        );
+        expect(telBeforeRes.status).toBe(200);
+        const telBefore = (await telBeforeRes.json()) as WeeklySummary;
+
+        // 1. Whitespace-only systemPatch rejected with 422
+        const wsRes = await app.request(TRACKING_ROUTES.weeklyReviews, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: aliceCookie,
+          },
+          body: JSON.stringify({
+            weekId,
+            habitRates: telBefore.habitRates,
+            diagnostics: telBefore.habitRates.map((h) => ({
+              habitId: h.habitId,
+              rootCause: "FRICTION",
+              systemPatch: "     ",
+            })),
+            reflectionNote: "Whitespace test",
+            recoveryCompleted: true,
+          }),
+        });
+        expect(wsRes.status).toBe(422);
+
+        // 2. Concurrent valid submissions create strictly 1 patch per habitId
+        const validSubmission = {
+          weekId,
+          habitRates: telBefore.habitRates,
+          diagnostics: telBefore.habitRates.map((h) => ({
+            habitId: h.habitId,
+            rootCause: "FRICTION" as const,
+            systemPatch: `  Lower barrier for ${h.habitId}  `,
+          })),
+          reflectionNote: "Initial review",
+          recoveryCompleted: true,
+        };
+        const [sub1, sub2] = await Promise.all([
+          app.request(TRACKING_ROUTES.weeklyReviews, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Cookie: aliceCookie,
+            },
+            body: JSON.stringify(validSubmission),
+          }),
+          app.request(TRACKING_ROUTES.weeklyReviews, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Cookie: aliceCookie,
+            },
+            body: JSON.stringify(validSubmission),
+          }),
+        ]);
+        expect(sub1.status).toBe(200);
+        expect(sub2.status).toBe(200);
+
+        const patchesAfterFirstRes = await app.request(
+          TRACKING_ROUTES.patches,
+          {
+            headers: { Cookie: aliceCookie },
+          },
+        );
+        const patchesAfterFirst =
+          (await patchesAfterFirstRes.json()) as SystemPatchItem[];
+        const weekPatches1 = patchesAfterFirst.filter(
+          (p) => p.weekId === weekId,
+        );
+        expect(weekPatches1).toHaveLength(STARTER_SPEC.atomic_habits.length);
+        expect(weekPatches1[0]?.systemPatch).not.toMatch(/^\s|\s$/);
+
+        // Mark HAB-01 patch as APPLIED to verify audit history is preserved
+        const hab1Patch = weekPatches1.find((p) => p.habitId === "HAB-01");
+        expect(hab1Patch).toBeDefined();
+        if (hab1Patch) {
+          const markAppliedRes = await app.request(
+            TRACKING_ROUTES.patchById(hab1Patch.id),
+            {
+              method: "PATCH",
+              headers: {
+                "Content-Type": "application/json",
+                Cookie: aliceCookie,
+              },
+              body: JSON.stringify({ status: "APPLIED" }),
+            },
+          );
+          expect(markAppliedRes.status).toBe(200);
+        }
+
+        // 3. Retroactively log all 7 days FULL for all habits so all reach >= 70%
+        for (let offset = 0; offset < 7; offset += 1) {
+          const logDate = addDaysIso(startDate, offset);
+          for (const habit of STARTER_SPEC.atomic_habits) {
+            await app.request(TRACKING_ROUTES.dailyLog, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Cookie: aliceCookie,
+              },
+              body: JSON.stringify({
+                logDate,
+                habitId: habit.id,
+                status: "FULL",
+                durationMin: habit.duration_min,
+              }),
+            });
+          }
+        }
+
+        // Resubmit clean review with diagnostics: []
+        const telAfterRes = await app.request(
+          `${TRACKING_ROUTES.weeklyTelemetry}?weekId=${weekId}`,
+          { headers: { Cookie: aliceCookie } },
+        );
+        const telAfter = (await telAfterRes.json()) as WeeklySummary;
+        expect(telAfter.habitRates.every((h) => h.ratePct >= 70)).toBe(true);
+
+        const cleanResubmitRes = await app.request(
+          TRACKING_ROUTES.weeklyReviews,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Cookie: aliceCookie,
+            },
+            body: JSON.stringify({
+              weekId,
+              habitRates: telAfter.habitRates,
+              diagnostics: [],
+              reflectionNote: "Retroactively caught up",
+              recoveryCompleted: true,
+            }),
+          },
+        );
+        expect(cleanResubmitRes.status).toBe(200);
+
+        const patchesAfterResubmitRes = await app.request(
+          TRACKING_ROUTES.patches,
+          { headers: { Cookie: aliceCookie } },
+        );
+        const patchesAfterResubmit =
+          (await patchesAfterResubmitRes.json()) as SystemPatchItem[];
+        const weekPatchesAfter = patchesAfterResubmit.filter(
+          (p) => p.weekId === weekId,
+        );
+        // All stale OPEN patches removed; only APPLIED audit row for HAB-01 remains
+        expect(weekPatchesAfter.filter((p) => p.status === "OPEN")).toEqual([]);
+        expect(weekPatchesAfter).toHaveLength(1);
+        expect(weekPatchesAfter[0]?.habitId).toBe("HAB-01");
+        expect(weekPatchesAfter[0]?.status).toBe("APPLIED");
+      } finally {
+        sqlite.close();
+      }
+    });
+
+    it("handles R2 durationMin=0, repeated override cycles, legacy auto-missed import, and weekId mismatch import rejection", async () => {
+      const { app, db, sqlite, aliceId, aliceCookie } =
+        await setupTrackingTestApp();
+      try {
+        const activeSpec: SystemSpec = {
+          ...STARTER_SPEC,
+          system_state: {
+            ...STARTER_SPEC.system_state,
+            start_date: "2026-01-01",
+            end_date: "2026-12-31",
+          },
+        };
+        await app.request(TRACKING_ROUTES.specJson, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: aliceCookie,
+          },
+          body: JSON.stringify(activeSpec),
+        });
+
+        // 1. durationMin: 0 preserved (not coerced to null)
+        const zeroRes = await app.request(TRACKING_ROUTES.dailyLog, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: aliceCookie,
+          },
+          body: JSON.stringify({
+            logDate: "2026-03-10",
+            habitId: "HAB-01",
+            status: "MVE",
+            durationMin: 0,
+            note: "Zero duration",
+          }),
+        });
+        expect(zeroRes.status).toBe(200);
+        const zeroRow = db
+          .select()
+          .from(dailyLogs)
+          .where(
+            and(
+              eq(dailyLogs.userId, aliceId),
+              eq(dailyLogs.logDate, "2026-03-10"),
+              eq(dailyLogs.habitId, "HAB-01"),
+            ),
+          )
+          .get();
+        expect(zeroRow?.durationMin).toBe(0);
+
+        // 2. auto-missed -> FULL (omit note) -> MISSED (omit note)
+        db.insert(dailyLogs)
+          .values({
+            userId: aliceId,
+            logDate: "2026-03-09",
+            habitId: "HAB-01",
+            status: "MISSED",
+            durationMin: null,
+            note: "auto-missed",
+            isAutoMissed: true,
+            updatedAt: new Date().toISOString(),
+          })
+          .run();
+
+        await app.request(TRACKING_ROUTES.dailyLog, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: aliceCookie,
+          },
+          body: JSON.stringify({
+            logDate: "2026-03-09",
+            habitId: "HAB-01",
+            status: "FULL",
+            durationMin: 30,
+          }),
+        });
+        await app.request(TRACKING_ROUTES.dailyLog, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: aliceCookie,
+          },
+          body: JSON.stringify({
+            logDate: "2026-03-09",
+            habitId: "HAB-01",
+            status: "MISSED",
+          }),
+        });
+        const cycledRow = db
+          .select()
+          .from(dailyLogs)
+          .where(
+            and(
+              eq(dailyLogs.userId, aliceId),
+              eq(dailyLogs.logDate, "2026-03-09"),
+              eq(dailyLogs.habitId, "HAB-01"),
+            ),
+          )
+          .get();
+        expect(cycledRow?.status).toBe("MISSED");
+        expect(cycledRow?.durationMin).toBeNull();
+        expect(cycledRow?.note).toBe("");
+        expect(cycledRow?.isAutoMissed).toBe(false);
+
+        // 3. LegacyPrototypeExport with "auto-missed" followed by logDaily override
+        const legacyRes = await app.request(TRACKING_ROUTES.importBundle, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: aliceCookie,
+          },
+          body: JSON.stringify({
+            mode: "replace_all",
+            bundle: {
+              spec: activeSpec,
+              daily_logs: [
+                {
+                  log_date: "2026-03-08",
+                  habit_id: "HAB-01",
+                  status: "MISSED",
+                  duration_min: null,
+                  note: "auto-missed",
+                },
+              ],
+            },
+          }),
+        });
+        expect(legacyRes.status).toBe(200);
+
+        await app.request(TRACKING_ROUTES.dailyLog, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: aliceCookie,
+          },
+          body: JSON.stringify({
+            logDate: "2026-03-08",
+            habitId: "HAB-01",
+            status: "FULL",
+            durationMin: 45,
+          }),
+        });
+        const legacyOverridden = db
+          .select()
+          .from(dailyLogs)
+          .where(
+            and(
+              eq(dailyLogs.userId, aliceId),
+              eq(dailyLogs.logDate, "2026-03-08"),
+              eq(dailyLogs.habitId, "HAB-01"),
+            ),
+          )
+          .get();
+        expect(legacyOverridden?.note).toBe("");
+        expect(legacyOverridden?.isAutoMissed).toBe(false);
+        expect(legacyOverridden?.durationMin).toBe(45);
+
+        // 4. ExportBundle import with mismatched weekId !== payload.weekId rejected (422)
+        const mismatchImportRes = await app.request(
+          TRACKING_ROUTES.importBundle,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Cookie: aliceCookie,
+            },
+            body: JSON.stringify({
+              mode: "replace_all",
+              bundle: {
+                exportVersion: "2.0",
+                exportedAt: new Date().toISOString(),
+                spec: activeSpec,
+                dailyLogs: [],
+                antiGoalLogs: [],
+                weeklyReviews: [
+                  {
+                    weekId: "2026-W10",
+                    submittedAt: new Date().toISOString(),
+                    payload: {
+                      weekId: currentWeekId("2026-03-11"),
+                      habitRates: [],
+                      diagnostics: [],
+                      reflectionNote: "",
+                      recoveryCompleted: true,
+                    },
+                  },
+                ],
+                systemPatches: [],
+              },
+            }),
+          },
+        );
+        expect(mismatchImportRes.status).toBe(422);
+      } finally {
+        sqlite.close();
+      }
+    });
+
+    it("enforces CSRF origin boundaries, ignores body userId injection, and rejects invalid patchId bounds", async () => {
+      const { app, db, sqlite, aliceCookie, bobId } =
+        await setupTrackingTestApp();
+      try {
+        const nullOriginRes = await app.request(TRACKING_ROUTES.dailyLog, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: aliceCookie,
+            Origin: "null",
+          },
+          body: JSON.stringify({
+            logDate: "2026-03-10",
+            habitId: "HAB-01",
+            status: "FULL",
+          }),
+        });
+        expect(nullOriginRes.status).toBe(403);
+
+        const suffixOriginRes = await app.request(TRACKING_ROUTES.dailyLog, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: aliceCookie,
+            Origin: "http://localhost:5173.evil.com",
+          },
+          body: JSON.stringify({
+            logDate: "2026-03-10",
+            habitId: "HAB-01",
+            status: "FULL",
+          }),
+        });
+        expect(suffixOriginRes.status).toBe(403);
+
+        // userId body injection must be ignored; never writes to Bob's account
+        const injectRes = await app.request(TRACKING_ROUTES.dailyLog, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: aliceCookie,
+          },
+          body: JSON.stringify({
+            userId: bobId,
+            logDate: "2026-03-10",
+            habitId: "HAB-01",
+            status: "FULL",
+            note: "Injected",
+          }),
+        });
+        expect(injectRes.status).toBe(200);
+        const bobInjectedRow = db
+          .select()
+          .from(dailyLogs)
+          .where(
+            and(
+              eq(dailyLogs.userId, bobId),
+              eq(dailyLogs.logDate, "2026-03-10"),
+              eq(dailyLogs.habitId, "HAB-01"),
+            ),
+          )
+          .get();
+        expect(bobInjectedRow).toBeUndefined();
+
+        // Invalid patch IDs (0 and integer overflow) -> 422
+        const patchZero = await app.request(TRACKING_ROUTES.patchById(0), {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: aliceCookie,
+          },
+          body: JSON.stringify({ status: "APPLIED" }),
+        });
+        expect(patchZero.status).toBe(422);
+
+        const patchOverflow = await app.request(
+          "/api/patches/99999999999999999999",
+          {
+            method: "PATCH",
+            headers: {
+              "Content-Type": "application/json",
+              Cookie: aliceCookie,
+            },
+            body: JSON.stringify({ status: "APPLIED" }),
+          },
+        );
+        expect(patchOverflow.status).toBe(422);
+      } finally {
+        sqlite.close();
+      }
+    });
   });
 });

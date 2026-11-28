@@ -4,10 +4,13 @@ import {
   type ExportBundle,
   ExportBundleSchema,
   type HabitDailyItem,
+  type HabitTelemetry,
   type IsoDate,
   type IsoWeekId,
   type LegacyPrototypeExport,
   LegacyPrototypeExportSchema,
+  type LogDailyBody,
+  type RootCause,
   type SystemPatchItem,
   type SystemSpec,
   type TimeHhmm,
@@ -832,4 +835,201 @@ export function formatApiError(err: unknown, fallback: string): string {
   }
 
   return err.message;
+}
+
+export function resolveHabitEditableNote(
+  habit: Pick<
+    HabitDailyItem,
+    "todayIsAutoMissed" | "todayNote" | "todayStatus"
+  >,
+): string {
+  if (
+    habit.todayIsAutoMissed ||
+    (habit.todayNote === "auto-missed" && habit.todayStatus === "MISSED")
+  ) {
+    return "";
+  }
+  return habit.todayNote;
+}
+
+export function resolveDayPopoverAlignment(dayIndex: number): "left" | "right" {
+  return dayIndex >= 4 ? "right" : "left";
+}
+
+export function computePopoverViewportShiftPx(
+  rawLeft: number,
+  rawRight: number,
+  viewportWidth: number,
+  marginPx = 8,
+): number {
+  if (rawRight - rawLeft >= viewportWidth - 2 * marginPx) {
+    return marginPx - rawLeft;
+  }
+  if (rawLeft < marginPx) {
+    return marginPx - rawLeft;
+  }
+  if (rawRight > viewportWidth - marginPx) {
+    return viewportWidth - marginPx - rawRight;
+  }
+  return 0;
+}
+
+export function buildWeekdayPopoverLogPayload({
+  habit,
+  dayIndex,
+  targetDate,
+  selectedDate,
+  status,
+}: {
+  habit: HabitDailyItem;
+  dayIndex: number;
+  targetDate: IsoDate;
+  selectedDate: IsoDate;
+  status: ExecutionStatus;
+}): LogDailyBody {
+  if (targetDate === selectedDate) {
+    const durationMin =
+      status === "MISSED"
+        ? null
+        : (habit.todayDurationMin ?? habit.duration_min);
+    return {
+      logDate: targetDate,
+      habitId: habit.id,
+      status,
+      note: resolveHabitEditableNote(habit),
+      durationMin,
+    };
+  }
+
+  const existingDayStatus = habit.weekDays[dayIndex] ?? null;
+  const durationMin: number | null | undefined =
+    status === "MISSED"
+      ? null
+      : existingDayStatus === null || existingDayStatus === "MISSED"
+        ? habit.duration_min
+        : undefined;
+
+  return {
+    logDate: targetDate,
+    habitId: habit.id,
+    status,
+    ...(durationMin !== undefined ? { durationMin } : {}),
+  };
+}
+
+export type WeeklyReviewStep = 1 | 2 | 3 | 4;
+export type ReviewStepStatus = "pending" | "active" | "done" | "attention";
+
+export function getHabitsNeedingDebug(
+  habitRates: readonly HabitTelemetry[],
+): HabitTelemetry[] {
+  return habitRates.filter((h) => h.ratePct < 70);
+}
+
+export function countValidReviewDiagnostics(
+  habitsNeedingDebug: readonly HabitTelemetry[],
+  diagDrafts: Readonly<
+    Record<string, { rootCause: RootCause; systemPatch: string }>
+  >,
+): number {
+  let validCount = 0;
+  for (const h of habitsNeedingDebug) {
+    const draft = diagDrafts[h.habitId];
+    if (draft && draft.systemPatch.trim().length >= 5) {
+      validCount += 1;
+    }
+  }
+  return validCount;
+}
+
+export function areReviewDiagnosticsValid(
+  habitsNeedingDebug: readonly HabitTelemetry[],
+  diagDrafts: Readonly<
+    Record<string, { rootCause: RootCause; systemPatch: string }>
+  >,
+): boolean {
+  return (
+    countValidReviewDiagnostics(habitsNeedingDebug, diagDrafts) ===
+    habitsNeedingDebug.length
+  );
+}
+
+export function computeWeeklyReviewStepStatuses(input: {
+  activeStep: WeeklyReviewStep;
+  habitsNeedingDebugCount: number;
+  allDiagnosticsValid: boolean;
+  hasSavedReview: boolean;
+}): Record<WeeklyReviewStep, ReviewStepStatus> {
+  const {
+    activeStep,
+    habitsNeedingDebugCount,
+    allDiagnosticsValid,
+    hasSavedReview,
+  } = input;
+
+  const step1: ReviewStepStatus =
+    activeStep === 1
+      ? "active"
+      : activeStep > 1 || hasSavedReview
+        ? "done"
+        : "pending";
+
+  const step2: ReviewStepStatus =
+    activeStep === 2
+      ? "active"
+      : habitsNeedingDebugCount > 0 && !allDiagnosticsValid
+        ? "attention"
+        : habitsNeedingDebugCount > 0 || activeStep > 2 || hasSavedReview
+          ? "done"
+          : "pending";
+
+  const step3: ReviewStepStatus =
+    activeStep === 3
+      ? "active"
+      : hasSavedReview || activeStep > 3
+        ? "done"
+        : "pending";
+
+  const step4: ReviewStepStatus =
+    activeStep === 4 ? "active" : hasSavedReview ? "done" : "pending";
+
+  return {
+    1: step1,
+    2: step2,
+    3: step3,
+    4: step4,
+  };
+}
+
+export function resolveNextReviewStep(
+  currentStep: WeeklyReviewStep,
+  _habitsNeedingDebugCount?: number,
+): WeeklyReviewStep {
+  if (currentStep === 1) return 2;
+  if (currentStep === 2) return 3;
+  if (currentStep === 3) return 4;
+  return 4;
+}
+
+export function resolvePrevReviewStep(
+  currentStep: WeeklyReviewStep,
+  _habitsNeedingDebugCount?: number,
+): WeeklyReviewStep {
+  if (currentStep === 4) return 3;
+  if (currentStep === 3) return 2;
+  if (currentStep === 2) return 1;
+  return 1;
+}
+
+export function sortPatchesDescending(
+  patches: readonly SystemPatchItem[],
+): SystemPatchItem[] {
+  return [...patches].sort((a, b) => b.id - a.id);
+}
+
+export function getWeekPatches(
+  patches: readonly SystemPatchItem[],
+  weekId: IsoWeekId,
+): SystemPatchItem[] {
+  return sortPatchesDescending(patches.filter((p) => p.weekId === weekId));
 }

@@ -19,7 +19,7 @@ export const DailyLogRequestSchema = z.object({
   habitId: z.string().regex(/^HAB-\d+$/),
   status: ExecutionStatusSchema,
   durationMin: z.number().int().min(0).max(720).nullable().optional(),
-  note: z.string().max(500).default(""),
+  note: z.string().max(500).optional(),
 });
 export type DailyLogRequest = z.infer<typeof DailyLogRequestSchema>;
 
@@ -34,7 +34,7 @@ export type AntiGoalLogRequest = z.infer<typeof AntiGoalLogRequestSchema>;
 export const DiagnosticPatchSchema = z.object({
   habitId: z.string().regex(/^HAB-\d+$/),
   rootCause: RootCauseSchema,
-  systemPatch: z.string().min(5).max(500),
+  systemPatch: z.string().trim().min(5).max(500),
 });
 export type DiagnosticPatch = z.infer<typeof DiagnosticPatchSchema>;
 
@@ -98,6 +98,7 @@ export const HabitDailyItemSchema = AtomicHabitSchema.extend({
   todayStatus: ExecutionStatusSchema.nullable(),
   todayDurationMin: z.number().int().nullable(),
   todayNote: z.string(),
+  todayIsAutoMissed: z.boolean(),
   streak: z.number().int().min(0),
   weekDays: z.array(ExecutionStatusSchema.nullable()).length(7),
 });
@@ -140,11 +141,16 @@ export const DailyResponseSchema = z.object({
 });
 export type DailyResponse = z.infer<typeof DailyResponseSchema>;
 
-export const WeeklyReviewRecordSchema = z.object({
-  weekId: IsoWeekIdSchema,
-  submittedAt: z.string(),
-  payload: WeeklyReviewSubmissionSchema,
-});
+export const WeeklyReviewRecordSchema = z
+  .object({
+    weekId: IsoWeekIdSchema,
+    submittedAt: z.string(),
+    payload: WeeklyReviewSubmissionSchema,
+  })
+  .refine((record) => record.weekId === record.payload.weekId, {
+    path: ["payload", "weekId"],
+    message: "Weekly review record weekId must match payload.weekId.",
+  });
 export type WeeklyReviewRecord = z.infer<typeof WeeklyReviewRecordSchema>;
 
 export const OkrObjectiveProgressSchema = z.object({
@@ -236,7 +242,7 @@ export const ExportBundleSchema = z.object({
 });
 export type ExportBundle = z.infer<typeof ExportBundleSchema>;
 
-export const LegacyPrototypeExportSchema = z.object({
+const RawLegacyPrototypeExportSchema = z.object({
   profile_id: z.string().optional(),
   schema_version: z.number().int().optional(),
   exported_at: z.string().optional(),
@@ -318,7 +324,19 @@ export const LegacyPrototypeExportSchema = z.object({
     )
     .default([]),
 });
-export type LegacyPrototypeExport = z.infer<typeof LegacyPrototypeExportSchema>;
+export const LegacyPrototypeExportSchema = z.preprocess(
+  (val) =>
+    val !== null &&
+    typeof val === "object" &&
+    "exportVersion" in val &&
+    val.exportVersion !== undefined
+      ? null
+      : val,
+  RawLegacyPrototypeExportSchema,
+);
+export type LegacyPrototypeExport = z.infer<
+  typeof RawLegacyPrototypeExportSchema
+>;
 
 export const PrototypeImportPayloadSchema = z.discriminatedUnion("mode", [
   z.object({

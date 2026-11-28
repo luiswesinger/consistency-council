@@ -11,7 +11,7 @@ import {
   type WeeklyReviewSubmission,
   WeeklyReviewSubmissionSchema,
 } from "@coherence/contracts";
-import { and, asc, desc, eq, gte, lte, min } from "drizzle-orm";
+import { and, asc, desc, eq, gte, lte, min, notInArray } from "drizzle-orm";
 import type { AppDatabase } from "../../db/client.js";
 import {
   antiGoalLogs,
@@ -53,6 +53,11 @@ export interface TrackingRepository {
   ): Promise<DailyLogEntry[]>;
   getAllHabitLogs(userId: string, habitId: string): Promise<DailyLogEntry[]>;
   listAllDailyLogs(userId: string): Promise<DailyLogEntry[]>;
+  getDailyLog(
+    userId: string,
+    logDate: IsoDate,
+    habitId: string,
+  ): Promise<DailyLogEntry | null>;
   upsertDailyLog(
     userId: string,
     input: {
@@ -61,6 +66,16 @@ export interface TrackingRepository {
       status: ExecutionStatus;
       durationMin: number | null;
       note: string;
+    },
+  ): Promise<void>;
+  resolveAndUpsertDailyLog(
+    userId: string,
+    input: {
+      logDate: IsoDate;
+      habitId: string;
+      status: ExecutionStatus;
+      durationMin?: number | null | undefined;
+      note?: string | undefined;
     },
   ): Promise<void>;
   insertMissingDailyLogs(
@@ -329,6 +344,38 @@ export class DrizzleTrackingRepository implements TrackingRepository {
     }));
   }
 
+  public async getDailyLog(
+    userId: string,
+    logDate: IsoDate,
+    habitId: string,
+  ): Promise<DailyLogEntry | null> {
+    const row = this.db
+      .select()
+      .from(dailyLogs)
+      .where(
+        and(
+          eq(dailyLogs.userId, userId),
+          eq(dailyLogs.logDate, logDate),
+          eq(dailyLogs.habitId, habitId),
+        ),
+      )
+      .get();
+
+    if (!row) {
+      return null;
+    }
+
+    return {
+      logDate: row.logDate,
+      habitId: row.habitId,
+      status: row.status,
+      durationMin: row.durationMin,
+      note: row.note,
+      isAutoMissed: row.isAutoMissed,
+      updatedAt: row.updatedAt,
+    };
+  }
+
   public async upsertDailyLog(
     userId: string,
     input: {
@@ -363,6 +410,80 @@ export class DrizzleTrackingRepository implements TrackingRepository {
         },
       })
       .run();
+  }
+
+  public async resolveAndUpsertDailyLog(
+    userId: string,
+    input: {
+      logDate: IsoDate;
+      habitId: string;
+      status: ExecutionStatus;
+      durationMin?: number | null | undefined;
+      note?: string | undefined;
+    },
+  ): Promise<void> {
+    const nowIso = new Date().toISOString();
+    this.db.transaction((tx) => {
+      const existing = tx
+        .select()
+        .from(dailyLogs)
+        .where(
+          and(
+            eq(dailyLogs.userId, userId),
+            eq(dailyLogs.logDate, input.logDate),
+            eq(dailyLogs.habitId, input.habitId),
+          ),
+        )
+        .get();
+
+      const isExistingAutoMissed =
+        existing?.isAutoMissed === true ||
+        (existing?.status === "MISSED" && existing?.note === "auto-missed");
+
+      let nextNote: string;
+      if (isExistingAutoMissed) {
+        nextNote =
+          input.note === undefined ||
+          input.note === "" ||
+          input.note === "auto-missed"
+            ? ""
+            : input.note;
+      } else if (existing) {
+        nextNote = input.note === undefined ? existing.note : input.note;
+      } else {
+        nextNote = input.note ?? "";
+      }
+
+      const nextDurationMin =
+        input.status === "MISSED"
+          ? null
+          : input.durationMin !== undefined
+            ? input.durationMin
+            : (existing?.durationMin ?? null);
+
+      tx.insert(dailyLogs)
+        .values({
+          userId,
+          logDate: input.logDate,
+          habitId: input.habitId,
+          status: input.status,
+          durationMin: nextDurationMin,
+          note: nextNote,
+          isAutoMissed: false,
+          updatedAt: nowIso,
+        })
+        .onConflictDoUpdate({
+          target: [dailyLogs.userId, dailyLogs.logDate, dailyLogs.habitId],
+          set: {
+            status: input.status,
+            durationMin: nextDurationMin,
+            note: nextNote,
+            isAutoMissed: false,
+            updatedAt: nowIso,
+          },
+        })
+        .run();
+    });
   }
 
   public async insertMissingDailyLogs(
@@ -505,6 +626,30 @@ export class DrizzleTrackingRepository implements TrackingRepository {
           },
         })
         .run();
+
+      const diagnosticHabitIds = submission.diagnostics.map((d) => d.habitId);
+      if (diagnosticHabitIds.length === 0) {
+        tx.delete(systemPatches)
+          .where(
+            and(
+              eq(systemPatches.userId, userId),
+              eq(systemPatches.weekId, submission.weekId),
+              eq(systemPatches.status, "OPEN"),
+            ),
+          )
+          .run();
+      } else {
+        tx.delete(systemPatches)
+          .where(
+            and(
+              eq(systemPatches.userId, userId),
+              eq(systemPatches.weekId, submission.weekId),
+              eq(systemPatches.status, "OPEN"),
+              notInArray(systemPatches.habitId, diagnosticHabitIds),
+            ),
+          )
+          .run();
+      }
 
       for (const diag of submission.diagnostics) {
         const existing = tx

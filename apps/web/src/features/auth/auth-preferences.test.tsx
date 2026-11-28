@@ -334,11 +334,31 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
         ),
       );
 
-      expect(adminHtml).toContain(base.tabs.today);
-      expect(adminHtml).toContain(base.tabs.week);
-      expect(adminHtml).toContain(base.tabs.coherence);
-      expect(adminHtml).toContain(base.tabs.review);
-      expect(adminHtml).toContain(base.tabs.okrs);
+      const navMatch = adminHtml.match(/<nav\b[^>]*>[\s\S]*?<\/nav>/);
+      const navHtml = navMatch?.[0] ?? "";
+      expect(navHtml).not.toBe("");
+      expect(navHtml.match(/<a\b/g)?.length ?? 0).toBe(2);
+      expect(navHtml).toContain(base.tabs.today);
+      expect(navHtml).toContain(base.tabs.review);
+      expect(navHtml).not.toContain(base.tabs.week);
+      expect(navHtml).not.toContain(base.tabs.coherence);
+      expect(navHtml).not.toContain(base.tabs.okrs);
+      expect(navHtml).not.toContain('href="/week"');
+      expect(navHtml).not.toContain('href="/coherence"');
+      expect(navHtml).not.toContain('href="/okrs"');
+
+      expect(adminHtml).toContain(base.nav.systemPlan);
+      expect(adminHtml).toContain('aria-haspopup="menu"');
+      expect(adminHtml).toContain('aria-expanded="false"');
+      expect(adminHtml).toContain('data-active="false"');
+      expect(adminHtml).not.toContain('role="menu"');
+      expect(adminHtml).not.toContain('href="/week"');
+      expect(adminHtml).not.toContain('href="/coherence"');
+      expect(adminHtml).not.toContain('href="/okrs"');
+      expect(adminHtml).not.toContain(base.tabs.week);
+      expect(adminHtml).not.toContain(base.tabs.coherence);
+      expect(adminHtml).not.toContain(base.tabs.okrs);
+
       expect(adminHtml).toContain(base.nav.invites);
       expect(adminHtml).toContain(base.nav.logout);
       expect(adminHtml).toContain(base.nav.editPreferences);
@@ -359,23 +379,25 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
         makeUser({ locale, role: "member", displayName: "Mia Member" }),
       );
 
-      const memberHtml = renderToStaticMarkup(
-        createElement(
-          QueryClientProvider,
-          { client: memberClient },
+      const memberHtml = decodeBasicHtmlEntities(
+        renderToStaticMarkup(
           createElement(
-            MemoryRouter,
-            { initialEntries: ["/today"] },
+            QueryClientProvider,
+            { client: memberClient },
             createElement(
-              Routes,
-              null,
+              MemoryRouter,
+              { initialEntries: ["/today"] },
               createElement(
-                Route,
-                { element: createElement(AuthenticatedShell) },
-                createElement(Route, {
-                  path: "/today",
-                  element: createElement("div", null, "today-stub"),
-                }),
+                Routes,
+                null,
+                createElement(
+                  Route,
+                  { element: createElement(AuthenticatedShell) },
+                  createElement(Route, {
+                    path: "/today",
+                    element: createElement("div", null, "today-stub"),
+                  }),
+                ),
               ),
             ),
           ),
@@ -383,8 +405,107 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
       );
 
       expect(memberHtml).toContain("Mia Member");
+      expect(memberHtml).toContain(base.nav.systemPlan);
       expect(memberHtml).toContain(base.nav.logout);
       expect(memberHtml).not.toContain("/admin/invites");
+    }
+  });
+
+  it("renders open System / Plan dropdown with secondary routes in de, en, and es while keeping 2 primary nav tabs", () => {
+    for (const locale of LocaleSchema.options) {
+      const base = BASE_I18N[locale];
+      const queryClient = makeTestQueryClient();
+      queryClient.setQueryData(
+        AUTH_QUERY_KEYS.me,
+        makeUser({ locale, role: "member", displayName: "Mia Member" }),
+      );
+
+      const html = decodeBasicHtmlEntities(
+        renderToStaticMarkup(
+          createElement(
+            QueryClientProvider,
+            { client: queryClient },
+            createElement(
+              MemoryRouter,
+              { initialEntries: ["/today"] },
+              createElement(
+                Routes,
+                null,
+                createElement(
+                  Route,
+                  {
+                    element: createElement(AuthenticatedShell, {
+                      initialSystemMenuOpen: true,
+                    }),
+                  },
+                  createElement(Route, {
+                    path: "/today",
+                    element: createElement("div", null, "today-stub"),
+                  }),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      const navMatch = html.match(/<nav\b[^>]*>[\s\S]*?<\/nav>/);
+      const navHtml = navMatch?.[0] ?? "";
+      expect(navHtml.match(/<a\b/g)?.length ?? 0).toBe(2);
+      expect(navHtml).toContain(base.tabs.today);
+      expect(navHtml).toContain(base.tabs.review);
+
+      expect(html).toContain('aria-expanded="true"');
+      expect(html).toContain('role="menu"');
+      expect(html).toContain('role="menuitem"');
+      expect(html).toContain('href="/week"');
+      expect(html).toContain('href="/coherence"');
+      expect(html).toContain('href="/okrs"');
+      expect(html).toContain(base.tabs.week);
+      expect(html).toContain(base.tabs.coherence);
+      expect(html).toContain(base.tabs.okrs);
+    }
+  });
+
+  it("highlights the System / Plan trigger on secondary routes without activating a primary nav pill", () => {
+    const queryClient = makeTestQueryClient();
+    queryClient.setQueryData(
+      AUTH_QUERY_KEYS.me,
+      makeUser({ locale: "en", role: "member", displayName: "Mia Member" }),
+    );
+
+    for (const route of ["/week", "/coherence", "/okrs"] as const) {
+      const html = decodeBasicHtmlEntities(
+        renderToStaticMarkup(
+          createElement(
+            QueryClientProvider,
+            { client: queryClient },
+            createElement(
+              MemoryRouter,
+              { initialEntries: [route] },
+              createElement(
+                Routes,
+                null,
+                createElement(
+                  Route,
+                  { element: createElement(AuthenticatedShell) },
+                  createElement(Route, {
+                    path: route,
+                    element: createElement("div", null, `${route}-stub`),
+                  }),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(html).toContain('aria-current="page"');
+      expect(html).toContain('data-active="true"');
+      expect(html).toContain("border-[#38bdf8]");
+      const navMatch = html.match(/<nav\b[^>]*>[\s\S]*?<\/nav>/);
+      const navHtml = navMatch?.[0] ?? "";
+      expect(navHtml).not.toContain("nav-pill");
     }
   });
 

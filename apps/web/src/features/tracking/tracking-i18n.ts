@@ -61,6 +61,14 @@ export interface TrackingCopy {
     noHabits: string;
     habitOptions: string;
     antiGoalSwitchLabel: string;
+    quickBarLabel: string;
+    yesterdayBtn: string;
+    todayShort: string;
+    yesterdayShort: string;
+    retroactiveBannerPrefix: string;
+    futureBannerPrefix: string;
+    backToTodayBtn: string;
+    selectWeekdayStatus: string;
   };
   week: {
     title: string;
@@ -156,6 +164,29 @@ export interface TrackingCopy {
     statusCol: string;
     pendingNextWeek: string;
     patchStatuses: Record<PatchStatus, string>;
+    stepperLabel: string;
+    step1Title: string;
+    step2Title: string;
+    step3Title: string;
+    step4Title: string;
+    nextStepBtn: string;
+    prevStepBtn: string;
+    editReviewBtn: string;
+    jumpToDiagnosticsBtn: string;
+    jumpToWrapUpBtn: string;
+    habitsBelow70Label: string;
+    antiGoalBreachesLabel: string;
+    allAbove70Title: string;
+    allAbove70Desc: string;
+    diagnosticsMissingWarning: string;
+    preSaveSummaryTitle: string;
+    recapTitle: string;
+    recapSavedStatus: string;
+    recapNotSavedStatus: string;
+    recapNotSavedDesc: string;
+    noReflectionHint: string;
+    weekPatchesTitle: string;
+    recapRecoveryTitle: string;
   };
   modals: {
     blockAddTitle: string;
@@ -275,7 +306,7 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       action: "Aktion",
       mve: "Minimal-Version (MVE)",
       friction: "Friktions-Design",
-      detailsToggle: "Trigger & MVE",
+      detailsToggle: "Details",
       noteDurationToggle: "Notiz / Dauer",
       durationLabel: "Dauer (Minuten)",
       noteLabel: "Notiz",
@@ -290,6 +321,14 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       noHabits: "Keine Habits definiert.",
       habitOptions: "Habit-Optionen",
       antiGoalSwitchLabel: "Anti-Ziel Status umschalten",
+      quickBarLabel: "Schnellauswahl Datum",
+      yesterdayBtn: "Gestern",
+      todayShort: "Heute",
+      yesterdayShort: "Gestern",
+      retroactiveBannerPrefix: "Rückwirkendes Logging",
+      futureBannerPrefix: "Geplantes Datum",
+      backToTodayBtn: "Zurück zu Heute",
+      selectWeekdayStatus: "Tagesstatus wählen",
     },
     week: {
       title: "Ebene 4: Wochen-Architektur",
@@ -414,6 +453,32 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
         APPLIED: "APPLIED",
         VERIFIED: "VERIFIED",
       },
+      stepperLabel: "Review-Schritte",
+      step1Title: "1. Überblick",
+      step2Title: "2. 70-%-Diagnose",
+      step3Title: "3. Reflexion & Abschluss",
+      step4Title: "4. Wochen-Recap & Patches",
+      nextStepBtn: "Weiter",
+      prevStepBtn: "Zurück",
+      editReviewBtn: "Review bearbeiten",
+      jumpToDiagnosticsBtn: "Zur 70-%-Diagnose",
+      jumpToWrapUpBtn: "Review abschließen",
+      habitsBelow70Label: "Habits < 70 %",
+      antiGoalBreachesLabel: "Anti-Ziel-Verstöße",
+      allAbove70Title: "Alle Habits >= 70 %",
+      allAbove70Desc:
+        "Alle Habits liegen bei >= 70 % — keine 70-%-Diagnose erforderlich.",
+      diagnosticsMissingWarning:
+        "Bitte vervollständige zuerst alle Pflicht-Diagnosen für Habits unter 70 %.",
+      preSaveSummaryTitle: "Zusammenfassung vor dem Speichern",
+      recapTitle: "Wochen-Recap",
+      recapSavedStatus: "Review gespeichert",
+      recapNotSavedStatus: "Review noch nicht gespeichert",
+      recapNotSavedDesc:
+        "Für diese Woche liegt noch kein gespeichertes Review vor. Schließe Schritt 3 ab, um den Wochen-Recap zu sichern.",
+      noReflectionHint: "Keine Reflexionsnotiz hinterlegt.",
+      weekPatchesTitle: "System-Patches dieser Woche",
+      recapRecoveryTitle: "Erholung & Schutzschild",
     },
     modals: {
       blockAddTitle: "Wochenblock hinzufügen",
@@ -500,7 +565,7 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       action: "Action",
       mve: "Minimal Version (MVE)",
       friction: "Friction Design",
-      detailsToggle: "Trigger & MVE",
+      detailsToggle: "Details",
       noteDurationToggle: "Note / Duration",
       durationLabel: "Duration (minutes)",
       noteLabel: "Note",
@@ -515,6 +580,14 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       noHabits: "No habits defined.",
       habitOptions: "Habit options",
       antiGoalSwitchLabel: "Toggle anti-goal status",
+      quickBarLabel: "Quick date bar",
+      yesterdayBtn: "Yesterday",
+      todayShort: "Today",
+      yesterdayShort: "Yesterday",
+      retroactiveBannerPrefix: "Retroactive logging",
+      futureBannerPrefix: "Scheduled date",
+      backToTodayBtn: "Back to Today",
+      selectWeekdayStatus: "Select day status",
     },
     week: {
       title: "Layer 4: Weekly Architecture",
@@ -639,6 +712,31 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
         APPLIED: "APPLIED",
         VERIFIED: "VERIFIED",
       },
+      stepperLabel: "Review steps",
+      step1Title: "1. Overview",
+      step2Title: "2. 70% Diagnostics",
+      step3Title: "3. Reflection & Wrap-up",
+      step4Title: "4. Weekly Recap & Patches",
+      nextStepBtn: "Next",
+      prevStepBtn: "Back",
+      editReviewBtn: "Edit Review",
+      jumpToDiagnosticsBtn: "Go to 70% Diagnostics",
+      jumpToWrapUpBtn: "Complete Review",
+      habitsBelow70Label: "Habits < 70%",
+      antiGoalBreachesLabel: "Anti-Goal Breaches",
+      allAbove70Title: "All habits >= 70%",
+      allAbove70Desc: "All habits are >= 70% — no 70% diagnostics required.",
+      diagnosticsMissingWarning:
+        "Please complete all required diagnostics for habits below 70% first.",
+      preSaveSummaryTitle: "Pre-save Summary",
+      recapTitle: "Weekly Recap",
+      recapSavedStatus: "Review saved",
+      recapNotSavedStatus: "Review not yet saved",
+      recapNotSavedDesc:
+        "No saved review exists for this week yet. Complete Step 3 to save your weekly recap.",
+      noReflectionHint: "No reflection note recorded.",
+      weekPatchesTitle: "This week's system patches",
+      recapRecoveryTitle: "Recovery & Shield",
     },
     modals: {
       blockAddTitle: "Add Weekly Block",
@@ -725,7 +823,7 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       action: "Acción",
       mve: "Versión Mínima (MVE)",
       friction: "Diseño de Fricción",
-      detailsToggle: "Disparador & MVE",
+      detailsToggle: "Detalles",
       noteDurationToggle: "Nota / Duración",
       durationLabel: "Duración (minutos)",
       noteLabel: "Nota",
@@ -740,6 +838,14 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       noHabits: "No hay hábitos definidos.",
       habitOptions: "Opciones del hábito",
       antiGoalSwitchLabel: "Cambiar estado del anti-objetivo",
+      quickBarLabel: "Barra rápida de fecha",
+      yesterdayBtn: "Ayer",
+      todayShort: "Hoy",
+      yesterdayShort: "Ayer",
+      retroactiveBannerPrefix: "Registro retroactivo",
+      futureBannerPrefix: "Fecha programada",
+      backToTodayBtn: "Volver a Hoy",
+      selectWeekdayStatus: "Seleccionar estado del día",
     },
     week: {
       title: "Nivel 4: Arquitectura Semanal",
@@ -866,6 +972,32 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
         APPLIED: "APPLIED",
         VERIFIED: "VERIFIED",
       },
+      stepperLabel: "Pasos de revisión",
+      step1Title: "1. Resumen",
+      step2Title: "2. 70% Diagnóstico",
+      step3Title: "3. Reflexión y Cierre",
+      step4Title: "4. Recap Semanal y Parches",
+      nextStepBtn: "Siguiente",
+      prevStepBtn: "Atrás",
+      editReviewBtn: "Editar Revisión",
+      jumpToDiagnosticsBtn: "Ir a 70% Diagnóstico",
+      jumpToWrapUpBtn: "Completar Revisión",
+      habitsBelow70Label: "Hábitos < 70%",
+      antiGoalBreachesLabel: "Infracciones Anti-Obj.",
+      allAbove70Title: "Todos los hábitos >= 70%",
+      allAbove70Desc:
+        "Todos los hábitos están >= 70% — no se requiere diagnóstico.",
+      diagnosticsMissingWarning:
+        "Completa primero todos los diagnósticos obligatorios para hábitos < 70%.",
+      preSaveSummaryTitle: "Resumen antes de guardar",
+      recapTitle: "Recap Semanal",
+      recapSavedStatus: "Revisión guardada",
+      recapNotSavedStatus: "Revisión aún pendiente",
+      recapNotSavedDesc:
+        "Aún no hay una revisión guardada para esta semana. Completa el Paso 3 para guardar el recap.",
+      noReflectionHint: "Sin nota de reflexión registrada.",
+      weekPatchesTitle: "Parches del sistema de esta semana",
+      recapRecoveryTitle: "Recuperación y Escudo",
     },
     modals: {
       blockAddTitle: "Añadir Bloque Semanal",

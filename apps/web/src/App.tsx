@@ -3,6 +3,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import {
   type PointerEvent as ReactPointerEvent,
   useEffect,
+  useId,
   useRef,
   useState,
 } from "react";
@@ -41,29 +42,34 @@ import { createQueryClient } from "./lib/query-client.js";
 import {
   clampNavPillLeft,
   computeTabTransitionDir,
+  createNavWheelHandler,
   findNavHitIndex,
   type NavPillRect,
   resolveActiveTabIndex,
-  stepTabIndexByWheel,
   type TabTransitionDir,
 } from "./lib/shell-nav.js";
 
-const NAV_ROUTES = [
+const PRIMARY_NAV_ROUTES = [
   { to: "/today", tabKey: "today" },
+  { to: "/review", tabKey: "review" },
+] as const;
+
+const SECONDARY_NAV_ROUTES = [
   { to: "/week", tabKey: "week" },
   { to: "/coherence", tabKey: "coherence" },
-  { to: "/review", tabKey: "review" },
   { to: "/okrs", tabKey: "okrs" },
 ] as const;
 
-type TabKey = (typeof NAV_ROUTES)[number]["tabKey"];
+type PrimaryTabKey = (typeof PRIMARY_NAV_ROUTES)[number]["tabKey"];
 
 export function AuthenticatedShell({
   initialPreferencesOpen = false,
   initialAnalyticsOpen = false,
+  initialSystemMenuOpen = false,
 }: {
   initialPreferencesOpen?: boolean | undefined;
   initialAnalyticsOpen?: boolean | undefined;
+  initialSystemMenuOpen?: boolean | undefined;
 }) {
   const { data: user } = useAuthMe();
   const { data: announcementBanner } = useAnnouncementBanner();
@@ -75,11 +81,22 @@ export function AuthenticatedShell({
     initialPreferencesOpen,
   );
   const [analyticsOpen, setAnalyticsOpen] = useState(initialAnalyticsOpen);
+  const [systemMenuOpen, setSystemMenuOpen] = useState(initialSystemMenuOpen);
+  const systemMenuId = useId();
+  const systemMenuWrapRef = useRef<HTMLDivElement | null>(null);
+  const systemMenuBtnRef = useRef<HTMLButtonElement | null>(null);
+  const pendingSystemMenuFocusRef = useRef<"first" | "last" | null>(null);
+  const prevPathnameRef = useRef(location.pathname);
 
   const locale: Locale = user?.locale ?? "de";
   const copy = getBaseCopy(locale);
 
-  const activeTabIndex = resolveActiveTabIndex(location.pathname, NAV_ROUTES);
+  const activeTabIndex = resolveActiveTabIndex(
+    location.pathname,
+    PRIMARY_NAV_ROUTES,
+  );
+  const isSecondaryRouteActive =
+    resolveActiveTabIndex(location.pathname, SECONDARY_NAV_ROUTES) >= 0;
   const [tabStage, setTabStage] = useState<{
     pathname: string;
     index: number;
@@ -99,15 +116,104 @@ export function AuthenticatedShell({
   }
 
   const navRef = useRef<HTMLElement | null>(null);
-  const tabLinkRefs = useRef<Partial<Record<TabKey, HTMLAnchorElement | null>>>(
-    {},
-  );
+  const tabLinkRefs = useRef<
+    Partial<Record<PrimaryTabKey, HTMLAnchorElement | null>>
+  >({});
   const [pillStyle, setPillStyle] = useState<NavPillRect | null>(null);
   const [dragPill, setDragPill] = useState<NavPillRect | null>(null);
   const suppressNextClickRef = useRef(false);
-  const lastWheelRef = useRef(0);
   const activeTabIndexRef = useRef(activeTabIndex);
   activeTabIndexRef.current = activeTabIndex;
+
+  useEffect(() => {
+    if (prevPathnameRef.current !== location.pathname) {
+      prevPathnameRef.current = location.pathname;
+      setSystemMenuOpen(false);
+    }
+  }, [location.pathname]);
+
+  function focusSystemMenuItem(target: "first" | "last") {
+    const wrap = systemMenuWrapRef.current;
+    if (!wrap) return;
+    const items = Array.from(
+      wrap.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+    );
+    if (items.length === 0) return;
+    const item = target === "last" ? items[items.length - 1] : items[0];
+    item?.focus();
+  }
+
+  useEffect(() => {
+    if (!systemMenuOpen || typeof document === "undefined") {
+      return;
+    }
+
+    const pendingTarget = pendingSystemMenuFocusRef.current;
+    if (pendingTarget !== null) {
+      pendingSystemMenuFocusRef.current = null;
+      const wrap = systemMenuWrapRef.current;
+      if (wrap) {
+        const items = Array.from(
+          wrap.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+        );
+        const item =
+          pendingTarget === "last" ? items[items.length - 1] : items[0];
+        item?.focus();
+      }
+    }
+
+    let tabTimer: number | null = null;
+
+    function handleOutsidePointerDown(e: PointerEvent) {
+      if (
+        e.target instanceof Node &&
+        systemMenuWrapRef.current &&
+        !systemMenuWrapRef.current.contains(e.target)
+      ) {
+        setSystemMenuOpen(false);
+      }
+    }
+
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setSystemMenuOpen(false);
+        systemMenuBtnRef.current?.focus();
+      } else if (e.key === "Tab") {
+        tabTimer = window.setTimeout(() => {
+          const active = document.activeElement;
+          if (
+            active instanceof Node &&
+            systemMenuWrapRef.current &&
+            !systemMenuWrapRef.current.contains(active)
+          ) {
+            setSystemMenuOpen(false);
+          }
+        }, 0);
+      }
+    }
+
+    function handleFocusIn(e: FocusEvent) {
+      if (
+        e.target instanceof Node &&
+        systemMenuWrapRef.current &&
+        !systemMenuWrapRef.current.contains(e.target)
+      ) {
+        setSystemMenuOpen(false);
+      }
+    }
+
+    document.addEventListener("pointerdown", handleOutsidePointerDown);
+    document.addEventListener("focusin", handleFocusIn);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      if (tabTimer !== null) {
+        window.clearTimeout(tabTimer);
+      }
+      document.removeEventListener("pointerdown", handleOutsidePointerDown);
+      document.removeEventListener("focusin", handleFocusIn);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [systemMenuOpen]);
 
   useEffect(() => {
     if (typeof window === "undefined") {
@@ -118,7 +224,7 @@ export function AuthenticatedShell({
     function syncPill() {
       if (cancelled) return;
       const activeRoute =
-        activeTabIndex >= 0 ? NAV_ROUTES[activeTabIndex] : undefined;
+        activeTabIndex >= 0 ? PRIMARY_NAV_ROUTES[activeTabIndex] : undefined;
       const activeEl = activeRoute
         ? tabLinkRefs.current[activeRoute.tabKey]
         : null;
@@ -142,7 +248,7 @@ export function AuthenticatedShell({
       if (navRef.current) {
         ro.observe(navRef.current);
       }
-      for (const item of NAV_ROUTES) {
+      for (const item of PRIMARY_NAV_ROUTES) {
         const el = tabLinkRefs.current[item.tabKey];
         if (el) {
           ro.observe(el);
@@ -171,24 +277,17 @@ export function AuthenticatedShell({
       return;
     }
 
-    function handleWheel(e: WheelEvent) {
-      const currentIdx = activeTabIndexRef.current;
-      if (currentIdx < 0) return;
-
-      const delta =
-        Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
-      if (Math.abs(delta) < 4) return;
-      e.preventDefault();
-
-      const now = performance.now();
-      if (now - lastWheelRef.current < 110) return;
-      const nextIdx = stepTabIndexByWheel(currentIdx, delta, NAV_ROUTES.length);
-      if (nextIdx < 0) return;
-      const targetRoute = NAV_ROUTES[nextIdx];
-      if (!targetRoute) return;
-      lastWheelRef.current = now;
-      navigate(targetRoute.to);
-    }
+    const handleWheel = createNavWheelHandler({
+      getCurrentIndex: () => activeTabIndexRef.current,
+      tabCount: PRIMARY_NAV_ROUTES.length,
+      getPageHeight: () => window.innerHeight,
+      onStep: (nextIdx) => {
+        const targetRoute = PRIMARY_NAV_ROUTES[nextIdx];
+        if (targetRoute) {
+          navigate(targetRoute.to);
+        }
+      },
+    });
 
     navEl.addEventListener("wheel", handleWheel, { passive: false });
     return () => {
@@ -212,7 +311,7 @@ export function AuthenticatedShell({
     let lastNavIdx = activeTabIndex;
 
     function measureTabRects(): NavPillRect[] {
-      return NAV_ROUTES.map((item) => {
+      return PRIMARY_NAV_ROUTES.map((item) => {
         const el = tabLinkRefs.current[item.tabKey];
         if (!el) {
           return { left: 0, top: 0, width: 0, height: 0 };
@@ -257,7 +356,7 @@ export function AuthenticatedShell({
       });
 
       if (matchedIdx >= 0 && matchedIdx !== lastNavIdx) {
-        const matchedRoute = NAV_ROUTES[matchedIdx];
+        const matchedRoute = PRIMARY_NAV_ROUTES[matchedIdx];
         if (matchedRoute) {
           lastNavIdx = matchedIdx;
           navigate(matchedRoute.to);
@@ -297,7 +396,7 @@ export function AuthenticatedShell({
 
   return (
     <div className="mx-auto max-w-6xl">
-      <header className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
+      <header className="relative z-30 mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
         <div className="flex items-center gap-3">
           <img src="/logo.svg" alt="Consistency Council" className="h-8 w-8" />
           <h1 className="text-base font-bold tracking-wider">
@@ -329,7 +428,7 @@ export function AuthenticatedShell({
               }}
             />
           )}
-          {NAV_ROUTES.map((item) => (
+          {PRIMARY_NAV_ROUTES.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -352,7 +451,105 @@ export function AuthenticatedShell({
           ))}
         </nav>
 
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div ref={systemMenuWrapRef} className="relative">
+            <button
+              ref={systemMenuBtnRef}
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={systemMenuOpen}
+              aria-controls={systemMenuId}
+              aria-current={isSecondaryRouteActive ? "page" : undefined}
+              data-active={isSecondaryRouteActive ? "true" : "false"}
+              title={copy.nav.systemPlanMenu}
+              onClick={() => setSystemMenuOpen((prev) => !prev)}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                  e.preventDefault();
+                  const target = e.key === "ArrowUp" ? "last" : "first";
+                  if (!systemMenuOpen) {
+                    pendingSystemMenuFocusRef.current = target;
+                    setSystemMenuOpen(true);
+                  } else {
+                    focusSystemMenuItem(target);
+                  }
+                }
+              }}
+              className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 font-medium transition ${
+                isSecondaryRouteActive
+                  ? "border-[#38bdf8] bg-[#38bdf8]/15 text-[#38bdf8]"
+                  : "border-white/10 bg-[#11161d] text-[#9aa8ba] hover:border-white/25 hover:text-white"
+              }`}
+            >
+              <span>{copy.nav.systemPlan}</span>
+              <span
+                aria-hidden="true"
+                className={`text-[10px] transition-transform ${
+                  systemMenuOpen ? "rotate-180" : ""
+                }`}
+              >
+                ▾
+              </span>
+            </button>
+
+            {systemMenuOpen && (
+              <div
+                id={systemMenuId}
+                role="menu"
+                aria-label={copy.nav.systemPlanMenu}
+                onKeyDown={(e) => {
+                  const items = Array.from(
+                    e.currentTarget.querySelectorAll<HTMLElement>(
+                      '[role="menuitem"]',
+                    ),
+                  );
+                  if (items.length === 0) return;
+                  const currentIdx =
+                    document.activeElement instanceof HTMLElement
+                      ? items.indexOf(document.activeElement)
+                      : -1;
+                  if (e.key === "ArrowDown") {
+                    e.preventDefault();
+                    const nextIdx =
+                      currentIdx >= 0 ? (currentIdx + 1) % items.length : 0;
+                    items[nextIdx]?.focus();
+                  } else if (e.key === "ArrowUp") {
+                    e.preventDefault();
+                    const prevIdx =
+                      currentIdx >= 0
+                        ? (currentIdx - 1 + items.length) % items.length
+                        : items.length - 1;
+                    items[prevIdx]?.focus();
+                  } else if (e.key === "Home") {
+                    e.preventDefault();
+                    items[0]?.focus();
+                  } else if (e.key === "End") {
+                    e.preventDefault();
+                    items[items.length - 1]?.focus();
+                  }
+                }}
+                className="system-menu left-0 grid gap-0.5 sm:left-auto sm:right-0"
+              >
+                {SECONDARY_NAV_ROUTES.map((item) => (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    role="menuitem"
+                    onClick={() => setSystemMenuOpen(false)}
+                    className={({ isActive }) =>
+                      `flex w-full items-center rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
+                        isActive
+                          ? "bg-[#38bdf8]/15 font-semibold text-[#38bdf8]"
+                          : "text-[#eef2f6] hover:bg-white/10"
+                      }`
+                    }
+                  >
+                    {copy.tabs[item.tabKey]}
+                  </NavLink>
+                ))}
+              </div>
+            )}
+          </div>
           {user && (
             <button
               type="button"

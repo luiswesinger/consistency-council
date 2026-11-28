@@ -10,6 +10,7 @@ import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -23,12 +24,18 @@ import {
 } from "./TrackingModals.js";
 import {
   buildTodayDraftKey,
+  buildWeekdayPopoverLogPayload,
   compareKrId,
   computeMveSharePct,
+  computePopoverViewportShiftPx,
   findHabitDependencies,
   formatApiError,
   formatHumanIsoDate,
+  getIsoWeekDates,
   nextAvailableId,
+  parseIsoDateParts,
+  resolveDayPopoverAlignment,
+  resolveHabitEditableNote,
   resolveLocalTodayIso,
   shiftIsoDate,
   WEEKDAY_CODES,
@@ -42,6 +49,9 @@ import {
   useSaveSpecJson,
   useSpec,
 } from "./use-tracking.js";
+
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 function priorityColor(priority: number): string {
   if (priority === 1) return "border-l-[#38bdf8]";
@@ -199,25 +209,67 @@ export function AntiGoalLiquidSwitch({
   );
 }
 
-export function TodayView() {
+export interface TodayViewProps {
+  initialDate?: IsoDate | undefined;
+  initialWeekdayPopover?: { habitId: string; dayIndex: number } | undefined;
+  initialExpandedNoteHabitId?: string | undefined;
+}
+
+export function TodayView({
+  initialDate,
+  initialWeekdayPopover,
+  initialExpandedNoteHabitId,
+}: TodayViewProps) {
   const { data: user } = useAuthMe();
-  const { t, localeTag, dayLabels } = useTrackingI18n();
+  const { t, localeTag, dayLabels, fullDayNames } = useTrackingI18n();
   const localTodayIso = useMemo(
     () => resolveLocalTodayIso(user?.timezone),
     [user?.timezone],
   );
-  const [manualDate, setManualDate] = useState<IsoDate | null>(null);
+  const yesterdayIso = useMemo(
+    () => shiftIsoDate(localTodayIso, -1),
+    [localTodayIso],
+  );
+  const [manualDate, setManualDate] = useState<IsoDate | null>(
+    () => initialDate ?? null,
+  );
   const selectedDate = manualDate ?? localTodayIso;
   const [swipeDir, setSwipeDir] = useState<"next" | "prev" | null>(null);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const openMenuWrapRef = useRef<HTMLDivElement | null>(null);
+  const [openDayPopover, setOpenDayPopover] = useState<{
+    habitId: string;
+    dayIndex: number;
+  } | null>(() => initialWeekdayPopover ?? null);
+  const openDayPopoverWrapRef = useRef<HTMLDivElement | null>(null);
+  const openDayTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const popoverDialogRef = useRef<HTMLDivElement | null>(null);
+  const activePopoverKey = openDayPopover
+    ? `${openDayPopover.habitId}:${openDayPopover.dayIndex}`
+    : "";
+  const [popoverShiftState, setPopoverShiftState] = useState<{
+    key: string;
+    shiftPx: number;
+  }>({ key: "", shiftPx: 0 });
+  const popoverShiftPx =
+    activePopoverKey !== "" && popoverShiftState.key === activePopoverKey
+      ? popoverShiftState.shiftPx
+      : 0;
 
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [expandedDetails, setExpandedDetails] = useState<
     Record<string, boolean>
   >({});
   const [expandedNotes, setExpandedNotes] = useState<Record<string, boolean>>(
-    {},
+    () =>
+      initialExpandedNoteHabitId
+        ? {
+            [buildTodayDraftKey(
+              initialDate ?? localTodayIso,
+              initialExpandedNoteHabitId,
+            )]: true,
+          }
+        : {},
   );
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
   const [durationDrafts, setDurationDrafts] = useState<Record<string, string>>(
@@ -268,6 +320,91 @@ export function TodayView() {
     };
   }, [openMenuId]);
 
+  useEffect(() => {
+    if (openDayPopover === null || typeof document === "undefined") {
+      return;
+    }
+    let tabTimer: number | null = null;
+    function handleOutsidePointerDown(e: PointerEvent) {
+      if (
+        e.target instanceof Node &&
+        openDayPopoverWrapRef.current &&
+        !openDayPopoverWrapRef.current.contains(e.target)
+      ) {
+        setOpenDayPopover(null);
+      }
+    }
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setOpenDayPopover(null);
+        openDayTriggerRef.current?.focus();
+      } else if (e.key === "Tab") {
+        tabTimer = window.setTimeout(() => {
+          const active = document.activeElement;
+          if (
+            active instanceof Node &&
+            openDayPopoverWrapRef.current &&
+            !openDayPopoverWrapRef.current.contains(active)
+          ) {
+            setOpenDayPopover(null);
+          }
+        }, 0);
+      }
+    }
+    function handleFocusIn(e: FocusEvent) {
+      if (
+        e.target instanceof Node &&
+        openDayPopoverWrapRef.current &&
+        !openDayPopoverWrapRef.current.contains(e.target)
+      ) {
+        setOpenDayPopover(null);
+      }
+    }
+    document.addEventListener("pointerdown", handleOutsidePointerDown);
+    document.addEventListener("focusin", handleFocusIn);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      if (tabTimer !== null) {
+        window.clearTimeout(tabTimer);
+      }
+      document.removeEventListener("pointerdown", handleOutsidePointerDown);
+      document.removeEventListener("focusin", handleFocusIn);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [openDayPopover]);
+
+  useIsomorphicLayoutEffect(() => {
+    if (!activePopoverKey || typeof window === "undefined") {
+      return;
+    }
+    function recomputeShift() {
+      const el = popoverDialogRef.current;
+      if (!el) return;
+      const prevTransform = el.style.transform;
+      el.style.transform = "";
+      const rect = el.getBoundingClientRect();
+      el.style.transform = prevTransform;
+      const nextShift = Math.round(
+        computePopoverViewportShiftPx(
+          rect.left,
+          rect.right,
+          window.innerWidth,
+          8,
+        ),
+      );
+      setPopoverShiftState((prev) =>
+        prev.key === activePopoverKey && prev.shiftPx === nextShift
+          ? prev
+          : { key: activePopoverKey, shiftPx: nextShift },
+      );
+    }
+    recomputeShift();
+    window.addEventListener("resize", recomputeShift);
+    return () => {
+      window.removeEventListener("resize", recomputeShift);
+    };
+  }, [activePopoverKey]);
+
   function selectDateWithDirection(nextDate: IsoDate, resetToToday = false) {
     const dir =
       nextDate > selectedDate
@@ -276,13 +413,19 @@ export function TodayView() {
           ? "prev"
           : null;
     setSwipeDir(dir);
-    setManualDate(resetToToday ? null : nextDate);
+    setManualDate(resetToToday || nextDate === localTodayIso ? null : nextDate);
     setOpenMenuId(null);
+    setOpenDayPopover(null);
   }
 
   const spec = specQuery.data?.spec;
   const daily = dailyQuery.data;
   const patches = patchesQuery.data ?? [];
+
+  const weekDates = useMemo(
+    () => (daily ? getIsoWeekDates(daily.weekId) : []),
+    [daily],
+  );
 
   const allKeyResults = useMemo<KeyResult[]>(() => {
     if (!spec) return [];
@@ -364,7 +507,7 @@ export function TodayView() {
     explicitNote?: string,
   ): Promise<boolean> {
     setErrorBanner(null);
-    const note = explicitNote ?? habit.todayNote;
+    const note = explicitNote ?? resolveHabitEditableNote(habit);
     const durationMin =
       explicitDuration !== undefined
         ? explicitDuration
@@ -387,9 +530,32 @@ export function TodayView() {
     }
   }
 
+  async function handlePopoverLogHabit(
+    habit: HabitDailyItem,
+    dayIndex: number,
+    targetDate: IsoDate,
+    status: ExecutionStatus,
+  ) {
+    setErrorBanner(null);
+    setOpenDayPopover(null);
+    try {
+      await logDailyMutation.mutateAsync(
+        buildWeekdayPopoverLogPayload({
+          habit,
+          dayIndex,
+          targetDate,
+          selectedDate,
+          status,
+        }),
+      );
+    } catch (err) {
+      setErrorBanner(formatApiError(err, t.common.errorLoad));
+    }
+  }
+
   async function handleSaveNoteDuration(habit: HabitDailyItem) {
     const draftKey = buildTodayDraftKey(selectedDate, habit.id);
-    const note = noteDrafts[draftKey] ?? habit.todayNote;
+    const note = noteDrafts[draftKey] ?? resolveHabitEditableNote(habit);
     const rawDuration = durationDrafts[draftKey];
     let parsedDuration: number | null = habit.todayDurationMin;
     if (rawDuration !== undefined) {
@@ -507,6 +673,15 @@ export function TodayView() {
         : null
     : null;
 
+  const isTodaySelected = selectedDate === localTodayIso;
+  const isYesterdaySelected = selectedDate === yesterdayIso;
+  const activeDateHuman = formatHumanIsoDate(selectedDate, localeTag);
+  const activeDateLead = isTodaySelected
+    ? `${t.today.todayShort} · ${activeDateHuman}`
+    : isYesterdaySelected
+      ? `${t.today.yesterdayShort} · ${activeDateHuman}`
+      : activeDateHuman;
+
   return (
     <div className="grid gap-6">
       {errorBanner && (
@@ -515,8 +690,139 @@ export function TodayView() {
         </div>
       )}
 
+      {/* Top 7-Day Quick Bar */}
+      <section
+        aria-label={t.today.quickBarLabel}
+        className="glass-surface relative flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5"
+      >
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            aria-label={t.today.prevDay}
+            onClick={() =>
+              selectDateWithDirection(shiftIsoDate(selectedDate, -1))
+            }
+            className="cursor-pointer rounded-lg border border-white/10 bg-[#161d26] px-2.5 py-1.5 text-xs font-semibold text-[#eef2f6] transition hover:border-[#38bdf8]"
+          >
+            ←
+          </button>
+
+          <div className="flex flex-wrap items-center gap-1">
+            {weekDates.map((iso, idx) => {
+              const dayCode = WEEKDAY_CODES[idx] ?? `DAY-${idx}`;
+              const dayLabel = dayLabels[idx] ?? dayCode;
+              const fullDayName = fullDayNames[idx] ?? dayLabel;
+              const dayNum = parseIsoDateParts(iso).day;
+              const isSelected = iso === selectedDate;
+              const isToday = iso === localTodayIso;
+              const isYesterday = iso === yesterdayIso;
+
+              return (
+                <button
+                  key={iso}
+                  type="button"
+                  aria-pressed={isSelected}
+                  aria-label={`${fullDayName} (${iso})${isToday ? ` · ${t.today.todayShort}` : isYesterday ? ` · ${t.today.yesterdayShort}` : ""}`}
+                  onClick={() => selectDateWithDirection(iso)}
+                  className={`relative inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold transition ${
+                    isSelected
+                      ? "border-[#38bdf8] bg-[#38bdf8]/20 text-[#bae6fd]"
+                      : isToday
+                        ? "border-[#38bdf8]/40 bg-[#161d26] text-[#eef2f6] hover:border-[#38bdf8]"
+                        : "border-white/10 bg-[#161d26] text-[#7d8b9e] hover:border-white/25 hover:text-[#eef2f6]"
+                  }`}
+                >
+                  {dayLabel} {dayNum}.
+                  {(isToday || isYesterday) && (
+                    <span
+                      aria-hidden="true"
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        isToday ? "bg-[#38bdf8]" : "bg-[#f59e0b]/80"
+                      }`}
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            aria-label={t.today.nextDay}
+            onClick={() =>
+              selectDateWithDirection(shiftIsoDate(selectedDate, 1))
+            }
+            className="cursor-pointer rounded-lg border border-white/10 bg-[#161d26] px-2.5 py-1.5 text-xs font-semibold text-[#eef2f6] transition hover:border-[#38bdf8]"
+          >
+            →
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            aria-pressed={isYesterdaySelected}
+            onClick={() => selectDateWithDirection(yesterdayIso)}
+            className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+              isYesterdaySelected
+                ? "border-[#f59e0b]/70 bg-[#f59e0b]/20 text-[#fde68a]"
+                : "border-white/10 bg-[#161d26] text-[#eef2f6] hover:border-[#f59e0b]/50"
+            }`}
+          >
+            {t.today.yesterdayBtn}
+          </button>
+          <button
+            type="button"
+            aria-pressed={isTodaySelected}
+            onClick={() => selectDateWithDirection(localTodayIso, true)}
+            className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+              isTodaySelected
+                ? "border-[#38bdf8] bg-[#38bdf8]/20 text-[#bae6fd]"
+                : "border-[#38bdf8]/40 bg-[#38bdf8]/12 text-[#38bdf8] hover:bg-[#38bdf8]/20"
+            }`}
+          >
+            {t.common.todayBtn}
+          </button>
+          <button
+            ref={calendarBtnRef}
+            type="button"
+            aria-label={t.today.openCalendar}
+            aria-haspopup="dialog"
+            aria-expanded={calendarOpen}
+            onClick={() => setCalendarOpen((v) => !v)}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/10 bg-[#161d26] px-2.5 py-1.5 text-xs font-semibold text-[#eef2f6] transition hover:border-[#38bdf8]"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              className="h-3.5 w-3.5 text-[#7d8b9e]"
+            >
+              <rect x="2" y="3" width="12" height="11" rx="2" />
+              <line x1="2" y1="6.5" x2="14" y2="6.5" />
+              <line x1="5" y1="1.5" x2="5" y2="4" />
+              <line x1="11" y1="1.5" x2="11" y2="4" />
+            </svg>
+            <span>{t.today.openCalendar}</span>
+          </button>
+        </div>
+
+        <CalendarPopover
+          open={calendarOpen}
+          selectedDate={selectedDate}
+          todayIso={localTodayIso}
+          localeTag={localeTag}
+          highlightedWeekDates={weekDates}
+          anchorRef={calendarBtnRef}
+          onSelectDate={(iso) => selectDateWithDirection(iso)}
+          onClose={() => setCalendarOpen(false)}
+        />
+      </section>
+
       {/* KPI Strip */}
-      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <section className="grid gap-3 sm:grid-cols-3">
         <div className="glass-surface rounded-2xl p-4">
           <div className="text-xs font-medium text-[#7d8b9e]">
             {t.kpi.weeklyRate} ({summary.weekId})
@@ -580,61 +886,6 @@ export function TodayView() {
             </span>
           </div>
         </div>
-
-        <div className="glass-surface relative rounded-2xl p-4">
-          <div className="text-xs font-medium text-[#7d8b9e]">
-            {t.kpi.dateNav}
-          </div>
-          <div className="mt-1.5 flex items-center justify-between gap-1.5">
-            <button
-              type="button"
-              aria-label={t.today.prevDay}
-              onClick={() =>
-                selectDateWithDirection(shiftIsoDate(selectedDate, -1))
-              }
-              className="cursor-pointer rounded-lg border border-white/10 bg-[#161d26] px-2.5 py-1 text-xs font-semibold text-[#eef2f6] hover:border-[#38bdf8]"
-            >
-              ←
-            </button>
-            <button
-              ref={calendarBtnRef}
-              type="button"
-              aria-label={t.today.openCalendar}
-              onClick={() => setCalendarOpen((v) => !v)}
-              className="flex-1 cursor-pointer truncate rounded-lg border border-white/10 bg-[#161d26] px-2.5 py-1 text-center text-xs font-semibold text-[#eef2f6] hover:border-[#38bdf8]"
-            >
-              {formatHumanIsoDate(selectedDate, localeTag)}
-            </button>
-            <button
-              type="button"
-              aria-label={t.today.nextDay}
-              onClick={() =>
-                selectDateWithDirection(shiftIsoDate(selectedDate, 1))
-              }
-              className="cursor-pointer rounded-lg border border-white/10 bg-[#161d26] px-2.5 py-1 text-xs font-semibold text-[#eef2f6] hover:border-[#38bdf8]"
-            >
-              →
-            </button>
-          </div>
-          {selectedDate !== localTodayIso && (
-            <button
-              type="button"
-              onClick={() => selectDateWithDirection(localTodayIso, true)}
-              className="mt-2 w-full cursor-pointer rounded-lg border border-[#38bdf8]/40 bg-[#38bdf8]/12 py-0.5 text-[11px] font-semibold text-[#38bdf8] hover:bg-[#38bdf8]/20"
-            >
-              {t.common.todayBtn}
-            </button>
-          )}
-          <CalendarPopover
-            open={calendarOpen}
-            selectedDate={selectedDate}
-            todayIso={localTodayIso}
-            localeTag={localeTag}
-            anchorRef={calendarBtnRef}
-            onSelectDate={(iso) => selectDateWithDirection(iso)}
-            onClose={() => setCalendarOpen(false)}
-          />
-        </div>
       </section>
 
       <div
@@ -647,12 +898,38 @@ export function TodayView() {
               : ""
         }`}
       >
+        {!isTodaySelected && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#f59e0b]/45 bg-[#f59e0b]/12 px-4 py-3 text-xs text-[#fde68a]"
+          >
+            <span className="font-semibold">
+              {selectedDate > localTodayIso
+                ? t.today.futureBannerPrefix
+                : t.today.retroactiveBannerPrefix}
+              : {activeDateHuman} ({selectedDate})
+            </span>
+            <button
+              type="button"
+              onClick={() => selectDateWithDirection(localTodayIso, true)}
+              className="cursor-pointer rounded-lg border border-[#38bdf8]/50 bg-[#38bdf8]/20 px-3 py-1 font-semibold text-[#bae6fd] transition hover:bg-[#38bdf8]/30"
+            >
+              {t.today.backToTodayBtn}
+            </button>
+          </div>
+        )}
+
         {/* Habits Header */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-bold text-[#eef2f6]">
-              {t.today.title}
-            </h2>
+            <div className="flex flex-wrap items-baseline gap-2">
+              <h2 className="text-base font-bold text-[#eef2f6]">
+                {t.today.title}
+              </h2>
+              <span className="text-sm font-semibold text-[#38bdf8]">
+                {activeDateLead}
+              </span>
+            </div>
             <p
               className={`font-mono text-xs text-[#7d8b9e] transition-opacity ${
                 dailyQuery.isFetching ? "opacity-60" : ""
@@ -695,8 +972,11 @@ export function TodayView() {
                     const showDetails = Boolean(expandedDetails[habit.id]);
                     const showNoteEditor = Boolean(expandedNotes[draftKey]);
                     const isMenuOpen = openMenuId === habit.id;
+                    const hasOpenPopover =
+                      isMenuOpen || openDayPopover?.habitId === habit.id;
+                    const editableNote = resolveHabitEditableNote(habit);
                     const hasNoteOrDuration =
-                      habit.todayNote.trim().length > 0 ||
+                      editableNote.trim().length > 0 ||
                       habit.todayDurationMin !== null;
                     const habitActionDisabled =
                       logDailyMutation.isPending ||
@@ -706,47 +986,30 @@ export function TodayView() {
                       <article
                         key={habit.id}
                         className={`glass-surface relative rounded-2xl border-l-4 p-4 ${priorityColor(objective.priority)} ${
-                          isMenuOpen ? "z-20" : ""
+                          hasOpenPopover ? "z-50" : ""
                         }`}
                       >
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-mono text-[11px] text-[#7d8b9e]">
-                                {habit.id}
-                              </span>
-                              <h4 className="text-sm font-bold text-[#eef2f6]">
+                              <h4 className="text-[15px] font-bold text-[#eef2f6]">
                                 {habit.name}
                               </h4>
-                              <span className="rounded-md border border-white/10 bg-[#161d26] px-2 py-0.5 font-mono text-[11px] text-[#7d8b9e]">
-                                {habit.parent_kr}
-                              </span>
-                              <span className="text-xs text-[#7d8b9e]">
-                                {habit.weekly_target_days}
-                                {t.today.targetPerWeek}
-                              </span>
                               {habit.streak > 0 && (
                                 <span className="rounded-md border border-[#22c55e]/40 bg-[#22c55e]/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#86efac]">
                                   {habit.streak} {t.today.streakDays}
                                 </span>
                               )}
-                            </div>
-
-                            {/* 7-day dots */}
-                            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                              {habit.weekDays.map((st, idx) => {
-                                const dayCode =
-                                  WEEKDAY_CODES[idx] ?? `DAY-${idx}`;
-                                return (
-                                  <span
-                                    key={dayCode}
-                                    title={`${dayLabels[idx] ?? dayCode}: ${st ?? "-"}`}
-                                    className={`inline-flex h-6 min-w-7 items-center justify-center rounded-md border px-1 text-[10px] font-semibold ${dotTone(st)}`}
-                                  >
-                                    {dayLabels[idx] ?? dayCode}
-                                  </span>
-                                );
-                              })}
+                              <span className="text-xs text-[#7d8b9e]">
+                                {habit.weekly_target_days}
+                                {t.today.targetPerWeek}
+                              </span>
+                              <span className="border-0 font-mono text-[11px] text-[#7d8b9e]/65">
+                                {habit.parent_kr}
+                              </span>
+                              <span className="font-mono text-[10px] text-[#7d8b9e]/75 opacity-65">
+                                {habit.id}
+                              </span>
                             </div>
                           </div>
 
@@ -754,13 +1017,14 @@ export function TodayView() {
                           <div className="flex flex-wrap items-center gap-1.5">
                             <button
                               type="button"
+                              aria-expanded={showDetails}
                               onClick={() =>
                                 setExpandedDetails((prev) => ({
                                   ...prev,
                                   [habit.id]: !prev[habit.id],
                                 }))
                               }
-                              className="cursor-pointer rounded-lg border border-white/10 bg-[#161d26] px-2.5 py-1 text-[11px] text-[#7d8b9e] hover:border-white/25 hover:text-white"
+                              className="cursor-pointer rounded-lg border-0 bg-transparent px-2 py-1 text-[11px] font-medium text-[#7d8b9e]/80 transition hover:bg-white/5 hover:text-[#eef2f6]"
                             >
                               {t.today.detailsToggle}
                             </button>
@@ -771,7 +1035,7 @@ export function TodayView() {
                                 if (!showNoteEditor) {
                                   setNoteDrafts((prev) => ({
                                     ...prev,
-                                    [draftKey]: habit.todayNote,
+                                    [draftKey]: editableNote,
                                   }));
                                   setDurationDrafts((prev) => ({
                                     ...prev,
@@ -804,11 +1068,12 @@ export function TodayView() {
                                 aria-label={t.today.habitOptions}
                                 aria-haspopup="menu"
                                 aria-expanded={isMenuOpen}
-                                onClick={() =>
+                                onClick={() => {
+                                  setOpenDayPopover(null);
                                   setOpenMenuId((prev) =>
                                     prev === habit.id ? null : habit.id,
-                                  )
-                                }
+                                  );
+                                }}
                                 className="kebab-btn"
                               >
                                 ⋮
@@ -841,6 +1106,153 @@ export function TodayView() {
                               )}
                             </div>
                           </div>
+                        </div>
+
+                        {/* 7-day interactive weekday popover strip (full-width row) */}
+                        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                          {habit.weekDays.map((st, idx) => {
+                            const dayCode = WEEKDAY_CODES[idx] ?? `DAY-${idx}`;
+                            const dayLabel = dayLabels[idx] ?? dayCode;
+                            const fullDayName = fullDayNames[idx] ?? dayLabel;
+                            const dayDate = weekDates[idx];
+                            if (!dayDate) {
+                              return (
+                                <span
+                                  key={dayCode}
+                                  className={`inline-flex h-6 min-w-7 items-center justify-center rounded-md border px-1 text-[10px] font-semibold ${dotTone(st)}`}
+                                >
+                                  {dayLabel}
+                                </span>
+                              );
+                            }
+                            const isThisDayPopoverOpen =
+                              openDayPopover?.habitId === habit.id &&
+                              openDayPopover.dayIndex === idx;
+                            const isSelectedDay = dayDate === selectedDate;
+                            const isFutureDay =
+                              dayDate > localTodayIso && st === null;
+                            const align = resolveDayPopoverAlignment(idx);
+                            const statusLabel =
+                              st === "FULL"
+                                ? t.today.fullBtn
+                                : st === "MVE"
+                                  ? t.today.mveBtn
+                                  : st === "MISSED"
+                                    ? t.today.missedBtn
+                                    : t.common.none;
+
+                            return (
+                              <div
+                                key={dayCode}
+                                ref={
+                                  isThisDayPopoverOpen
+                                    ? openDayPopoverWrapRef
+                                    : null
+                                }
+                                className="relative"
+                              >
+                                <button
+                                  ref={
+                                    isThisDayPopoverOpen
+                                      ? openDayTriggerRef
+                                      : null
+                                  }
+                                  type="button"
+                                  disabled={habitActionDisabled}
+                                  aria-haspopup="dialog"
+                                  aria-expanded={isThisDayPopoverOpen}
+                                  aria-label={`${fullDayName} (${dayDate}) — ${statusLabel}`}
+                                  title={`${fullDayName} (${dayDate}): ${statusLabel}`}
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    setOpenDayPopover((prev) =>
+                                      prev?.habitId === habit.id &&
+                                      prev.dayIndex === idx
+                                        ? null
+                                        : {
+                                            habitId: habit.id,
+                                            dayIndex: idx,
+                                          },
+                                    );
+                                  }}
+                                  className={`inline-flex h-6 min-w-7 cursor-pointer items-center justify-center rounded-md border px-1 text-[10px] font-semibold transition hover:border-[#38bdf8]/70 disabled:cursor-not-allowed disabled:opacity-50 ${dotTone(st)} ${
+                                    isSelectedDay
+                                      ? "ring-1 ring-[#38bdf8] ring-offset-1 ring-offset-[#11161d]"
+                                      : isFutureDay
+                                        ? "opacity-75"
+                                        : ""
+                                  }`}
+                                >
+                                  {dayLabel}
+                                </button>
+                                {isThisDayPopoverOpen && (
+                                  <div
+                                    ref={popoverDialogRef}
+                                    role="dialog"
+                                    data-weekday-popover="true"
+                                    aria-label={`${t.today.selectWeekdayStatus}: ${fullDayName} (${dayDate})`}
+                                    style={
+                                      popoverShiftPx !== 0
+                                        ? {
+                                            transform: `translateX(${popoverShiftPx}px)`,
+                                          }
+                                        : undefined
+                                    }
+                                    className={`absolute top-[calc(100%+6px)] z-50 flex w-max items-center gap-1 rounded-xl border border-white/15 bg-[#141a23]/95 p-1.5 shadow-2xl backdrop-blur-xl ${
+                                      align === "right" ? "right-0" : "left-0"
+                                    }`}
+                                  >
+                                    {(
+                                      [
+                                        {
+                                          status: "FULL" as const,
+                                          label: t.today.fullBtn,
+                                          tone:
+                                            st === "FULL"
+                                              ? "border-[#22c55e] bg-[#22c55e]/25 text-[#86efac]"
+                                              : "border-white/10 bg-[#161d26] text-[#eef2f6] hover:border-[#22c55e]/60",
+                                        },
+                                        {
+                                          status: "MVE" as const,
+                                          label: t.today.mveBtn,
+                                          tone:
+                                            st === "MVE"
+                                              ? "border-[#f59e0b] bg-[#f59e0b]/25 text-[#fde68a]"
+                                              : "border-white/10 bg-[#161d26] text-[#eef2f6] hover:border-[#f59e0b]/60",
+                                        },
+                                        {
+                                          status: "MISSED" as const,
+                                          label: t.today.missedBtn,
+                                          tone:
+                                            st === "MISSED"
+                                              ? "border-[#ef4444] bg-[#ef4444]/25 text-[#fca5a5]"
+                                              : "border-white/10 bg-[#161d26] text-[#7d8b9e] hover:border-[#ef4444]/60 hover:text-white",
+                                        },
+                                      ] as const
+                                    ).map((opt) => (
+                                      <button
+                                        key={opt.status}
+                                        type="button"
+                                        disabled={habitActionDisabled}
+                                        aria-pressed={st === opt.status}
+                                        onClick={() =>
+                                          void handlePopoverLogHabit(
+                                            habit,
+                                            idx,
+                                            dayDate,
+                                            opt.status,
+                                          )
+                                        }
+                                        className={`cursor-pointer rounded-lg border px-2 py-1 text-[11px] font-semibold transition disabled:opacity-50 ${opt.tone}`}
+                                      >
+                                        {opt.label}
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
                         </div>
 
                         {/* Execution status buttons */}
@@ -1054,7 +1466,9 @@ export function TodayView() {
                                     <input
                                       type="text"
                                       maxLength={500}
-                                      value={noteDrafts[draftKey] ?? ""}
+                                      value={
+                                        noteDrafts[draftKey] ?? editableNote
+                                      }
                                       onChange={(e) =>
                                         setNoteDrafts((prev) => ({
                                           ...prev,
@@ -1103,11 +1517,11 @@ export function TodayView() {
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-[11px] text-[#7d8b9e]">
-                      {ag.id}
-                    </span>
                     <span className="text-sm font-semibold text-[#eef2f6]">
                       {ag.target}
+                    </span>
+                    <span className="font-mono text-[10px] text-[#7d8b9e] opacity-60">
+                      {ag.id}
                     </span>
                   </div>
                   <p className="text-xs text-[#7d8b9e]">{ag.rule}</p>

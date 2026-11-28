@@ -17,6 +17,8 @@ export interface BaseCopy {
   nav: {
     login: string;
     invites: string;
+    systemPlan: string;
+    systemPlanMenu: string;
     logout: string;
     preferences: string;
     editPreferences: string;
@@ -37,6 +39,8 @@ export const BASE_I18N: Record<Locale, BaseCopy> = {
     nav: {
       login: "Anmelden",
       invites: "System",
+      systemPlan: "System / Plan",
+      systemPlanMenu: "System- & Planungsmenü",
       logout: "Abmelden",
       preferences: "Einstellungen",
       editPreferences: "Profil & Einstellungen öffnen",
@@ -56,6 +60,8 @@ export const BASE_I18N: Record<Locale, BaseCopy> = {
     nav: {
       login: "Sign In",
       invites: "System",
+      systemPlan: "System / Plan",
+      systemPlanMenu: "System & Plan menu",
       logout: "Sign Out",
       preferences: "Preferences",
       editPreferences: "Open profile & preferences",
@@ -75,6 +81,8 @@ export const BASE_I18N: Record<Locale, BaseCopy> = {
     nav: {
       login: "Iniciar Sesión",
       invites: "Sistema",
+      systemPlan: "Sistema / Plan",
+      systemPlanMenu: "Menú de Sistema y Plan",
       logout: "Cerrar sesión",
       preferences: "Preferencias",
       editPreferences: "Abrir perfil y preferencias",

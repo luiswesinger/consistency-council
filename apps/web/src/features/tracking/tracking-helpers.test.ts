@@ -11,8 +11,10 @@ import {
 } from "@coherence/contracts";
 import { describe, expect, it } from "vitest";
 import {
+  areReviewDiagnosticsValid,
   buildDuplicateBlockDraft,
   buildTodayDraftKey,
+  buildWeekdayPopoverLogPayload,
   CAL_END_MIN,
   CAL_START_MIN,
   compareKrId,
@@ -20,26 +22,37 @@ import {
   computeMveSharePct,
   computeNowLineTopPx,
   computePatchEmpiricalDelta,
+  computePopoverViewportShiftPx,
   computeResizedEndMin,
   computeScheduleAdvisories,
+  computeWeeklyReviewStepStatuses,
   computeWeeklyScheduledLoad,
+  countValidReviewDiagnostics,
   currentIsoWeekId,
   findHabitDependencies,
   findKrDependencies,
+  formatHumanIsoDate,
   getDayLockState,
+  getHabitsNeedingDebug,
   getIsoWeekDates,
+  getWeekPatches,
   minToTime,
   nextAvailableId,
   nextAvailableKrId,
   PX_PER_HOUR,
   parseImportJsonText,
   resolveBlockDayStatus,
+  resolveDayPopoverAlignment,
+  resolveHabitEditableNote,
   resolveLocalMinutesOfDay,
   resolveLocalTodayIso,
+  resolveNextReviewStep,
+  resolvePrevReviewStep,
   resolveWeekAnchorDate,
   shiftIsoDate,
   shiftIsoWeekId,
   snap15,
+  sortPatchesDescending,
   timeToMin,
   validateSchedulePlacement,
 } from "./tracking-helpers.js";
@@ -634,6 +647,7 @@ describe("tracking-helpers", () => {
           todayStatus: "MISSED",
           todayDurationMin: null,
           todayNote: "",
+          todayIsAutoMissed: false,
           streak: 0,
           weekDays: ["MISSED", null, null, null, null, null, null],
         },
@@ -650,6 +664,7 @@ describe("tracking-helpers", () => {
           todayStatus: "FULL",
           todayDurationMin: 45,
           todayNote: "",
+          todayIsAutoMissed: false,
           streak: 3,
           weekDays: ["FULL", "MVE", null, null, null, null, null],
         },
@@ -705,6 +720,325 @@ describe("tracking-helpers", () => {
       for (const locale of LocaleSchema.options satisfies readonly Locale[]) {
         expect(getTrackingCopy(locale)).toEqual(TRACKING_DICT[locale]);
       }
+    });
+  });
+
+  describe("M3 R2-web & R4 Today helpers", () => {
+    const baseHabit: HabitDailyItem = {
+      id: "HAB-01",
+      name: "Deep Work",
+      parent_kr: "KR 1.1",
+      trigger: "08:00",
+      action: "Focus block",
+      duration_min: 45,
+      mve: "15m",
+      weekly_target_days: 5,
+      friction_design: "Phone away",
+      todayStatus: "FULL",
+      todayDurationMin: 45,
+      todayNote: "",
+      todayIsAutoMissed: false,
+      streak: 3,
+      weekDays: ["FULL", null, "MVE", null, null, null, null],
+    };
+
+    it("resolveHabitEditableNote clears auto-missed and legacy auto-missed notes while preserving manual notes", () => {
+      expect(
+        resolveHabitEditableNote({
+          todayIsAutoMissed: true,
+          todayNote: "auto-missed",
+          todayStatus: "MISSED",
+        }),
+      ).toBe("");
+      expect(
+        resolveHabitEditableNote({
+          todayIsAutoMissed: false,
+          todayNote: "auto-missed",
+          todayStatus: "MISSED",
+        }),
+      ).toBe("");
+      expect(
+        resolveHabitEditableNote({
+          todayIsAutoMissed: false,
+          todayNote: "auto-missed",
+          todayStatus: "FULL",
+        }),
+      ).toBe("auto-missed");
+      expect(
+        resolveHabitEditableNote({
+          todayIsAutoMissed: false,
+          todayNote: "Krank gewesen",
+          todayStatus: "MISSED",
+        }),
+      ).toBe("Krank gewesen");
+      expect(
+        resolveHabitEditableNote({
+          todayIsAutoMissed: false,
+          todayNote: "",
+          todayStatus: null,
+        }),
+      ).toBe("");
+    });
+
+    it("resolveDayPopoverAlignment aligns Mon-Thu left and Fri-Sun right", () => {
+      expect(resolveDayPopoverAlignment(0)).toBe("left");
+      expect(resolveDayPopoverAlignment(3)).toBe("left");
+      expect(resolveDayPopoverAlignment(4)).toBe("right");
+      expect(resolveDayPopoverAlignment(6)).toBe("right");
+    });
+
+    it("computePopoverViewportShiftPx clamps left overflow, right overflow, wide popovers, and returns 0 when in bounds", () => {
+      // Left overflow on 390px mobile (e.g. -104.6 -> shift right by 112.6 to land at margin 8)
+      expect(computePopoverViewportShiftPx(-104.6, 61, 390, 8)).toBeCloseTo(
+        112.6,
+        5,
+      );
+      // Right overflow on 390px mobile (e.g. right=450 -> shift left by -68 to land at 382)
+      expect(computePopoverViewportShiftPx(290, 450, 390, 8)).toBe(-68);
+      // Popover wider than (viewportWidth - 2 * marginPx): pins left edge at marginPx
+      expect(computePopoverViewportShiftPx(-20, 380, 390, 8)).toBe(28);
+      // Already within bounds -> 0
+      expect(computePopoverViewportShiftPx(40, 210, 390, 8)).toBe(0);
+      expect(computePopoverViewportShiftPx(8, 382, 390, 8)).toBe(0);
+    });
+
+    it("buildWeekdayPopoverLogPayload omits note for other weekdays and handles durationMin accurately", () => {
+      const unloggedDay = buildWeekdayPopoverLogPayload({
+        habit: baseHabit,
+        dayIndex: 1,
+        targetDate: "2026-03-10",
+        selectedDate: "2026-03-11",
+        status: "FULL",
+      });
+      expect(unloggedDay).toEqual({
+        logDate: "2026-03-10",
+        habitId: "HAB-01",
+        status: "FULL",
+        durationMin: 45,
+      });
+      expect("note" in unloggedDay).toBe(false);
+
+      const existingLoggedDay = buildWeekdayPopoverLogPayload({
+        habit: baseHabit,
+        dayIndex: 2,
+        targetDate: "2026-03-11",
+        selectedDate: "2026-03-12",
+        status: "FULL",
+      });
+      expect(existingLoggedDay).toEqual({
+        logDate: "2026-03-11",
+        habitId: "HAB-01",
+        status: "FULL",
+      });
+      expect("note" in existingLoggedDay).toBe(false);
+      expect("durationMin" in existingLoggedDay).toBe(false);
+
+      const missedOtherDay = buildWeekdayPopoverLogPayload({
+        habit: baseHabit,
+        dayIndex: 0,
+        targetDate: "2026-03-09",
+        selectedDate: "2026-03-11",
+        status: "MISSED",
+      });
+      expect(missedOtherDay).toEqual({
+        logDate: "2026-03-09",
+        habitId: "HAB-01",
+        status: "MISSED",
+        durationMin: null,
+      });
+      expect("note" in missedOtherDay).toBe(false);
+
+      const sameSelectedAutoMissed = buildWeekdayPopoverLogPayload({
+        habit: {
+          ...baseHabit,
+          todayStatus: "MISSED",
+          todayDurationMin: null,
+          todayNote: "auto-missed",
+          todayIsAutoMissed: true,
+        },
+        dayIndex: 2,
+        targetDate: "2026-03-11",
+        selectedDate: "2026-03-11",
+        status: "MVE",
+      });
+      expect(sameSelectedAutoMissed).toEqual({
+        logDate: "2026-03-11",
+        habitId: "HAB-01",
+        status: "MVE",
+        note: "",
+        durationMin: 45,
+      });
+
+      const missedOtherDayOverrideToFull = buildWeekdayPopoverLogPayload({
+        habit: {
+          ...baseHabit,
+          weekDays: ["MISSED", "MISSED", null, null, null, null, null],
+        },
+        dayIndex: 1,
+        targetDate: "2026-03-10",
+        selectedDate: "2026-03-11",
+        status: "FULL",
+      });
+      expect(missedOtherDayOverrideToFull).toEqual({
+        logDate: "2026-03-10",
+        habitId: "HAB-01",
+        status: "FULL",
+        durationMin: 45,
+      });
+      expect("note" in missedOtherDayOverrideToFull).toBe(false);
+    });
+
+    it("handles Monday yesterday cross-week shift and human date formatting", () => {
+      const monday = "2026-03-09";
+      const sundayYesterday = shiftIsoDate(monday, -1);
+      expect(sundayYesterday).toBe("2026-03-08");
+      expect(currentIsoWeekId(sundayYesterday)).toBe("2026-W10");
+      expect(getIsoWeekDates("2026-W11").includes(sundayYesterday)).toBe(false);
+
+      expect(formatHumanIsoDate("2026-03-11", "de-DE")).toContain("11");
+      expect(formatHumanIsoDate("2026-03-11", "en-US")).toContain("11");
+      expect(formatHumanIsoDate("2026-03-11", "es-ES")).toContain("11");
+    });
+  });
+
+  describe("M3 R5b WeeklyReview wizard helpers", () => {
+    const sampleRates: WeeklySummary["habitRates"] = [
+      {
+        habitId: "HAB-01",
+        name: "Focus",
+        parentKr: "KR 1.1",
+        completedCount: 4,
+        fullCount: 4,
+        mveCount: 0,
+        targetDays: 5,
+        ratePct: 80,
+        needsDebug: false,
+      },
+      {
+        habitId: "HAB-02",
+        name: "Walk",
+        parentKr: "KR 1.2",
+        completedCount: 2,
+        fullCount: 1,
+        mveCount: 1,
+        targetDays: 5,
+        ratePct: 40,
+        needsDebug: true,
+      },
+      {
+        habitId: "HAB-03",
+        name: "Reading",
+        parentKr: "KR 2.1",
+        completedCount: 3,
+        fullCount: 3,
+        mveCount: 0,
+        targetDays: 5,
+        ratePct: 70,
+        needsDebug: false,
+      },
+    ];
+
+    it("filters habits needing debug strictly below 70% and validates 5-char patches", () => {
+      const needing = getHabitsNeedingDebug(sampleRates);
+      expect(needing.map((h) => h.habitId)).toEqual(["HAB-02"]);
+
+      expect(countValidReviewDiagnostics(needing, {})).toBe(0);
+      expect(
+        areReviewDiagnosticsValid(needing, {
+          "HAB-02": { rootCause: "FRICTION", systemPatch: "  abcd  " },
+        }),
+      ).toBe(false);
+      expect(
+        areReviewDiagnosticsValid(needing, {
+          "HAB-02": { rootCause: "FRICTION", systemPatch: "abcde" },
+        }),
+      ).toBe(true);
+      expect(areReviewDiagnosticsValid([], {})).toBe(true);
+    });
+
+    it("computes step statuses and navigates linearly 1 <-> 2 <-> 3 <-> 4 even when all habits >= 70%", () => {
+      expect(resolveNextReviewStep(1, 0)).toBe(2);
+      expect(resolveNextReviewStep(1, 2)).toBe(2);
+      expect(resolveNextReviewStep(2, 0)).toBe(3);
+      expect(resolveNextReviewStep(2, 2)).toBe(3);
+      expect(resolveNextReviewStep(3, 0)).toBe(4);
+      expect(resolveNextReviewStep(3, 2)).toBe(4);
+      expect(resolveNextReviewStep(4, 0)).toBe(4);
+      expect(resolvePrevReviewStep(4, 0)).toBe(3);
+      expect(resolvePrevReviewStep(3, 0)).toBe(2);
+      expect(resolvePrevReviewStep(3, 1)).toBe(2);
+      expect(resolvePrevReviewStep(2, 0)).toBe(1);
+      expect(resolvePrevReviewStep(1, 0)).toBe(1);
+
+      expect(
+        computeWeeklyReviewStepStatuses({
+          activeStep: 3,
+          habitsNeedingDebugCount: 1,
+          allDiagnosticsValid: false,
+          hasSavedReview: false,
+        }),
+      ).toEqual({
+        1: "done",
+        2: "attention",
+        3: "active",
+        4: "pending",
+      });
+
+      expect(
+        computeWeeklyReviewStepStatuses({
+          activeStep: 4,
+          habitsNeedingDebugCount: 1,
+          allDiagnosticsValid: true,
+          hasSavedReview: true,
+        }),
+      ).toEqual({
+        1: "done",
+        2: "done",
+        3: "done",
+        4: "active",
+      });
+    });
+
+    it("sorts patches descending and filters patches for the selected week", () => {
+      const patches: SystemPatchItem[] = [
+        {
+          id: 1,
+          weekId: "2026-W10",
+          habitId: "HAB-01",
+          rootCause: "FRICTION",
+          systemPatch: "Earlier patch",
+          status: "VERIFIED",
+          createdAt: "2026-03-08T10:00:00Z",
+          updatedAt: "2026-03-08T10:00:00Z",
+        },
+        {
+          id: 3,
+          weekId: "2026-W11",
+          habitId: "HAB-02",
+          rootCause: "ENERGY_COLLISION",
+          systemPatch: "Newest patch",
+          status: "OPEN",
+          createdAt: "2026-03-15T10:00:00Z",
+          updatedAt: "2026-03-15T10:00:00Z",
+        },
+        {
+          id: 2,
+          weekId: "2026-W11",
+          habitId: "HAB-03",
+          rootCause: "GOAL_CONFLICT",
+          systemPatch: "Second patch",
+          status: "APPLIED",
+          createdAt: "2026-03-15T09:00:00Z",
+          updatedAt: "2026-03-15T09:00:00Z",
+        },
+      ];
+      expect(sortPatchesDescending(patches).map((p) => p.id)).toEqual([
+        3, 2, 1,
+      ]);
+      expect(getWeekPatches(patches, "2026-W11").map((p) => p.id)).toEqual([
+        3, 2,
+      ]);
+      expect(getWeekPatches(patches, "2026-W12")).toEqual([]);
     });
   });
 });
