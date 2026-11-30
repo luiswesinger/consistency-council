@@ -208,6 +208,7 @@ describe("Cross-module full-stack lifecycle (Auth + Tracking + Analytics)", () =
       const annaCookie = extractCookie(regRes);
 
       // 5. Anna logs her own habit and verifies strict isolation from Luis
+      const annaLogDate = new Date().toISOString().slice(0, 10);
       const annaLogRes = await app.request("/api/daily/log", {
         method: "POST",
         headers: {
@@ -215,7 +216,7 @@ describe("Cross-module full-stack lifecycle (Auth + Tracking + Analytics)", () =
           Cookie: annaCookie,
         },
         body: JSON.stringify({
-          logDate: "2026-01-15",
+          logDate: annaLogDate,
           habitId: "HAB-02",
           status: "FULL",
           durationMin: 20,
@@ -223,9 +224,12 @@ describe("Cross-module full-stack lifecycle (Auth + Tracking + Analytics)", () =
       });
       expect(annaLogRes.status).toBe(200);
 
-      const annaDailyRes = await app.request("/api/daily?logDate=2026-01-15", {
-        headers: { Cookie: annaCookie },
-      });
+      const annaDailyRes = await app.request(
+        `/api/daily?logDate=${encodeURIComponent(annaLogDate)}`,
+        {
+          headers: { Cookie: annaCookie },
+        },
+      );
       expect(annaDailyRes.status).toBe(200);
       const annaDaily = (await annaDailyRes.json()) as GetDailyResponse;
       expect(annaDaily.habits.find((h) => h.id === "HAB-02")?.todayStatus).toBe(
@@ -233,7 +237,7 @@ describe("Cross-module full-stack lifecycle (Auth + Tracking + Analytics)", () =
       );
 
       const annaOverviewRes = await app.request(
-        "/api/analytics/overview?refDate=2026-01-15",
+        `/api/analytics/overview?refDate=${encodeURIComponent(annaLogDate)}`,
         { headers: { Cookie: annaCookie } },
       );
       expect(annaOverviewRes.status).toBe(200);
@@ -307,7 +311,7 @@ describe("Cross-module full-stack lifecycle (Auth + Tracking + Analytics)", () =
       expect(annaExport.exportVersion).toBe("2.0");
       expect(
         annaExport.dailyLogs.some(
-          (l) => l.logDate === "2026-01-15" && l.habitId === "HAB-02",
+          (l) => l.logDate === annaLogDate && l.habitId === "HAB-02",
         ),
       ).toBe(true);
     } finally {

@@ -1,4 +1,5 @@
 import {
+  type AntiGoal,
   type AtomicHabit,
   BlockCategorySchema,
   type DayOfWeek,
@@ -411,9 +412,14 @@ export function HabitModal({
   const [parentKr, setParentKr] = useState(initialHabit.parent_kr);
   const [trigger, setTrigger] = useState(initialHabit.trigger);
   const [action, setAction] = useState(initialHabit.action);
-  const [durationMin, setDurationMin] = useState(initialHabit.duration_min);
+  const [trackDuration, setTrackDuration] = useState(
+    initialHabit.duration_min > 0,
+  );
+  const [durationMin, setDurationMin] = useState(
+    initialHabit.duration_min > 0 ? initialHabit.duration_min : 20,
+  );
   const [durationDraft, setDurationDraft] = useState(
-    String(initialHabit.duration_min),
+    String(initialHabit.duration_min > 0 ? initialHabit.duration_min : 20),
   );
   const [mve, setMve] = useState(initialHabit.mve);
   const [weeklyTargetDays, setWeeklyTargetDays] = useState(
@@ -429,8 +435,10 @@ export function HabitModal({
       setParentKr(initialHabit.parent_kr);
       setTrigger(initialHabit.trigger);
       setAction(initialHabit.action);
-      setDurationMin(initialHabit.duration_min);
-      setDurationDraft(String(initialHabit.duration_min));
+      const hasDuration = initialHabit.duration_min > 0;
+      setTrackDuration(hasDuration);
+      setDurationMin(hasDuration ? initialHabit.duration_min : 20);
+      setDurationDraft(String(hasDuration ? initialHabit.duration_min : 20));
       setMve(initialHabit.mve);
       setWeeklyTargetDays(initialHabit.weekly_target_days);
       setFrictionDesign(initialHabit.friction_design);
@@ -442,6 +450,12 @@ export function HabitModal({
     [keyResults],
   );
 
+  const hasAdvancedValues =
+    trigger.trim().length > 0 ||
+    action.trim().length > 0 ||
+    mve.trim().length > 0 ||
+    frictionDesign.trim().length > 0;
+
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
     onSave({
@@ -450,7 +464,9 @@ export function HabitModal({
       parent_kr: parentKr,
       trigger: trigger.trim(),
       action: action.trim(),
-      duration_min: Math.max(1, Math.min(480, Math.round(durationMin))),
+      duration_min: trackDuration
+        ? Math.max(1, Math.min(480, Math.round(durationMin)))
+        : 0,
       mve: mve.trim(),
       weekly_target_days: Math.max(
         1,
@@ -486,120 +502,6 @@ export function HabitModal({
           />
         </label>
 
-        <label className="grid min-w-0 gap-1 text-xs text-muted">
-          {t.modals.parentKrLabel}
-          <select
-            value={parentKr}
-            onChange={(e) => setParentKr(e.target.value)}
-            className="w-full min-w-0 max-w-full truncate rounded-xl border border-border-subtle bg-surface-elevated px-2.5 py-2 text-sm text-text outline-none focus:border-accent"
-          >
-            {sortedKrs.map((kr) => (
-              <option key={kr.id} value={kr.id}>
-                {kr.id} — {kr.title}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className="grid min-w-0 gap-1 text-xs text-muted">
-          {t.modals.habitTriggerLabel}
-          <input
-            type="text"
-            required
-            minLength={5}
-            maxLength={400}
-            value={trigger}
-            onChange={(e) => setTrigger(e.target.value)}
-            className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
-          />
-        </label>
-
-        <label className="grid min-w-0 gap-1 text-xs text-muted">
-          {t.modals.habitActionLabel}
-          <input
-            type="text"
-            required
-            minLength={5}
-            maxLength={400}
-            value={action}
-            onChange={(e) => setAction(e.target.value)}
-            className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
-          />
-        </label>
-
-        <div className="grid min-w-0 gap-2.5 rounded-xl border border-border-subtle bg-surface-elevated/70 p-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-muted">
-              {t.modals.habitDurationLabel}
-            </span>
-            <div className="flex items-center gap-1.5">
-              <input
-                type="number"
-                required
-                min={1}
-                max={480}
-                aria-label={t.modals.habitDurationLabel}
-                value={durationDraft}
-                onChange={(e) => {
-                  const raw = e.target.value;
-                  setDurationDraft(raw);
-                  const parsed = Number.parseInt(raw, 10);
-                  if (!Number.isNaN(parsed) && parsed >= 1 && parsed <= 480) {
-                    setDurationMin(parsed);
-                  }
-                }}
-                onBlur={() => {
-                  const parsed = Number.parseInt(durationDraft, 10);
-                  const clamped = Number.isNaN(parsed)
-                    ? durationMin
-                    : Math.max(1, Math.min(480, parsed));
-                  setDurationMin(clamped);
-                  setDurationDraft(String(clamped));
-                }}
-                className="no-spinner w-16 rounded-lg border border-border-subtle bg-bg px-2 py-1 text-right font-mono text-xs font-semibold text-accent outline-none focus:border-accent"
-              />
-              <span className="text-xs text-muted">
-                {t.modals.durationUnitShort}
-              </span>
-            </div>
-          </div>
-
-          <input
-            type="range"
-            min={5}
-            max={180}
-            step={5}
-            aria-label={t.modals.habitDurationLabel}
-            value={Math.min(180, Math.max(5, durationMin))}
-            onChange={(e) => {
-              const next = Number(e.target.value);
-              setDurationMin(next);
-              setDurationDraft(String(next));
-            }}
-            className="modern-slider"
-          />
-
-          <div className="flex flex-wrap gap-1.5">
-            {DURATION_PRESETS.map((preset) => (
-              <button
-                key={preset}
-                type="button"
-                onClick={() => {
-                  setDurationMin(preset);
-                  setDurationDraft(String(preset));
-                }}
-                className={`cursor-pointer rounded-lg border px-2 py-0.5 font-mono text-[11px] font-semibold transition ${
-                  durationMin === preset
-                    ? "border-accent bg-accent/20 text-accent"
-                    : "border-border-subtle bg-bg/70 text-muted hover:border-border-hover hover:text-text"
-                }`}
-              >
-                {preset}m
-              </button>
-            ))}
-          </div>
-        </div>
-
         <div className="grid min-w-0 gap-2 rounded-xl border border-border-subtle bg-surface-elevated/70 p-3">
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="font-medium text-muted">
@@ -629,28 +531,263 @@ export function HabitModal({
           </div>
         </div>
 
+        <div className="grid min-w-0 gap-2.5 rounded-xl border border-border-subtle bg-surface-elevated/70 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-muted">
+              <input
+                type="checkbox"
+                checked={trackDuration}
+                onChange={(e) => setTrackDuration(e.target.checked)}
+                className="h-4 w-4 accent-[var(--color-accent)]"
+              />
+              <span>{t.modals.habitDurationOptionalToggle}</span>
+            </label>
+            {trackDuration && (
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  max={480}
+                  aria-label={t.modals.habitDurationLabel}
+                  value={durationDraft}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setDurationDraft(raw);
+                    const parsed = Number.parseInt(raw, 10);
+                    if (!Number.isNaN(parsed) && parsed >= 1 && parsed <= 480) {
+                      setDurationMin(parsed);
+                    }
+                  }}
+                  onBlur={() => {
+                    const parsed = Number.parseInt(durationDraft, 10);
+                    const clamped = Number.isNaN(parsed)
+                      ? durationMin
+                      : Math.max(1, Math.min(480, parsed));
+                    setDurationMin(clamped);
+                    setDurationDraft(String(clamped));
+                  }}
+                  className="no-spinner w-16 rounded-lg border border-border-subtle bg-bg px-2 py-1 text-right font-mono text-xs font-semibold text-accent outline-none focus:border-accent"
+                />
+                <span className="text-xs text-muted">
+                  {t.modals.durationUnitShort}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {trackDuration && (
+            <>
+              <input
+                type="range"
+                min={5}
+                max={180}
+                step={5}
+                aria-label={t.modals.habitDurationLabel}
+                value={Math.min(180, Math.max(5, durationMin))}
+                onChange={(e) => {
+                  const next = Number(e.target.value);
+                  setDurationMin(next);
+                  setDurationDraft(String(next));
+                }}
+                className="modern-slider"
+              />
+
+              <div className="flex flex-wrap gap-1.5">
+                {DURATION_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => {
+                      setDurationMin(preset);
+                      setDurationDraft(String(preset));
+                    }}
+                    className={`cursor-pointer rounded-lg border px-2 py-0.5 font-mono text-[11px] font-semibold transition ${
+                      durationMin === preset
+                        ? "border-accent bg-accent/20 text-accent"
+                        : "border-border-subtle bg-bg/70 text-muted hover:border-border-hover hover:text-text"
+                    }`}
+                  >
+                    {preset}m
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+
+        <details
+          data-habit-advanced="true"
+          className="rounded-xl border border-border-subtle bg-surface-elevated/50 p-3"
+        >
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold text-text">
+            <span>{t.modals.habitAdvancedToggle}</span>
+            {hasAdvancedValues && (
+              <span
+                aria-hidden="true"
+                className="h-1.5 w-1.5 rounded-full bg-accent"
+              />
+            )}
+          </summary>
+
+          <div className="mt-3 grid min-w-0 gap-3 border-t border-border-subtle pt-3">
+            <label className="grid min-w-0 gap-1 text-xs text-muted">
+              {t.modals.parentKrLabel}
+              <select
+                value={parentKr}
+                onChange={(e) => setParentKr(e.target.value)}
+                className="w-full min-w-0 max-w-full truncate rounded-xl border border-border-subtle bg-surface-elevated px-2.5 py-2 text-sm text-text outline-none focus:border-accent"
+              >
+                {sortedKrs.map((kr) => (
+                  <option key={kr.id} value={kr.id}>
+                    {kr.id} — {kr.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="grid min-w-0 gap-1 text-xs text-muted">
+              {t.modals.habitMveLabel}
+              <input
+                type="text"
+                maxLength={300}
+                value={mve}
+                onChange={(e) => setMve(e.target.value)}
+                className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
+              />
+            </label>
+
+            <label className="grid min-w-0 gap-1 text-xs text-muted">
+              {t.modals.habitTriggerLabel}
+              <input
+                type="text"
+                maxLength={400}
+                value={trigger}
+                onChange={(e) => setTrigger(e.target.value)}
+                className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
+              />
+            </label>
+
+            <label className="grid min-w-0 gap-1 text-xs text-muted">
+              {t.modals.habitActionLabel}
+              <input
+                type="text"
+                maxLength={400}
+                value={action}
+                onChange={(e) => setAction(e.target.value)}
+                className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
+              />
+            </label>
+
+            <label className="grid min-w-0 gap-1 text-xs text-muted">
+              {t.modals.habitFrictionLabel}
+              <input
+                type="text"
+                maxLength={400}
+                value={frictionDesign}
+                onChange={(e) => setFrictionDesign(e.target.value)}
+                className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
+              />
+            </label>
+          </div>
+        </details>
+
+        <div className="mt-2 flex justify-end gap-2 border-t border-border-subtle pt-3">
+          <button
+            type="button"
+            onClick={onClose}
+            className="cursor-pointer rounded-xl border border-border-subtle bg-surface-elevated px-3.5 py-2 text-xs font-semibold text-muted hover:text-text"
+          >
+            {t.common.cancel}
+          </button>
+          <button
+            type="submit"
+            disabled={isSaving}
+            className="cursor-pointer rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition hover:brightness-110 disabled:opacity-50"
+          >
+            {isSaving ? t.common.saving : t.common.save}
+          </button>
+        </div>
+      </form>
+    </ModalShell>
+  );
+}
+
+export interface AntiGoalModalProps {
+  open: boolean;
+  mode: "add" | "edit";
+  initialAntiGoal: AntiGoal;
+  isSaving: boolean;
+  errorMessage: string | null;
+  onClose: () => void;
+  onSave: (antiGoal: AntiGoal) => void;
+}
+
+export function AntiGoalModal({
+  open,
+  mode,
+  initialAntiGoal,
+  isSaving,
+  errorMessage,
+  onClose,
+  onSave,
+}: AntiGoalModalProps) {
+  const { t } = useTrackingI18n();
+  const [target, setTarget] = useState(initialAntiGoal.target);
+  const [rule, setRule] = useState(initialAntiGoal.rule);
+
+  useEffect(() => {
+    if (open) {
+      setTarget(initialAntiGoal.target);
+      setRule(initialAntiGoal.rule);
+    }
+  }, [open, initialAntiGoal]);
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    onSave({
+      id: initialAntiGoal.id,
+      target: target.trim(),
+      rule: rule.trim(),
+    });
+  }
+
+  return (
+    <ModalShell
+      open={open}
+      title={
+        mode === "add" ? t.modals.antiGoalAddTitle : t.modals.antiGoalEditTitle
+      }
+      onClose={onClose}
+    >
+      <form onSubmit={handleSubmit} className="grid min-w-0 gap-3">
+        {errorMessage && (
+          <div className="rounded-xl border border-bad/60 bg-bad/15 px-3 py-2 text-xs text-bad-fg">
+            {errorMessage}
+          </div>
+        )}
+
         <label className="grid min-w-0 gap-1 text-xs text-muted">
-          {t.modals.habitMveLabel}
+          {t.modals.antiGoalTargetLabel}
           <input
             type="text"
             required
-            minLength={3}
-            maxLength={300}
-            value={mve}
-            onChange={(e) => setMve(e.target.value)}
+            minLength={2}
+            maxLength={120}
+            value={target}
+            onChange={(e) => setTarget(e.target.value)}
             className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
           />
         </label>
 
         <label className="grid min-w-0 gap-1 text-xs text-muted">
-          {t.modals.habitFrictionLabel}
+          {t.modals.antiGoalRuleLabel}
           <input
             type="text"
-            required
-            minLength={3}
-            maxLength={400}
-            value={frictionDesign}
-            onChange={(e) => setFrictionDesign(e.target.value)}
+            maxLength={500}
+            value={rule}
+            onChange={(e) => setRule(e.target.value)}
+            placeholder={t.modals.antiGoalRulePlaceholder}
             className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
           />
         </label>

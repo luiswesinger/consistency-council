@@ -132,7 +132,7 @@ export type VisionItem = z.infer<typeof VisionItemSchema>;
 export const AntiGoalSchema = z.object({
   id: z.string().regex(/^ANTI-\d+$/),
   target: z.string().min(2).max(120),
-  rule: z.string().min(5).max(500),
+  rule: z.string().max(500).default(""),
 });
 export type AntiGoal = z.infer<typeof AntiGoalSchema>;
 
@@ -182,12 +182,12 @@ export const AtomicHabitSchema = z.object({
   id: z.string().regex(/^HAB-\d+$/),
   name: z.string().min(2).max(120),
   parent_kr: z.string().regex(/^KR \d+\.\d+$/),
-  trigger: z.string().min(5).max(400),
-  action: z.string().min(5).max(400),
-  duration_min: z.number().int().gt(0).max(480),
-  mve: z.string().min(3).max(300),
+  trigger: z.string().max(400).default(""),
+  action: z.string().max(400).default(""),
+  duration_min: z.number().int().min(0).max(480),
+  mve: z.string().max(300).default(""),
   weekly_target_days: z.number().int().min(1).max(7),
-  friction_design: z.string().min(3).max(400),
+  friction_design: z.string().max(400).default(""),
 });
 export type AtomicHabit = z.infer<typeof AtomicHabitSchema>;
 
@@ -218,7 +218,7 @@ export const SystemSpecSchema = z
     system_state: SystemStateSchema,
     layer_1_invariants: z.array(InvariantSchema).min(1),
     layer_2_vision: z.array(VisionItemSchema).min(1),
-    anti_goals: z.array(AntiGoalSchema).min(1),
+    anti_goals: z.array(AntiGoalSchema).default([]),
     objectives: z.array(ObjectiveSchema).min(1),
     weekly_schedule: z.array(WeeklyBlockSchema).default([]),
     atomic_habits: z.array(AtomicHabitSchema).min(1),

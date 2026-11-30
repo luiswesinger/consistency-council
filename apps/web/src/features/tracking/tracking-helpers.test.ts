@@ -34,12 +34,14 @@ import {
   getHabitsNeedingDebug,
   getIsoWeekDates,
   getWeekPatches,
+  hasHabitDesignDetails,
   minToTime,
   nextAvailableId,
   nextAvailableKrId,
   PX_PER_HOUR,
   parseDurationDraft,
   parseImportJsonText,
+  removeHabitFromSpec,
   resolveBlockDayStatus,
   resolveHabitEditableNote,
   resolveLocalMinutesOfDay,
@@ -1001,6 +1003,62 @@ describe("tracking-helpers", () => {
           { "HAB-02": { skipped: true, reason: "Ankle recovery" } },
         ),
       ).toBe(true);
+    });
+
+    it("detects optional habit design details and safely removes habits including primary_invariant cleanup", () => {
+      const emptyDesignHabit = {
+        id: "HAB-99",
+        name: "Drink Water",
+        parent_kr: "KR 1.1",
+        trigger: "   ",
+        action: "",
+        duration_min: 0,
+        mve: "",
+        weekly_target_days: 7,
+        friction_design: "",
+      };
+      expect(hasHabitDesignDetails(emptyDesignHabit)).toBe(false);
+      expect(
+        hasHabitDesignDetails({ ...emptyDesignHabit, trigger: "After waking" }),
+      ).toBe(true);
+      expect(
+        hasHabitDesignDetails({ ...emptyDesignHabit, mve: "One glass" }),
+      ).toBe(true);
+
+      const primaryHabitId =
+        STARTER_SPEC.system_state.primary_invariant?.habit_id;
+      expect(primaryHabitId).toBeDefined();
+      if (primaryHabitId) {
+        const afterRemovingPrimary = removeHabitFromSpec(
+          STARTER_SPEC,
+          primaryHabitId,
+        );
+        expect(
+          afterRemovingPrimary.atomic_habits.some(
+            (h) => h.id === primaryHabitId,
+          ),
+        ).toBe(false);
+        expect(
+          afterRemovingPrimary.system_state.primary_invariant,
+        ).toBeUndefined();
+      }
+
+      const otherHabit = STARTER_SPEC.atomic_habits.find(
+        (h) => h.id !== primaryHabitId,
+      );
+      expect(otherHabit).toBeDefined();
+      if (otherHabit) {
+        const afterRemovingOther = removeHabitFromSpec(
+          STARTER_SPEC,
+          otherHabit.id,
+        );
+        expect(
+          afterRemovingOther.atomic_habits.some((h) => h.id === otherHabit.id),
+        ).toBe(false);
+        expect(afterRemovingOther.system_state.primary_invariant).toEqual(
+          STARTER_SPEC.system_state.primary_invariant,
+        );
+      }
     });
   });
 });

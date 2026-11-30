@@ -1,5 +1,7 @@
 import {
   type AntiGoalDailyItem,
+  type DeleteDailyLogQuery,
+  type DeleteDailyLogResponse,
   type DiagnosticPatch,
   type ExportBundle,
   type ExportBundleResponse,
@@ -69,6 +71,10 @@ export interface TrackingService {
     logDate?: IsoDate | undefined,
   ): Promise<GetDailyResponse>;
   logDaily(userId: string, body: LogDailyBody): Promise<LogDailyResponse>;
+  deleteDailyLog(
+    userId: string,
+    query: DeleteDailyLogQuery,
+  ): Promise<DeleteDailyLogResponse>;
   logAntiGoal(
     userId: string,
     body: LogAntiGoalBody,
@@ -370,6 +376,29 @@ export class DefaultTrackingService implements TrackingService {
       saved: true,
       habitId: body.habitId,
       status: body.status,
+    };
+  }
+
+  public async deleteDailyLog(
+    userId: string,
+    query: DeleteDailyLogQuery,
+  ): Promise<DeleteDailyLogResponse> {
+    const { spec } = await this.getUserSpecOrThrow(userId);
+    const exists = spec.atomic_habits.some((h) => h.id === query.habitId);
+    if (!exists) {
+      throw new AppError(
+        404,
+        "NOT_FOUND",
+        `Habit '${query.habitId}' not found in user specification.`,
+      );
+    }
+
+    await this.repo.deleteDailyLog(userId, query.logDate, query.habitId);
+
+    return {
+      deleted: true,
+      habitId: query.habitId,
+      logDate: query.logDate,
     };
   }
 

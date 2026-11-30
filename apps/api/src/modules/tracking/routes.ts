@@ -2,6 +2,7 @@ import {
   AntiGoalLogRequestSchema,
   DailyLogRequestSchema,
   DailyQuerySchema,
+  DeleteDailyLogQuerySchema,
   PatchIdParamSchema,
   PatchStatusUpdateSchema,
   PrototypeImportPayloadSchema,
@@ -104,6 +105,16 @@ export function createTrackingRoutes(
     const user = getAuthUser(c);
     const body = await parseJsonBody(c, DailyLogRequestSchema);
     const response = await service.logDaily(user.id, body);
+    return c.json(response, 200);
+  });
+
+  router.delete(TRACKING_ROUTES.dailyLog, requireAuth, async (c) => {
+    const user = getAuthUser(c);
+    const query = DeleteDailyLogQuerySchema.parse({
+      logDate: c.req.query("logDate"),
+      habitId: c.req.query("habitId"),
+    });
+    const response = await service.deleteDailyLog(user.id, query);
     return c.json(response, 200);
   });
 

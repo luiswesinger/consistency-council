@@ -73,6 +73,12 @@ export interface TrackingCopy {
     antiGoalNotePlaceholder: string;
     saveBreachNote: string;
     breachNoteSaved: string;
+    todayProgressLabel: string;
+    allDoneBadge: string;
+    addAntiGoal: string;
+    noAntiGoals: string;
+    antiGoalOptions: string;
+    undoStatusHint: string;
   };
   week: {
     title: string;
@@ -273,6 +279,13 @@ export interface TrackingCopy {
     copySuffix: string;
     durationUnitShort: string;
     weeklyDaysUnitShort: string;
+    habitAdvancedToggle: string;
+    habitDurationOptionalToggle: string;
+    antiGoalAddTitle: string;
+    antiGoalEditTitle: string;
+    antiGoalTargetLabel: string;
+    antiGoalRuleLabel: string;
+    antiGoalRulePlaceholder: string;
   };
 }
 
@@ -358,8 +371,8 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       noteLabel: "Notiz",
       notePlaceholder: "Kontext, Energie oder Beobachtung...",
       saveLog: "Log mit Notiz speichern",
-      fullBtn: "Voll",
-      mveBtn: "MVE",
+      fullBtn: "Erledigt",
+      mveBtn: "Kurz",
       missedBtn: "Verpasst",
       antiGoalsTitle: "Anti-Ziele (Grenzen schützen)",
       antiGoalClean: "Sauber",
@@ -379,6 +392,12 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       antiGoalNotePlaceholder: "Kontext / Auslöser des Verstoßes notieren...",
       saveBreachNote: "Notiz speichern",
       breachNoteSaved: "Gespeichert",
+      todayProgressLabel: "Heute",
+      allDoneBadge: "Alles erledigt",
+      addAntiGoal: "+ Anti-Ziel",
+      noAntiGoals: "Keine Anti-Ziele aktiv.",
+      antiGoalOptions: "Anti-Ziel-Optionen",
+      undoStatusHint: "Erneut klicken zum Zurücksetzen",
     },
     week: {
       title: "Ebene 4: Wochen-Architektur",
@@ -619,6 +638,13 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       copySuffix: "(Kopie)",
       durationUnitShort: "Min",
       weeklyDaysUnitShort: "x",
+      habitAdvancedToggle: "Erweitert (Habit-Design & Ziel — optional)",
+      habitDurationOptionalToggle: "Dauer erfassen",
+      antiGoalAddTitle: "Anti-Ziel hinzufügen",
+      antiGoalEditTitle: "Anti-Ziel bearbeiten",
+      antiGoalTargetLabel: "Grenze / Was vermeiden?",
+      antiGoalRuleLabel: "Konkrete Regel (optional)",
+      antiGoalRulePlaceholder: "z. B. Ab 22:00 Uhr kein Smartphone im Bett",
     },
   },
   en: {
@@ -666,8 +692,8 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       noteLabel: "Note",
       notePlaceholder: "Context, energy, or observation...",
       saveLog: "Save log with note",
-      fullBtn: "Full",
-      mveBtn: "MVE",
+      fullBtn: "Done",
+      mveBtn: "Mini",
       missedBtn: "Missed",
       antiGoalsTitle: "Anti-Goals (Protect Boundaries)",
       antiGoalClean: "Clean",
@@ -687,6 +713,12 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       antiGoalNotePlaceholder: "Record trigger or context for this breach...",
       saveBreachNote: "Save note",
       breachNoteSaved: "Saved",
+      todayProgressLabel: "Today",
+      allDoneBadge: "All done",
+      addAntiGoal: "+ Anti-Goal",
+      noAntiGoals: "No anti-goals active.",
+      antiGoalOptions: "Anti-goal options",
+      undoStatusHint: "Click again to undo",
     },
     week: {
       title: "Layer 4: Weekly Architecture",
@@ -924,6 +956,13 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       copySuffix: "(Copy)",
       durationUnitShort: "min",
       weeklyDaysUnitShort: "x",
+      habitAdvancedToggle: "Advanced (Habit Design & Goal — optional)",
+      habitDurationOptionalToggle: "Track duration",
+      antiGoalAddTitle: "Add Anti-Goal",
+      antiGoalEditTitle: "Edit Anti-Goal",
+      antiGoalTargetLabel: "Boundary / What to avoid?",
+      antiGoalRuleLabel: "Concrete rule (optional)",
+      antiGoalRulePlaceholder: "e.g. No phone in bed after 22:00",
     },
   },
   es: {
@@ -971,8 +1010,8 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       noteLabel: "Nota",
       notePlaceholder: "Contexto, energía u observación...",
       saveLog: "Guardar registro con nota",
-      fullBtn: "Completo",
-      mveBtn: "MVE",
+      fullBtn: "Hecho",
+      mveBtn: "Mini",
       missedBtn: "Fallado",
       antiGoalsTitle: "Anti-Objetivos (Proteger Límites)",
       antiGoalClean: "Limpio",
@@ -992,6 +1031,12 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       antiGoalNotePlaceholder: "Anota el detonante o contexto...",
       saveBreachNote: "Guardar nota",
       breachNoteSaved: "Guardado",
+      todayProgressLabel: "Hoy",
+      allDoneBadge: "Todo hecho",
+      addAntiGoal: "+ Anti-Objetivo",
+      noAntiGoals: "Sin anti-objetivos activos.",
+      antiGoalOptions: "Opciones",
+      undoStatusHint: "Pulsa de nuevo para deshacer",
     },
     week: {
       title: "Nivel 4: Arquitectura Semanal",
@@ -1233,6 +1278,13 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       copySuffix: "(Copia)",
       durationUnitShort: "min",
       weeklyDaysUnitShort: "x",
+      habitAdvancedToggle: "Avanzado (Diseño del hábito y meta — opcional)",
+      habitDurationOptionalToggle: "Registrar duración",
+      antiGoalAddTitle: "Añadir Anti-Objetivo",
+      antiGoalEditTitle: "Editar Anti-Objetivo",
+      antiGoalTargetLabel: "Límite / ¿Qué evitar?",
+      antiGoalRuleLabel: "Regla concreta (opcional)",
+      antiGoalRulePlaceholder: "ej. Sin móvil en la cama después de las 22:00",
     },
   },
 };

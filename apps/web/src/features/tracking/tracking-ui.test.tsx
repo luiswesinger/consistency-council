@@ -17,7 +17,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AUTH_QUERY_KEYS } from "../auth/use-auth.js";
 import { AntiGoalLiquidSwitch, TodayView } from "./TodayView.js";
-import { BlockModal, HabitModal } from "./TrackingModals.js";
+import { AntiGoalModal, BlockModal, HabitModal } from "./TrackingModals.js";
 import { DAY_LABELS, getTrackingCopy } from "./tracking-i18n.js";
 import { TRACKING_QUERY_KEYS } from "./use-tracking.js";
 import { WeeklyReviewView } from "./WeeklyReviewView.js";
@@ -306,6 +306,8 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
     );
 
     expect(html).toContain("overflow-x-hidden");
+    expect(html).toContain('data-habit-advanced="true"');
+    expect(html).toContain(escapeHtml(copy.modals.habitAdvancedToggle));
     expect(html).toContain("w-full min-w-0 max-w-full truncate");
     expect(html).toContain('type="range"');
     expect(html).toContain('min="5"');
@@ -316,6 +318,59 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
     expect(html).toContain("120m");
     expect(html).toContain("aria-pressed");
     expect(html).toContain(copy.modals.habitDurationLabel);
+
+    const addMinimalHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(HabitModal, {
+          open: true,
+          mode: "add",
+          initialHabit: {
+            id: "HAB-99",
+            name: "",
+            parent_kr: "KR 1.1",
+            trigger: "",
+            action: "",
+            duration_min: 0,
+            mve: "",
+            weekly_target_days: 5,
+            friction_design: "",
+          },
+          keyResults: longKrs,
+          isSaving: false,
+          errorMessage: null,
+          onClose: () => {},
+          onSave: () => {},
+        }),
+      ),
+    );
+    expect(addMinimalHtml).toContain('data-habit-advanced="true"');
+    expect(addMinimalHtml).toContain(copy.modals.habitDurationOptionalToggle);
+    expect(addMinimalHtml).not.toContain('type="range"');
+
+    const antiGoalHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(AntiGoalModal, {
+          open: true,
+          mode: "add",
+          initialAntiGoal: {
+            id: "ANTI-99",
+            target: "",
+            rule: "",
+          },
+          isSaving: false,
+          errorMessage: null,
+          onClose: () => {},
+          onSave: () => {},
+        }),
+      ),
+    );
+    expect(antiGoalHtml).toContain(copy.modals.antiGoalAddTitle);
+    expect(antiGoalHtml).toContain(copy.modals.antiGoalTargetLabel);
+    expect(antiGoalHtml).toContain(copy.modals.antiGoalRuleLabel);
 
     const sampleBlock: WeeklyBlock = STARTER_SPEC.weekly_schedule[0] ?? {
       id: "BLK-01",
@@ -364,9 +419,25 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
         version: 1,
         updatedAt: "2026-03-01T10:00:00.000Z",
       });
+      const baseDaily = makeDailyResponse("2026-03-11", "2026-W11");
+      const minimalDaily: GetDailyResponse = {
+        ...baseDaily,
+        habits: baseDaily.habits.map((h, idx) =>
+          idx === 1
+            ? {
+                ...h,
+                trigger: "",
+                action: "",
+                mve: "",
+                friction_design: "",
+                duration_min: 0,
+              }
+            : h,
+        ),
+      };
       queryClient.setQueryData(
         TRACKING_QUERY_KEYS.daily("2026-03-11"),
-        makeDailyResponse("2026-03-11", "2026-W11"),
+        minimalDaily,
       );
       queryClient.setQueryData(TRACKING_QUERY_KEYS.patches, []);
 
@@ -378,23 +449,33 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
         ),
       );
 
-      // 3-card KPI strip without redundant dateNav card & portrait-safe grid layout
+      // Standard Mode: 2-card KPI strip (Today Progress + Weekly Rate), flat habit list without technical IDs, Anti-Goal CRUD
       expect(todayHtml).toContain("grid-cols-1");
       expect(todayHtml).toContain("min-w-0");
       expect(todayHtml).toContain("grid-cols-2");
-      expect(todayHtml).toContain("sm:grid-cols-3");
+      expect(todayHtml).not.toContain("sm:grid-cols-3");
+      expect(todayHtml).toContain(escapeHtml(copy.today.todayProgressLabel));
       expect(todayHtml).toContain("grid-cols-7");
       expect(todayHtml).toContain("grid-cols-3");
       expect(todayHtml).toContain("liquid-switch w-full sm:w-auto");
       expect(todayHtml).not.toContain("min-w-[180px]");
       expect(todayHtml).not.toContain(`>${copy.kpi.dateNav}<`);
-      // Top quick bar controls
-      expect(todayHtml).toContain(copy.today.quickBarLabel);
-      expect(todayHtml).toContain(copy.today.yesterdayBtn);
-      expect(todayHtml).toContain(copy.common.todayBtn);
-      expect(todayHtml).toContain(copy.today.openCalendar);
+      expect(todayHtml).not.toContain("HAB-01");
+      // Top quick bar controls (Today button hidden when already on Today)
+      const quickBarMatch = todayHtml.match(
+        new RegExp(
+          `<section aria-label="${escapeHtml(copy.today.quickBarLabel)}"[\\s\\S]*?</section>`,
+        ),
+      );
+      const quickBarHtml = quickBarMatch?.[0] ?? "";
+      expect(quickBarHtml).not.toBe("");
+      expect(quickBarHtml).toContain(copy.today.yesterdayBtn);
+      expect(quickBarHtml).not.toContain(`>${copy.common.todayBtn}<`);
+      expect(quickBarHtml).toContain(copy.today.openCalendar);
       expect(todayHtml).toContain(`${copy.today.todayShort} ·`);
       expect(todayHtml).toContain("2026-03-11 · 2026-W11");
+      expect(todayHtml).toContain(escapeHtml(copy.today.addAntiGoal));
+      expect(todayHtml).toContain(escapeHtml(copy.today.antiGoalOptions));
       // Next-day arrow disabled on today (2026-03-11) & future quick-bar days disabled
       expect(todayHtml).toMatch(
         new RegExp(
@@ -415,6 +496,11 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
       );
       expect(todayHtml).toContain(`>${copy.today.detailsToggle}<`);
       expect(todayHtml).toContain("border-0 bg-transparent");
+      // Only habits with non-empty design fields render a Details toggle
+      const detailsCount =
+        todayHtml.match(new RegExp(`>${copy.today.detailsToggle}<`, "g"))
+          ?.length ?? 0;
+      expect(detailsCount).toBe(minimalDaily.habits.length - 1);
       // Breached anti-goal (index 0) renders inline breach-note input, clean anti-goal does not
       expect(todayHtml).toContain('value="Watched videos late"');
       expect(todayHtml).toContain(escapeHtml(copy.today.saveBreachNote));
@@ -425,9 +511,23 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
           ),
         );
       }
+
+      // Advanced Mode: restores 3-card KPI strip, priority Objective grouping, and technical IDs
+      const advancedHtml = renderToStaticMarkup(
+        createElement(
+          QueryClientProvider,
+          { client: queryClient },
+          createElement(TodayView, { initialAdvancedMode: true }),
+        ),
+      );
+      expect(advancedHtml).toContain("sm:grid-cols-3");
+      expect(advancedHtml).toContain("HAB-01");
+      expect(advancedHtml).toContain("KR 1.1");
+      expect(advancedHtml).toContain(`${copy.today.priorityPrefix}1`);
+      expect(advancedHtml).not.toContain(escapeHtml(copy.kpi.openPatches));
     }
 
-    // Retroactive date + auto-missed note clearing
+    // Retroactive date + auto-missed note clearing + Today quick-bar jump button shown
     const retroClient = makeTestQueryClient();
     const copyDe = getTrackingCopy("de");
     retroClient.setQueryData(AUTH_QUERY_KEYS.me, makeUser({ locale: "de" }));
@@ -470,6 +570,7 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
     expect(retroHtml).toContain('role="status"');
     expect(retroHtml).toContain(copyDe.today.retroactiveBannerPrefix);
     expect(retroHtml).toContain(copyDe.today.backToTodayBtn);
+    expect(retroHtml).toContain(`>${copyDe.common.todayBtn}<`);
     expect(retroHtml).toContain("2026-03-10 · 2026-W11");
     expect(retroHtml).not.toContain('value="auto-missed"');
     expect(retroHtml).not.toContain("data-weekday-popover");

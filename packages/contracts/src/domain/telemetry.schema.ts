@@ -23,6 +23,12 @@ export const DailyLogRequestSchema = z.object({
 });
 export type DailyLogRequest = z.infer<typeof DailyLogRequestSchema>;
 
+export const DeleteDailyLogQuerySchema = z.object({
+  logDate: IsoDateSchema,
+  habitId: z.string().regex(/^HAB-\d+$/),
+});
+export type DeleteDailyLogQuery = z.infer<typeof DeleteDailyLogQuerySchema>;
+
 export const AntiGoalLogRequestSchema = z.object({
   logDate: IsoDateSchema,
   antiGoalId: z.string().regex(/^ANTI-\d+$/),

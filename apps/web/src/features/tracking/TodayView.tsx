@@ -1,4 +1,5 @@
 import type {
+  AntiGoal,
   AtomicHabit,
   ExecutionStatus,
   HabitDailyItem,
@@ -15,8 +16,10 @@ import {
   useState,
 } from "react";
 import { ApiClientError } from "../../lib/api-client.js";
+import { useAdvancedMode } from "../../lib/preferences.js";
 import { useAuthMe } from "../auth/index.js";
 import {
+  AntiGoalModal,
   CalendarPopover,
   ConfirmDeleteModal,
   HabitModal,
@@ -29,9 +32,11 @@ import {
   formatApiError,
   formatHumanIsoDate,
   getIsoWeekDates,
+  hasHabitDesignDetails,
   nextAvailableId,
   parseDurationDraft,
   parseIsoDateParts,
+  removeHabitFromSpec,
   resolveHabitEditableNote,
   resolveLocalTodayIso,
   shiftIsoDate,
@@ -40,9 +45,9 @@ import {
 import { useTrackingI18n } from "./tracking-i18n.js";
 import {
   useDaily,
+  useDeleteDailyLog,
   useLogAntiGoal,
   useLogDaily,
-  usePatches,
   useSaveSpecJson,
   useSpec,
 } from "./use-tracking.js";
@@ -208,13 +213,16 @@ export function AntiGoalLiquidSwitch({
 export interface TodayViewProps {
   initialDate?: IsoDate | undefined;
   initialExpandedNoteHabitId?: string | undefined;
+  initialAdvancedMode?: boolean | undefined;
 }
 
 export function TodayView({
   initialDate,
   initialExpandedNoteHabitId,
+  initialAdvancedMode,
 }: TodayViewProps) {
   const { data: user } = useAuthMe();
+  const { enabled: advancedMode } = useAdvancedMode(initialAdvancedMode);
   const { t, localeTag, dayLabels, fullDayNames } = useTrackingI18n();
   const localTodayIso = useMemo(
     () => resolveLocalTodayIso(user?.timezone),
@@ -265,14 +273,23 @@ export function TodayView({
     mode: "add" | "edit";
     habit: AtomicHabit;
   } | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<AtomicHabit | null>(null);
+  const [antiGoalModalState, setAntiGoalModalState] = useState<{
+    open: boolean;
+    mode: "add" | "edit";
+    antiGoal: AntiGoal;
+  } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<
+    | { kind: "habit"; habit: AtomicHabit }
+    | { kind: "antiGoal"; antiGoal: AntiGoal }
+    | null
+  >(null);
   const calendarBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const dailyQuery = useDaily(selectedDate);
   const specQuery = useSpec();
-  const patchesQuery = usePatches();
 
   const logDailyMutation = useLogDaily();
+  const deleteDailyLogMutation = useDeleteDailyLog();
   const logAntiGoalMutation = useLogAntiGoal();
   const saveSpecJsonMutation = useSaveSpecJson();
 
@@ -319,7 +336,6 @@ export function TodayView({
 
   const spec = specQuery.data?.spec;
   const daily = dailyQuery.data;
-  const patches = patchesQuery.data ?? [];
 
   const weekDates = useMemo(
     () => (daily ? getIsoWeekDates(daily.weekId) : []),
@@ -397,7 +413,16 @@ export function TodayView({
   const totalFull = summary.habitRates.reduce((acc, h) => acc + h.fullCount, 0);
   const totalMve = summary.habitRates.reduce((acc, h) => acc + h.mveCount, 0);
   const mveSharePct = computeMveSharePct(totalFull, totalMve);
-  const openPatchesCount = patches.filter((p) => p.status === "OPEN").length;
+  const completedTodayCount = daily.habits.filter(
+    (h) => h.todayStatus === "FULL" || h.todayStatus === "MVE",
+  ).length;
+  const totalTodayCount = daily.habits.length;
+  const todayPct =
+    totalTodayCount > 0
+      ? Math.round((completedTodayCount / totalTodayCount) * 100)
+      : 0;
+  const allDoneToday =
+    totalTodayCount > 0 && completedTodayCount === totalTodayCount;
 
   async function handleLogHabit(
     habit: HabitDailyItem,
@@ -406,12 +431,31 @@ export function TodayView({
     explicitNote?: string,
   ): Promise<boolean> {
     setErrorBanner(null);
+    if (
+      explicitDuration === undefined &&
+      explicitNote === undefined &&
+      habit.todayStatus === status
+    ) {
+      try {
+        await deleteDailyLogMutation.mutateAsync({
+          logDate: selectedDate,
+          habitId: habit.id,
+        });
+        return true;
+      } catch (err) {
+        setErrorBanner(formatApiError(err, t.common.errorLoad));
+        return false;
+      }
+    }
+
     const draftKey = buildTodayDraftKey(selectedDate, habit.id);
     const wasDrawerOpen = Boolean(expandedNotes[draftKey]);
     const hadTypedDraftNote = (noteDrafts[draftKey]?.trim().length ?? 0) > 0;
     const note =
       explicitNote ?? noteDrafts[draftKey] ?? resolveHabitEditableNote(habit);
-    const fallbackDuration = habit.todayDurationMin ?? habit.duration_min;
+    const fallbackDuration =
+      habit.todayDurationMin ??
+      (habit.duration_min > 0 ? habit.duration_min : null);
     const durationMin =
       explicitDuration !== undefined
         ? explicitDuration
@@ -505,7 +549,7 @@ export function TodayView({
         parent_kr: defaultKr,
         trigger: "",
         action: "",
-        duration_min: 20,
+        duration_min: 0,
         mve: "",
         weekly_target_days: 5,
         friction_design: "",
@@ -519,6 +563,33 @@ export function TodayView({
       open: true,
       mode: "edit",
       habit,
+    });
+  }
+
+  function openAddAntiGoalModal() {
+    if (!spec) return;
+    const newId = nextAvailableId(
+      spec.anti_goals.map((a) => a.id),
+      "ANTI-",
+    );
+    setModalError(null);
+    setAntiGoalModalState({
+      open: true,
+      mode: "add",
+      antiGoal: {
+        id: newId,
+        target: "",
+        rule: "",
+      },
+    });
+  }
+
+  function openEditAntiGoalModal(antiGoal: AntiGoal) {
+    setModalError(null);
+    setAntiGoalModalState({
+      open: true,
+      mode: "edit",
+      antiGoal,
     });
   }
 
@@ -544,13 +615,40 @@ export function TodayView({
     }
   }
 
-  async function handleConfirmDeleteHabit() {
-    if (!spec || !deleteTarget) return;
+  async function handleSaveAntiGoalModal(updatedAntiGoal: AntiGoal) {
+    if (!spec || !antiGoalModalState) return;
     setModalError(null);
+    const nextAntiGoals =
+      antiGoalModalState.mode === "add"
+        ? [...spec.anti_goals, updatedAntiGoal]
+        : spec.anti_goals.map((a) =>
+            a.id === updatedAntiGoal.id ? updatedAntiGoal : a,
+          );
     const nextSpec: SystemSpec = {
       ...spec,
-      atomic_habits: spec.atomic_habits.filter((h) => h.id !== deleteTarget.id),
+      anti_goals: nextAntiGoals,
     };
+    try {
+      await saveSpecJsonMutation.mutateAsync(nextSpec);
+      setModalError(null);
+      setAntiGoalModalState(null);
+    } catch (err) {
+      setModalError(formatApiError(err, t.common.errorLoad));
+    }
+  }
+
+  async function handleConfirmDelete() {
+    if (!spec || !deleteTarget) return;
+    setModalError(null);
+    const nextSpec: SystemSpec =
+      deleteTarget.kind === "habit"
+        ? removeHabitFromSpec(spec, deleteTarget.habit.id)
+        : {
+            ...spec,
+            anti_goals: spec.anti_goals.filter(
+              (a) => a.id !== deleteTarget.antiGoal.id,
+            ),
+          };
     try {
       await saveSpecJsonMutation.mutateAsync(nextSpec);
       setModalError(null);
@@ -560,16 +658,14 @@ export function TodayView({
     }
   }
 
-  const deleteDeps = deleteTarget
-    ? findHabitDependencies(spec, deleteTarget.id)
-    : null;
-  const deleteBlockedReason = deleteDeps
-    ? deleteDeps.isLastHabit
+  const deleteDeps =
+    deleteTarget?.kind === "habit"
+      ? findHabitDependencies(spec, deleteTarget.habit.id)
+      : null;
+  const deleteBlockedReason =
+    deleteTarget?.kind === "habit" && deleteDeps?.isLastHabit
       ? t.modals.deleteBlockedLastHabit
-      : deleteDeps.isPrimaryInvariant
-        ? t.modals.deleteBlockedPrimaryInvariant
-        : null
-    : null;
+      : null;
 
   const isTodaySelected = selectedDate === localTodayIso;
   const isYesterdaySelected = selectedDate === yesterdayIso;
@@ -579,6 +675,456 @@ export function TodayView({
     : isYesterdaySelected
       ? `${t.today.yesterdayShort} · ${activeDateHuman}`
       : activeDateHuman;
+
+  function renderHabitCard(habit: HabitDailyItem, priority = 1) {
+    const draftKey = buildTodayDraftKey(selectedDate, habit.id);
+    const showDetails = Boolean(expandedDetails[habit.id]);
+    const showNoteEditor = Boolean(expandedNotes[draftKey]);
+    const isMenuOpen = openMenuId === habit.id;
+    const hasOpenPopover = isMenuOpen;
+    const editableNote = resolveHabitEditableNote(habit);
+    const hasNoteOrDuration =
+      editableNote.trim().length > 0 ||
+      (habit.todayDurationMin !== null && habit.todayDurationMin > 0);
+    const habitActionDisabled =
+      logDailyMutation.isPending ||
+      deleteDailyLogMutation.isPending ||
+      dailyQuery.isPlaceholderData;
+    const hasDesignDetails = hasHabitDesignDetails(habit);
+
+    return (
+      <article
+        key={habit.id}
+        className={`glass-surface relative w-full min-w-0 rounded-2xl border-l-4 p-3.5 sm:p-4 ${
+          advancedMode ? priorityColor(priority) : "border-l-accent"
+        } ${hasOpenPopover ? "z-50" : ""}`}
+      >
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-2 sm:flex sm:flex-wrap sm:items-start sm:justify-between sm:gap-3">
+          <div className="min-w-0 sm:flex-1">
+            <h4 className="break-words text-[15px] font-bold leading-snug text-text">
+              {habit.name}
+            </h4>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+              {habit.streak > 0 && (
+                <span className="rounded-md border border-ok/40 bg-ok/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-ok-fg">
+                  {habit.streak} {t.today.streakDays}
+                </span>
+              )}
+              <span className="text-xs text-muted">
+                {habit.weekly_target_days}
+                {t.today.targetPerWeek}
+              </span>
+              {advancedMode && (
+                <>
+                  <span className="border-0 font-mono text-[11px] text-muted/65">
+                    {habit.parent_kr}
+                  </span>
+                  <span className="font-mono text-[10px] text-muted/75 opacity-65">
+                    {habit.id}
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+
+          <div
+            ref={isMenuOpen ? openMenuWrapRef : null}
+            className="kebab-wrap col-start-2 row-start-1 justify-self-end sm:order-3"
+          >
+            <button
+              type="button"
+              aria-label={t.today.habitOptions}
+              aria-haspopup="menu"
+              aria-expanded={isMenuOpen}
+              onClick={() => {
+                setOpenMenuId((prev) => (prev === habit.id ? null : habit.id));
+              }}
+              className="kebab-btn"
+            >
+              ⋮
+            </button>
+            {isMenuOpen && (
+              <div className="kebab-menu" role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setOpenMenuId(null);
+                    openEditHabitModal(habit);
+                  }}
+                >
+                  {t.common.edit}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="danger"
+                  onClick={() => {
+                    setOpenMenuId(null);
+                    setModalError(null);
+                    setDeleteTarget({ kind: "habit", habit });
+                  }}
+                >
+                  {t.common.delete}
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Controls */}
+          <div className="col-span-2 flex flex-wrap items-center gap-1.5 sm:order-2 sm:col-auto sm:ml-auto">
+            {hasDesignDetails && (
+              <button
+                type="button"
+                aria-expanded={showDetails}
+                onClick={() =>
+                  setExpandedDetails((prev) => ({
+                    ...prev,
+                    [habit.id]: !prev[habit.id],
+                  }))
+                }
+                className="cursor-pointer rounded-lg border-0 bg-transparent px-2 py-1 text-[11px] font-medium text-muted/80 transition hover:bg-hover-surface hover:text-text"
+              >
+                {t.today.detailsToggle}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                if (!showNoteEditor) {
+                  setNoteDrafts((prev) => ({
+                    ...prev,
+                    [draftKey]: editableNote,
+                  }));
+                  setDurationDrafts((prev) => ({
+                    ...prev,
+                    [draftKey]:
+                      habit.todayDurationMin !== null
+                        ? String(habit.todayDurationMin)
+                        : habit.duration_min > 0
+                          ? String(habit.duration_min)
+                          : "",
+                  }));
+                } else {
+                  setNoteDrafts((prev) => {
+                    const next = { ...prev };
+                    delete next[draftKey];
+                    return next;
+                  });
+                  setDurationDrafts((prev) => {
+                    const next = { ...prev };
+                    delete next[draftKey];
+                    return next;
+                  });
+                }
+                setExpandedNotes((prev) => ({
+                  ...prev,
+                  [draftKey]: !prev[draftKey],
+                }));
+              }}
+              className={`cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] transition ${
+                hasNoteOrDuration
+                  ? "border-accent/40 bg-accent/12 text-accent-fg"
+                  : "border-border-subtle bg-surface-elevated text-muted hover:border-border-hover hover:text-text"
+              }`}
+            >
+              {t.today.noteDurationToggle}
+            </button>
+
+            {habit.todayDurationMin !== null && habit.todayDurationMin > 0 && (
+              <span className="ml-auto font-mono text-xs text-muted sm:hidden">
+                {habit.todayDurationMin}m
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* 7-day retroactive day-jump strip (full-width row) */}
+        <div className="mt-2.5 grid w-full min-w-0 grid-cols-7 gap-1 sm:flex sm:flex-wrap sm:items-center sm:gap-1.5">
+          {habit.weekDays.map((st, idx) => {
+            const dayCode = WEEKDAY_CODES[idx] ?? `DAY-${idx}`;
+            const dayLabel = dayLabels[idx] ?? dayCode;
+            const fullDayName = fullDayNames[idx] ?? dayLabel;
+            const dayDate = weekDates[idx];
+            if (!dayDate) {
+              return (
+                <span
+                  key={dayCode}
+                  className={`inline-flex h-9 w-full min-w-0 sm:h-6 sm:w-auto sm:min-w-7 items-center justify-center rounded-md border px-1 text-[10px] font-semibold ${dotTone(st)}`}
+                >
+                  {dayLabel}
+                </span>
+              );
+            }
+            const isSelectedDay = dayDate === selectedDate;
+            const isFutureDay = dayDate > localTodayIso;
+            const statusLabel =
+              st === "FULL"
+                ? t.today.fullBtn
+                : st === "MVE"
+                  ? t.today.mveBtn
+                  : st === "MISSED"
+                    ? t.today.missedBtn
+                    : t.common.none;
+
+            return (
+              <button
+                key={dayCode}
+                type="button"
+                disabled={isFutureDay}
+                aria-pressed={isSelectedDay}
+                aria-label={`${fullDayName} (${dayDate}) — ${statusLabel}`}
+                title={`${fullDayName} (${dayDate}): ${statusLabel}`}
+                onClick={() => {
+                  if (!isFutureDay) {
+                    selectDateWithDirection(dayDate, dayDate === localTodayIso);
+                  }
+                }}
+                className={`inline-flex h-9 w-full min-w-0 sm:h-6 sm:w-auto sm:min-w-7 cursor-pointer items-center justify-center rounded-md border px-1 text-[10px] font-semibold transition hover:border-accent/70 disabled:cursor-not-allowed disabled:opacity-40 ${dotTone(st)} ${
+                  isSelectedDay
+                    ? "ring-1 ring-accent ring-offset-1 ring-offset-surface"
+                    : ""
+                }`}
+              >
+                {dayLabel}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Execution status buttons */}
+        <div className="mt-3 grid w-full min-w-0 grid-cols-3 gap-1.5 border-t border-border-subtle pt-3 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
+          <button
+            type="button"
+            disabled={habitActionDisabled}
+            aria-pressed={habit.todayStatus === "FULL"}
+            title={
+              habit.todayStatus === "FULL" ? t.today.undoStatusHint : undefined
+            }
+            onClick={() => void handleLogHabit(habit, "FULL")}
+            className={`flex min-h-11 w-full min-w-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border px-1.5 py-1.5 text-center text-xs font-semibold leading-tight transition disabled:opacity-50 sm:min-h-0 sm:w-auto sm:flex-row sm:gap-1 sm:px-3.5 ${
+              habit.todayStatus === "FULL"
+                ? "border-ok bg-ok/20 text-ok-fg"
+                : "border-border-subtle bg-surface-elevated text-text hover:border-ok/60"
+            }`}
+          >
+            <span>{t.today.fullBtn}</span>
+            {habit.duration_min > 0 && (
+              <span className="text-[10px] opacity-80 sm:text-xs sm:opacity-100">
+                ({habit.duration_min}m)
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            disabled={habitActionDisabled}
+            aria-pressed={habit.todayStatus === "MVE"}
+            title={
+              habit.todayStatus === "MVE" ? t.today.undoStatusHint : undefined
+            }
+            onClick={() => void handleLogHabit(habit, "MVE")}
+            className={`flex min-h-11 w-full min-w-0 cursor-pointer items-center justify-center rounded-xl border px-1.5 py-1.5 text-center text-xs font-semibold leading-tight transition disabled:opacity-50 sm:min-h-0 sm:w-auto sm:px-3.5 ${
+              habit.todayStatus === "MVE"
+                ? "border-warn bg-warn/20 text-warn-fg"
+                : "border-border-subtle bg-surface-elevated text-text hover:border-warn/60"
+            }`}
+          >
+            {t.today.mveBtn}
+          </button>
+          <button
+            type="button"
+            disabled={habitActionDisabled}
+            aria-pressed={habit.todayStatus === "MISSED"}
+            title={
+              habit.todayStatus === "MISSED"
+                ? t.today.undoStatusHint
+                : undefined
+            }
+            onClick={() => void handleLogHabit(habit, "MISSED")}
+            className={`flex min-h-11 w-full min-w-0 cursor-pointer items-center justify-center rounded-xl border px-1.5 py-1.5 text-center text-xs font-semibold leading-tight transition disabled:opacity-50 sm:min-h-0 sm:w-auto sm:px-3.5 ${
+              habit.todayStatus === "MISSED"
+                ? "border-bad bg-bad/20 text-bad-fg"
+                : "border-border-subtle bg-surface-elevated text-muted hover:border-bad/60 hover:text-text"
+            }`}
+          >
+            {t.today.missedBtn}
+          </button>
+
+          {habit.todayDurationMin !== null && habit.todayDurationMin > 0 && (
+            <span className="hidden font-mono text-xs text-muted sm:ml-auto sm:inline">
+              {habit.todayDurationMin}m
+            </span>
+          )}
+        </div>
+
+        {/* Expandable Trigger / Action / MVE / Friction drawer */}
+        {showDetails && hasDesignDetails && (
+          <div className="mt-3 grid min-w-0 grid-cols-1 gap-2 rounded-xl border border-border-subtle bg-bg/60 p-3 text-xs sm:grid-cols-2">
+            {habit.trigger.trim().length > 0 && (
+              <div className="min-w-0 break-words">
+                <span className="font-semibold text-accent">
+                  {t.today.trigger}:{" "}
+                </span>
+                <span className="text-text">{habit.trigger}</span>
+              </div>
+            )}
+            {habit.action.trim().length > 0 && (
+              <div className="min-w-0 break-words">
+                <span className="font-semibold text-ok">
+                  {t.today.action}:{" "}
+                </span>
+                <span className="text-text">{habit.action}</span>
+              </div>
+            )}
+            {habit.mve.trim().length > 0 && (
+              <div className="min-w-0 break-words">
+                <span className="font-semibold text-warn">{t.today.mve}: </span>
+                <span className="text-text">{habit.mve}</span>
+              </div>
+            )}
+            {habit.friction_design.trim().length > 0 && (
+              <div className="min-w-0 break-words">
+                <span className="font-semibold text-purple">
+                  {t.today.friction}:{" "}
+                </span>
+                <span className="text-text">{habit.friction_design}</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Expandable Note & Duration drawer */}
+        {showNoteEditor &&
+          (() => {
+            const rawDurationDraft = durationDrafts[draftKey];
+            const parsedMin = Number(
+              rawDurationDraft !== undefined
+                ? rawDurationDraft
+                : habit.duration_min,
+            );
+            const currentMin = Number.isFinite(parsedMin)
+              ? Math.max(0, Math.min(720, Math.round(parsedMin)))
+              : habit.duration_min;
+            const sliderMax = Math.max(180, habit.duration_min * 2, currentMin);
+            const sliderPct =
+              sliderMax > 0 ? Math.min(100, (currentMin / sliderMax) * 100) : 0;
+            const durationBadge =
+              currentMin >= 60
+                ? `${Math.floor(currentMin / 60)}h ${currentMin % 60 > 0 ? `${currentMin % 60}m` : ""}`.trim()
+                : `${currentMin} min`;
+            const presetValues = Array.from(
+              new Set([0, 15, 30, habit.duration_min, 60, 90, 120]),
+            )
+              .filter((v) => v <= sliderMax)
+              .sort((a, b) => a - b);
+
+            const setMin = (next: number) => {
+              const clamped = Math.max(0, Math.min(720, Math.round(next)));
+              setDurationDrafts((prev) => ({
+                ...prev,
+                [draftKey]: String(clamped),
+              }));
+            };
+
+            return (
+              <div className="mt-3 grid min-w-0 grid-cols-1 gap-3.5 rounded-xl border border-border-subtle bg-bg/65 p-3.5">
+                <div className="grid min-w-0 grid-cols-1 gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-muted">
+                      {t.today.durationLabel}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        aria-label="-5 min"
+                        onClick={() => setMin(currentMin - 5)}
+                        className="flex h-8 w-8 sm:h-6 sm:w-6 cursor-pointer items-center justify-center rounded-md border border-border-subtle bg-surface-elevated text-xs font-bold text-text transition hover:border-accent hover:text-accent"
+                      >
+                        −
+                      </button>
+                      <span className="min-w-[64px] rounded-md border border-accent/40 bg-accent/15 px-2 py-0.5 text-center font-mono text-xs font-bold text-accent-fg">
+                        {durationBadge}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="+5 min"
+                        onClick={() => setMin(currentMin + 5)}
+                        className="flex h-8 w-8 sm:h-6 sm:w-6 cursor-pointer items-center justify-center rounded-md border border-border-subtle bg-surface-elevated text-xs font-bold text-text transition hover:border-accent hover:text-accent"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  <input
+                    type="range"
+                    aria-label={t.today.durationLabel}
+                    min={0}
+                    max={sliderMax}
+                    step={5}
+                    value={currentMin}
+                    onChange={(e) => setMin(Number(e.target.value))}
+                    style={{ "--slider-pct": `${sliderPct}%` } as CSSProperties}
+                    className="liquid-slider"
+                  />
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {presetValues.map((val) => {
+                      const isSelected = currentMin === val;
+                      const isPlanned = val > 0 && val === habit.duration_min;
+                      return (
+                        <button
+                          key={val}
+                          type="button"
+                          onClick={() => setMin(val)}
+                          className={`cursor-pointer rounded-md border px-2 py-0.5 font-mono text-[11px] transition ${
+                            isSelected
+                              ? "border-accent bg-accent/20 font-semibold text-accent-fg"
+                              : "border-border-subtle bg-surface-elevated text-muted hover:border-border-hover hover:text-text"
+                          }`}
+                        >
+                          {val}m{isPlanned ? " ★" : ""}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-4">
+                  <label className="grid min-w-0 grid-cols-1 gap-1 text-xs text-muted sm:col-span-3">
+                    {t.today.noteLabel}
+                    <input
+                      type="text"
+                      maxLength={500}
+                      value={noteDrafts[draftKey] ?? editableNote}
+                      onChange={(e) =>
+                        setNoteDrafts((prev) => ({
+                          ...prev,
+                          [draftKey]: e.target.value,
+                        }))
+                      }
+                      placeholder={t.today.notePlaceholder}
+                      className="w-full min-w-0 rounded-lg border border-border-subtle bg-surface-elevated px-2.5 py-1.5 text-xs text-text outline-none focus:border-accent"
+                    />
+                  </label>
+                  <div className="flex items-end">
+                    <button
+                      type="button"
+                      disabled={habitActionDisabled}
+                      onClick={() => void handleSaveNoteDuration(habit)}
+                      className="w-full cursor-pointer rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:brightness-110 disabled:opacity-50"
+                    >
+                      {t.today.saveLog}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+      </article>
+    );
+  }
 
   return (
     <div className="grid w-full min-w-0 grid-cols-1 gap-4 sm:gap-6">
@@ -640,7 +1186,13 @@ export function TodayView({
           })}
         </div>
 
-        <div className="grid w-full min-w-0 grid-cols-[auto_1fr_1fr_auto_auto] items-center gap-1.5 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-1.5">
+        <div
+          className={`grid w-full min-w-0 ${
+            isTodaySelected
+              ? "grid-cols-[auto_1fr_auto_auto]"
+              : "grid-cols-[auto_1fr_1fr_auto_auto]"
+          } items-center gap-1.5 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-1.5`}
+        >
           <button
             type="button"
             aria-label={t.today.prevDay}
@@ -663,18 +1215,15 @@ export function TodayView({
           >
             {t.today.yesterdayBtn}
           </button>
-          <button
-            type="button"
-            aria-pressed={isTodaySelected}
-            onClick={() => selectDateWithDirection(localTodayIso, true)}
-            className={`min-h-9 w-full truncate cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition sm:min-h-0 sm:w-auto ${
-              isTodaySelected
-                ? "border-accent bg-accent/20 text-accent-fg"
-                : "border-accent/40 bg-accent/12 text-accent hover:bg-accent/20"
-            }`}
-          >
-            {t.common.todayBtn}
-          </button>
+          {!isTodaySelected && (
+            <button
+              type="button"
+              onClick={() => selectDateWithDirection(localTodayIso, true)}
+              className="min-h-9 w-full truncate cursor-pointer rounded-lg border border-accent/40 bg-accent/12 px-2.5 py-1.5 text-xs font-semibold text-accent transition hover:bg-accent/20 sm:min-h-0 sm:w-auto"
+            >
+              {t.common.todayBtn}
+            </button>
+          )}
           <button
             type="button"
             disabled={selectedDate >= localTodayIso}
@@ -726,8 +1275,40 @@ export function TodayView({
       </section>
 
       {/* KPI Strip */}
-      <section className="grid w-full min-w-0 grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
-        <div className="glass-surface col-span-2 min-w-0 rounded-2xl p-3.5 sm:col-span-1 sm:p-4">
+      <section
+        className={`grid w-full min-w-0 grid-cols-2 gap-2.5 sm:gap-3 ${
+          advancedMode ? "sm:grid-cols-3" : ""
+        }`}
+      >
+        <div className="glass-surface min-w-0 rounded-2xl p-3.5 sm:p-4">
+          <div className="text-xs font-medium leading-snug text-muted break-words">
+            {t.today.todayProgressLabel}
+          </div>
+          <div className="mt-1 flex flex-wrap items-baseline justify-between gap-2">
+            <span
+              className={`text-xl font-bold tabular-nums sm:text-2xl ${
+                allDoneToday ? "text-ok" : "text-text"
+              }`}
+            >
+              {completedTodayCount} / {totalTodayCount}
+            </span>
+            {allDoneToday && (
+              <span className="rounded-md border border-ok/40 bg-ok/15 px-2 py-0.5 text-[11px] font-semibold text-ok-fg">
+                {t.today.allDoneBadge}
+              </span>
+            )}
+          </div>
+          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-hover-surface">
+            <div
+              className={`h-full rounded-full transition-all ${
+                allDoneToday ? "bg-ok" : "bg-accent"
+              }`}
+              style={{ width: `${todayPct}%` }}
+            />
+          </div>
+        </div>
+
+        <div className="glass-surface min-w-0 rounded-2xl p-3.5 sm:p-4">
           <div className="text-xs font-medium leading-snug text-muted break-words">
             {t.kpi.weeklyRate} ({summary.weekId})
           </div>
@@ -748,44 +1329,33 @@ export function TodayView({
           </div>
         </div>
 
-        <div className="glass-surface min-w-0 rounded-2xl p-3.5 sm:p-4">
-          <div className="text-xs font-medium leading-snug text-muted break-words">
-            {summary.primaryInvariant
-              ? `${summary.primaryInvariant.label} (${t.kpi.invariantMinPrefix} ${summary.primaryInvariant.minWeekly})`
-              : t.kpi.primaryInvariant}
+        {advancedMode && (
+          <div className="glass-surface col-span-2 min-w-0 rounded-2xl p-3.5 sm:col-span-1 sm:p-4">
+            <div className="text-xs font-medium leading-snug text-muted break-words">
+              {summary.primaryInvariant
+                ? `${summary.primaryInvariant.label} (${t.kpi.invariantMinPrefix} ${summary.primaryInvariant.minWeekly})`
+                : t.kpi.primaryInvariant}
+            </div>
+            <div className="mt-1">
+              {summary.primaryInvariant ? (
+                <span
+                  className={`text-xl font-bold sm:text-2xl ${
+                    summary.primaryInvariant.invariantOk
+                      ? "text-ok"
+                      : "text-bad"
+                  }`}
+                >
+                  {summary.primaryInvariant.completedCount} /{" "}
+                  {summary.primaryInvariant.targetWeekly}
+                </span>
+              ) : (
+                <span className="text-sm font-medium text-muted">
+                  {t.common.notConfigured}
+                </span>
+              )}
+            </div>
           </div>
-          <div className="mt-1">
-            {summary.primaryInvariant ? (
-              <span
-                className={`text-xl font-bold sm:text-2xl ${
-                  summary.primaryInvariant.invariantOk ? "text-ok" : "text-bad"
-                }`}
-              >
-                {summary.primaryInvariant.completedCount} /{" "}
-                {summary.primaryInvariant.targetWeekly}
-              </span>
-            ) : (
-              <span className="text-sm font-medium text-muted">
-                {t.common.notConfigured}
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div className="glass-surface min-w-0 rounded-2xl p-3.5 sm:p-4">
-          <div className="text-xs font-medium leading-snug text-muted break-words">
-            {t.kpi.openPatches}
-          </div>
-          <div className="mt-1">
-            <span
-              className={`text-xl font-bold sm:text-2xl ${
-                openPatchesCount === 0 ? "text-ok" : "text-warn"
-              }`}
-            >
-              {openPatchesCount}
-            </span>
-          </div>
-        </div>
+        )}
       </section>
 
       <div
@@ -845,12 +1415,12 @@ export function TodayView({
           </button>
         </div>
 
-        {/* Priority-Grouped Habits */}
-        {groupedHabits.length === 0 ? (
+        {/* Habits List (flat in Standard Mode, objective-grouped in Advanced Mode) */}
+        {daily.habits.length === 0 ? (
           <div className="glass-surface rounded-2xl p-6 text-sm text-muted">
             {t.today.noHabits}
           </div>
-        ) : (
+        ) : advancedMode ? (
           <div className="grid min-w-0 grid-cols-1 gap-5">
             {groupedHabits.map(({ objective, items }) => (
               <section
@@ -868,548 +1438,174 @@ export function TodayView({
                 </div>
 
                 <div className="grid min-w-0 grid-cols-1 gap-3">
-                  {items.map((habit) => {
-                    const draftKey = buildTodayDraftKey(selectedDate, habit.id);
-                    const showDetails = Boolean(expandedDetails[habit.id]);
-                    const showNoteEditor = Boolean(expandedNotes[draftKey]);
-                    const isMenuOpen = openMenuId === habit.id;
-                    const hasOpenPopover = isMenuOpen;
-                    const editableNote = resolveHabitEditableNote(habit);
-                    const hasNoteOrDuration =
-                      editableNote.trim().length > 0 ||
-                      habit.todayDurationMin !== null;
-                    const habitActionDisabled =
-                      logDailyMutation.isPending ||
-                      dailyQuery.isPlaceholderData;
-
-                    return (
-                      <article
-                        key={habit.id}
-                        className={`glass-surface relative w-full min-w-0 rounded-2xl border-l-4 p-3.5 sm:p-4 ${priorityColor(objective.priority)} ${
-                          hasOpenPopover ? "z-50" : ""
-                        }`}
-                      >
-                        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-2 sm:flex sm:flex-wrap sm:items-start sm:justify-between sm:gap-3">
-                          <div className="min-w-0 sm:flex-1">
-                            <h4 className="break-words text-[15px] font-bold leading-snug text-text">
-                              {habit.name}
-                            </h4>
-                            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-                              {habit.streak > 0 && (
-                                <span className="rounded-md border border-ok/40 bg-ok/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-ok-fg">
-                                  {habit.streak} {t.today.streakDays}
-                                </span>
-                              )}
-                              <span className="text-xs text-muted">
-                                {habit.weekly_target_days}
-                                {t.today.targetPerWeek}
-                              </span>
-                              <span className="border-0 font-mono text-[11px] text-muted/65">
-                                {habit.parent_kr}
-                              </span>
-                              <span className="font-mono text-[10px] text-muted/75 opacity-65">
-                                {habit.id}
-                              </span>
-                            </div>
-                          </div>
-
-                          <div
-                            ref={isMenuOpen ? openMenuWrapRef : null}
-                            className="kebab-wrap col-start-2 row-start-1 justify-self-end sm:order-3"
-                          >
-                            <button
-                              type="button"
-                              aria-label={t.today.habitOptions}
-                              aria-haspopup="menu"
-                              aria-expanded={isMenuOpen}
-                              onClick={() => {
-                                setOpenMenuId((prev) =>
-                                  prev === habit.id ? null : habit.id,
-                                );
-                              }}
-                              className="kebab-btn"
-                            >
-                              ⋮
-                            </button>
-                            {isMenuOpen && (
-                              <div className="kebab-menu" role="menu">
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  onClick={() => {
-                                    setOpenMenuId(null);
-                                    openEditHabitModal(habit);
-                                  }}
-                                >
-                                  {t.common.edit}
-                                </button>
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  className="danger"
-                                  onClick={() => {
-                                    setOpenMenuId(null);
-                                    setModalError(null);
-                                    setDeleteTarget(habit);
-                                  }}
-                                >
-                                  {t.common.delete}
-                                </button>
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Controls */}
-                          <div className="col-span-2 flex flex-wrap items-center gap-1.5 sm:order-2 sm:col-auto sm:ml-auto">
-                            <button
-                              type="button"
-                              aria-expanded={showDetails}
-                              onClick={() =>
-                                setExpandedDetails((prev) => ({
-                                  ...prev,
-                                  [habit.id]: !prev[habit.id],
-                                }))
-                              }
-                              className="cursor-pointer rounded-lg border-0 bg-transparent px-2 py-1 text-[11px] font-medium text-muted/80 transition hover:bg-hover-surface hover:text-text"
-                            >
-                              {t.today.detailsToggle}
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (!showNoteEditor) {
-                                  setNoteDrafts((prev) => ({
-                                    ...prev,
-                                    [draftKey]: editableNote,
-                                  }));
-                                  setDurationDrafts((prev) => ({
-                                    ...prev,
-                                    [draftKey]:
-                                      habit.todayDurationMin !== null
-                                        ? String(habit.todayDurationMin)
-                                        : String(habit.duration_min),
-                                  }));
-                                } else {
-                                  setNoteDrafts((prev) => {
-                                    const next = { ...prev };
-                                    delete next[draftKey];
-                                    return next;
-                                  });
-                                  setDurationDrafts((prev) => {
-                                    const next = { ...prev };
-                                    delete next[draftKey];
-                                    return next;
-                                  });
-                                }
-                                setExpandedNotes((prev) => ({
-                                  ...prev,
-                                  [draftKey]: !prev[draftKey],
-                                }));
-                              }}
-                              className={`cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] transition ${
-                                hasNoteOrDuration
-                                  ? "border-accent/40 bg-accent/12 text-accent-fg"
-                                  : "border-border-subtle bg-surface-elevated text-muted hover:border-border-hover hover:text-text"
-                              }`}
-                            >
-                              {t.today.noteDurationToggle}
-                            </button>
-
-                            {habit.todayDurationMin !== null && (
-                              <span className="ml-auto font-mono text-xs text-muted sm:hidden">
-                                {habit.todayDurationMin}m
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* 7-day retroactive day-jump strip (full-width row) */}
-                        <div className="mt-2.5 grid w-full min-w-0 grid-cols-7 gap-1 sm:flex sm:flex-wrap sm:items-center sm:gap-1.5">
-                          {habit.weekDays.map((st, idx) => {
-                            const dayCode = WEEKDAY_CODES[idx] ?? `DAY-${idx}`;
-                            const dayLabel = dayLabels[idx] ?? dayCode;
-                            const fullDayName = fullDayNames[idx] ?? dayLabel;
-                            const dayDate = weekDates[idx];
-                            if (!dayDate) {
-                              return (
-                                <span
-                                  key={dayCode}
-                                  className={`inline-flex h-9 w-full min-w-0 sm:h-6 sm:w-auto sm:min-w-7 items-center justify-center rounded-md border px-1 text-[10px] font-semibold ${dotTone(st)}`}
-                                >
-                                  {dayLabel}
-                                </span>
-                              );
-                            }
-                            const isSelectedDay = dayDate === selectedDate;
-                            const isFutureDay = dayDate > localTodayIso;
-                            const statusLabel =
-                              st === "FULL"
-                                ? t.today.fullBtn
-                                : st === "MVE"
-                                  ? t.today.mveBtn
-                                  : st === "MISSED"
-                                    ? t.today.missedBtn
-                                    : t.common.none;
-
-                            return (
-                              <button
-                                key={dayCode}
-                                type="button"
-                                disabled={isFutureDay}
-                                aria-pressed={isSelectedDay}
-                                aria-label={`${fullDayName} (${dayDate}) — ${statusLabel}`}
-                                title={`${fullDayName} (${dayDate}): ${statusLabel}`}
-                                onClick={() => {
-                                  if (!isFutureDay) {
-                                    selectDateWithDirection(
-                                      dayDate,
-                                      dayDate === localTodayIso,
-                                    );
-                                  }
-                                }}
-                                className={`inline-flex h-9 w-full min-w-0 sm:h-6 sm:w-auto sm:min-w-7 cursor-pointer items-center justify-center rounded-md border px-1 text-[10px] font-semibold transition hover:border-accent/70 disabled:cursor-not-allowed disabled:opacity-40 ${dotTone(st)} ${
-                                  isSelectedDay
-                                    ? "ring-1 ring-accent ring-offset-1 ring-offset-surface"
-                                    : ""
-                                }`}
-                              >
-                                {dayLabel}
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        {/* Execution status buttons */}
-                        <div className="mt-3 grid w-full min-w-0 grid-cols-3 gap-1.5 border-t border-border-subtle pt-3 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
-                          <button
-                            type="button"
-                            disabled={habitActionDisabled}
-                            onClick={() => void handleLogHabit(habit, "FULL")}
-                            className={`flex min-h-11 w-full min-w-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border px-1.5 py-1.5 text-center text-xs font-semibold leading-tight transition disabled:opacity-50 sm:min-h-0 sm:w-auto sm:flex-row sm:gap-1 sm:px-3.5 ${
-                              habit.todayStatus === "FULL"
-                                ? "border-ok bg-ok/20 text-ok-fg"
-                                : "border-border-subtle bg-surface-elevated text-text hover:border-ok/60"
-                            }`}
-                          >
-                            <span>{t.today.fullBtn}</span>
-                            <span className="text-[10px] opacity-80 sm:text-xs sm:opacity-100">
-                              ({habit.duration_min}m)
-                            </span>
-                          </button>
-                          <button
-                            type="button"
-                            disabled={habitActionDisabled}
-                            onClick={() => void handleLogHabit(habit, "MVE")}
-                            className={`flex min-h-11 w-full min-w-0 cursor-pointer items-center justify-center rounded-xl border px-1.5 py-1.5 text-center text-xs font-semibold leading-tight transition disabled:opacity-50 sm:min-h-0 sm:w-auto sm:px-3.5 ${
-                              habit.todayStatus === "MVE"
-                                ? "border-warn bg-warn/20 text-warn-fg"
-                                : "border-border-subtle bg-surface-elevated text-text hover:border-warn/60"
-                            }`}
-                          >
-                            {t.today.mveBtn}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={habitActionDisabled}
-                            onClick={() => void handleLogHabit(habit, "MISSED")}
-                            className={`flex min-h-11 w-full min-w-0 cursor-pointer items-center justify-center rounded-xl border px-1.5 py-1.5 text-center text-xs font-semibold leading-tight transition disabled:opacity-50 sm:min-h-0 sm:w-auto sm:px-3.5 ${
-                              habit.todayStatus === "MISSED"
-                                ? "border-bad bg-bad/20 text-bad-fg"
-                                : "border-border-subtle bg-surface-elevated text-muted hover:border-bad/60 hover:text-text"
-                            }`}
-                          >
-                            {t.today.missedBtn}
-                          </button>
-
-                          {habit.todayDurationMin !== null && (
-                            <span className="hidden font-mono text-xs text-muted sm:ml-auto sm:inline">
-                              {habit.todayDurationMin}m
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Expandable Trigger / Action / MVE / Friction drawer */}
-                        {showDetails && (
-                          <div className="mt-3 grid min-w-0 grid-cols-1 gap-2 rounded-xl border border-border-subtle bg-bg/60 p-3 text-xs sm:grid-cols-2">
-                            <div className="min-w-0 break-words">
-                              <span className="font-semibold text-accent">
-                                {t.today.trigger}:{" "}
-                              </span>
-                              <span className="text-text">{habit.trigger}</span>
-                            </div>
-                            <div className="min-w-0 break-words">
-                              <span className="font-semibold text-ok">
-                                {t.today.action}:{" "}
-                              </span>
-                              <span className="text-text">{habit.action}</span>
-                            </div>
-                            <div className="min-w-0 break-words">
-                              <span className="font-semibold text-warn">
-                                {t.today.mve}:{" "}
-                              </span>
-                              <span className="text-text">{habit.mve}</span>
-                            </div>
-                            <div className="min-w-0 break-words">
-                              <span className="font-semibold text-purple">
-                                {t.today.friction}:{" "}
-                              </span>
-                              <span className="text-text">
-                                {habit.friction_design}
-                              </span>
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Expandable Note & Duration drawer */}
-                        {showNoteEditor &&
-                          (() => {
-                            const parsedMin = Number(
-                              durationDrafts[draftKey] ?? habit.duration_min,
-                            );
-                            const currentMin = Number.isFinite(parsedMin)
-                              ? Math.max(
-                                  0,
-                                  Math.min(720, Math.round(parsedMin)),
-                                )
-                              : habit.duration_min;
-                            const sliderMax = Math.max(
-                              180,
-                              habit.duration_min * 2,
-                              currentMin,
-                            );
-                            const sliderPct =
-                              sliderMax > 0
-                                ? Math.min(100, (currentMin / sliderMax) * 100)
-                                : 0;
-                            const durationBadge =
-                              currentMin >= 60
-                                ? `${Math.floor(currentMin / 60)}h ${currentMin % 60 > 0 ? `${currentMin % 60}m` : ""}`.trim()
-                                : `${currentMin} min`;
-                            const presetValues = Array.from(
-                              new Set([
-                                0,
-                                15,
-                                30,
-                                habit.duration_min,
-                                60,
-                                90,
-                                120,
-                              ]),
-                            )
-                              .filter((v) => v <= sliderMax)
-                              .sort((a, b) => a - b);
-
-                            const setMin = (next: number) => {
-                              const clamped = Math.max(
-                                0,
-                                Math.min(720, Math.round(next)),
-                              );
-                              setDurationDrafts((prev) => ({
-                                ...prev,
-                                [draftKey]: String(clamped),
-                              }));
-                            };
-
-                            return (
-                              <div className="mt-3 grid min-w-0 grid-cols-1 gap-3.5 rounded-xl border border-border-subtle bg-bg/65 p-3.5">
-                                <div className="grid min-w-0 grid-cols-1 gap-2">
-                                  <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <span className="text-xs font-medium text-muted">
-                                      {t.today.durationLabel}
-                                    </span>
-                                    <div className="flex items-center gap-1.5">
-                                      <button
-                                        type="button"
-                                        aria-label="-5 min"
-                                        onClick={() => setMin(currentMin - 5)}
-                                        className="flex h-8 w-8 sm:h-6 sm:w-6 cursor-pointer items-center justify-center rounded-md border border-border-subtle bg-surface-elevated text-xs font-bold text-text transition hover:border-accent hover:text-accent"
-                                      >
-                                        −
-                                      </button>
-                                      <span className="min-w-[64px] rounded-md border border-accent/40 bg-accent/15 px-2 py-0.5 text-center font-mono text-xs font-bold text-accent-fg">
-                                        {durationBadge}
-                                      </span>
-                                      <button
-                                        type="button"
-                                        aria-label="+5 min"
-                                        onClick={() => setMin(currentMin + 5)}
-                                        className="flex h-8 w-8 sm:h-6 sm:w-6 cursor-pointer items-center justify-center rounded-md border border-border-subtle bg-surface-elevated text-xs font-bold text-text transition hover:border-accent hover:text-accent"
-                                      >
-                                        +
-                                      </button>
-                                    </div>
-                                  </div>
-
-                                  <input
-                                    type="range"
-                                    aria-label={t.today.durationLabel}
-                                    min={0}
-                                    max={sliderMax}
-                                    step={5}
-                                    value={currentMin}
-                                    onChange={(e) =>
-                                      setMin(Number(e.target.value))
-                                    }
-                                    style={
-                                      {
-                                        "--slider-pct": `${sliderPct}%`,
-                                      } as CSSProperties
-                                    }
-                                    className="liquid-slider"
-                                  />
-
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    {presetValues.map((val) => {
-                                      const isSelected = currentMin === val;
-                                      const isPlanned =
-                                        val === habit.duration_min;
-                                      return (
-                                        <button
-                                          key={val}
-                                          type="button"
-                                          onClick={() => setMin(val)}
-                                          className={`cursor-pointer rounded-md border px-2 py-0.5 font-mono text-[11px] transition ${
-                                            isSelected
-                                              ? "border-accent bg-accent/20 font-semibold text-accent-fg"
-                                              : "border-border-subtle bg-surface-elevated text-muted hover:border-border-hover hover:text-text"
-                                          }`}
-                                        >
-                                          {val}m{isPlanned ? " ★" : ""}
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
-                                </div>
-
-                                <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-4">
-                                  <label className="grid min-w-0 grid-cols-1 gap-1 text-xs text-muted sm:col-span-3">
-                                    {t.today.noteLabel}
-                                    <input
-                                      type="text"
-                                      maxLength={500}
-                                      value={
-                                        noteDrafts[draftKey] ?? editableNote
-                                      }
-                                      onChange={(e) =>
-                                        setNoteDrafts((prev) => ({
-                                          ...prev,
-                                          [draftKey]: e.target.value,
-                                        }))
-                                      }
-                                      placeholder={t.today.notePlaceholder}
-                                      className="w-full min-w-0 rounded-lg border border-border-subtle bg-surface-elevated px-2.5 py-1.5 text-xs text-text outline-none focus:border-accent"
-                                    />
-                                  </label>
-                                  <div className="flex items-end">
-                                    <button
-                                      type="button"
-                                      disabled={habitActionDisabled}
-                                      onClick={() =>
-                                        void handleSaveNoteDuration(habit)
-                                      }
-                                      className="w-full cursor-pointer rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:brightness-110 disabled:opacity-50"
-                                    >
-                                      {t.today.saveLog}
-                                    </button>
-                                  </div>
-                                </div>
-                              </div>
-                            );
-                          })()}
-                      </article>
-                    );
-                  })}
+                  {items.map((habit) =>
+                    renderHabitCard(habit, objective.priority),
+                  )}
                 </div>
               </section>
             ))}
+          </div>
+        ) : (
+          <div className="grid min-w-0 grid-cols-1 gap-3">
+            {daily.habits.map((habit) => renderHabitCard(habit, 1))}
           </div>
         )}
 
         {/* Anti-Goals Card */}
         <section className="glass-surface w-full min-w-0 rounded-2xl p-4 sm:p-5">
-          <h3 className="mb-3 text-sm font-bold text-text">
-            {t.today.antiGoalsTitle}
-          </h3>
-          <div className="grid min-w-0 grid-cols-1 gap-2.5">
-            {daily.antiGoals.map((ag) => {
-              const agDraftKey = buildTodayDraftKey(selectedDate, ag.id);
-              const agNoteVal = antiGoalNoteDrafts[agDraftKey] ?? ag.todayNote;
-              const isBreachSaved = savedAntiGoalNoteKey === agDraftKey;
-
-              return (
-                <div
-                  key={ag.id}
-                  className="grid min-w-0 grid-cols-1 gap-2.5 rounded-xl border border-border-subtle bg-surface-elevated/70 px-3 py-2.5 sm:px-3.5"
-                >
-                  <div className="flex min-w-0 flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="break-words text-sm font-semibold text-text">
-                          {ag.target}
-                        </span>
-                        <span className="font-mono text-[10px] text-muted opacity-60">
-                          {ag.id}
-                        </span>
-                      </div>
-                      <p className="mt-0.5 break-words text-xs text-muted">
-                        {ag.rule}
-                      </p>
-                    </div>
-                    <AntiGoalLiquidSwitch
-                      breached={ag.breachedToday}
-                      disabled={
-                        logAntiGoalMutation.isPending ||
-                        dailyQuery.isPlaceholderData
-                      }
-                      cleanLabel={t.today.antiGoalClean}
-                      breachLabel={t.today.antiGoalBreach}
-                      ariaLabel={`${t.today.antiGoalSwitchLabel}: ${ag.target}`}
-                      className="w-full sm:w-auto"
-                      onToggle={(nextBreached) =>
-                        void handleLogAntiGoal(ag.id, nextBreached)
-                      }
-                    />
-                  </div>
-
-                  {ag.breachedToday && (
-                    <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-bad/35 bg-bg/60 p-2 sm:flex-row sm:items-center">
-                      <input
-                        type="text"
-                        maxLength={500}
-                        aria-label={`${t.today.antiGoalNoteLabel}: ${ag.target}`}
-                        value={agNoteVal}
-                        onChange={(e) => {
-                          setSavedAntiGoalNoteKey(null);
-                          setAntiGoalNoteDrafts((prev) => ({
-                            ...prev,
-                            [agDraftKey]: e.target.value,
-                          }));
-                        }}
-                        placeholder={t.today.antiGoalNotePlaceholder}
-                        className="w-full min-w-0 rounded-lg border border-border-subtle bg-surface-elevated px-2.5 py-1.5 text-xs text-text outline-none focus:border-accent sm:flex-1"
-                      />
-                      <button
-                        type="button"
-                        disabled={
-                          logAntiGoalMutation.isPending ||
-                          dailyQuery.isPlaceholderData
-                        }
-                        onClick={() =>
-                          void handleLogAntiGoal(ag.id, true, agNoteVal)
-                        }
-                        className="min-h-9 w-full shrink-0 cursor-pointer rounded-lg border border-bad/45 bg-bad/20 px-3 py-1.5 text-xs font-semibold text-bad-fg transition hover:bg-bad/30 disabled:opacity-50 sm:min-h-0 sm:w-auto"
-                      >
-                        {isBreachSaved
-                          ? `✓ ${t.today.breachNoteSaved}`
-                          : t.today.saveBreachNote}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-text">
+              {t.today.antiGoalsTitle}
+            </h3>
+            <button
+              type="button"
+              onClick={openAddAntiGoalModal}
+              className="cursor-pointer rounded-lg border border-border-subtle bg-surface-elevated px-2.5 py-1 text-xs font-semibold text-accent transition hover:border-accent/60"
+            >
+              {t.today.addAntiGoal}
+            </button>
           </div>
+          {daily.antiGoals.length === 0 ? (
+            <p className="text-xs text-muted">{t.today.noAntiGoals}</p>
+          ) : (
+            <div className="grid min-w-0 grid-cols-1 gap-2.5">
+              {daily.antiGoals.map((ag) => {
+                const agDraftKey = buildTodayDraftKey(selectedDate, ag.id);
+                const agNoteVal =
+                  antiGoalNoteDrafts[agDraftKey] ?? ag.todayNote;
+                const isBreachSaved = savedAntiGoalNoteKey === agDraftKey;
+                const isMenuOpen = openMenuId === ag.id;
+
+                return (
+                  <div
+                    key={ag.id}
+                    className={`relative grid min-w-0 grid-cols-1 gap-2.5 rounded-xl border border-border-subtle bg-surface-elevated/70 px-3 py-2.5 sm:px-3.5 ${
+                      isMenuOpen ? "z-50" : ""
+                    }`}
+                  >
+                    <div className="flex min-w-0 flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="break-words text-sm font-semibold text-text">
+                            {ag.target}
+                          </span>
+                          {advancedMode && (
+                            <span className="font-mono text-[10px] text-muted opacity-60">
+                              {ag.id}
+                            </span>
+                          )}
+                        </div>
+                        {ag.rule.trim().length > 0 && (
+                          <p className="mt-0.5 break-words text-xs text-muted">
+                            {ag.rule}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
+                        <AntiGoalLiquidSwitch
+                          breached={ag.breachedToday}
+                          disabled={
+                            logAntiGoalMutation.isPending ||
+                            dailyQuery.isPlaceholderData
+                          }
+                          cleanLabel={t.today.antiGoalClean}
+                          breachLabel={t.today.antiGoalBreach}
+                          ariaLabel={`${t.today.antiGoalSwitchLabel}: ${ag.target}`}
+                          className="w-full sm:w-auto"
+                          onToggle={(nextBreached) =>
+                            void handleLogAntiGoal(ag.id, nextBreached)
+                          }
+                        />
+                        <div
+                          ref={isMenuOpen ? openMenuWrapRef : null}
+                          className="kebab-wrap shrink-0"
+                        >
+                          <button
+                            type="button"
+                            aria-label={t.today.antiGoalOptions}
+                            aria-haspopup="menu"
+                            aria-expanded={isMenuOpen}
+                            onClick={() =>
+                              setOpenMenuId((prev) =>
+                                prev === ag.id ? null : ag.id,
+                              )
+                            }
+                            className="kebab-btn"
+                          >
+                            ⋮
+                          </button>
+                          {isMenuOpen && (
+                            <div className="kebab-menu" role="menu">
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setOpenMenuId(null);
+                                  openEditAntiGoalModal(ag);
+                                }}
+                              >
+                                {t.common.edit}
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="danger"
+                                onClick={() => {
+                                  setOpenMenuId(null);
+                                  setModalError(null);
+                                  setDeleteTarget({
+                                    kind: "antiGoal",
+                                    antiGoal: ag,
+                                  });
+                                }}
+                              >
+                                {t.common.delete}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {ag.breachedToday && (
+                      <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-bad/35 bg-bg/60 p-2 sm:flex-row sm:items-center">
+                        <input
+                          type="text"
+                          maxLength={500}
+                          aria-label={`${t.today.antiGoalNoteLabel}: ${ag.target}`}
+                          value={agNoteVal}
+                          onChange={(e) => {
+                            setSavedAntiGoalNoteKey(null);
+                            setAntiGoalNoteDrafts((prev) => ({
+                              ...prev,
+                              [agDraftKey]: e.target.value,
+                            }));
+                          }}
+                          placeholder={t.today.antiGoalNotePlaceholder}
+                          className="w-full min-w-0 rounded-lg border border-border-subtle bg-surface-elevated px-2.5 py-1.5 text-xs text-text outline-none focus:border-accent sm:flex-1"
+                        />
+                        <button
+                          type="button"
+                          disabled={
+                            logAntiGoalMutation.isPending ||
+                            dailyQuery.isPlaceholderData
+                          }
+                          onClick={() =>
+                            void handleLogAntiGoal(ag.id, true, agNoteVal)
+                          }
+                          className="min-h-9 w-full shrink-0 cursor-pointer rounded-lg border border-bad/45 bg-bad/20 px-3 py-1.5 text-xs font-semibold text-bad-fg transition hover:bg-bad/30 disabled:opacity-50 sm:min-h-0 sm:w-auto"
+                        >
+                          {isBreachSaved
+                            ? `✓ ${t.today.breachNoteSaved}`
+                            : t.today.saveBreachNote}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </section>
       </div>
 
@@ -1429,10 +1625,33 @@ export function TodayView({
         />
       )}
 
+      {antiGoalModalState && (
+        <AntiGoalModal
+          open={antiGoalModalState.open}
+          mode={antiGoalModalState.mode}
+          initialAntiGoal={antiGoalModalState.antiGoal}
+          isSaving={saveSpecJsonMutation.isPending}
+          errorMessage={modalError}
+          onClose={() => {
+            setModalError(null);
+            setAntiGoalModalState(null);
+          }}
+          onSave={(ag) => void handleSaveAntiGoalModal(ag)}
+        />
+      )}
+
       {deleteTarget && (
         <ConfirmDeleteModal
           open={true}
-          itemLabel={`${deleteTarget.id} · ${deleteTarget.name}`}
+          itemLabel={
+            deleteTarget.kind === "habit"
+              ? advancedMode
+                ? `${deleteTarget.habit.id} · ${deleteTarget.habit.name}`
+                : deleteTarget.habit.name
+              : advancedMode
+                ? `${deleteTarget.antiGoal.id} · ${deleteTarget.antiGoal.target}`
+                : deleteTarget.antiGoal.target
+          }
           blockedReason={deleteBlockedReason}
           isDeleting={saveSpecJsonMutation.isPending}
           errorMessage={modalError}
@@ -1440,7 +1659,7 @@ export function TodayView({
             setModalError(null);
             setDeleteTarget(null);
           }}
-          onConfirm={() => void handleConfirmDeleteHabit()}
+          onConfirm={() => void handleConfirmDelete()}
         />
       )}
     </div>

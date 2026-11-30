@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { SystemSpec } from "../domain/spec.schema.js";
+import type { IsoDate, SystemSpec } from "../domain/spec.schema.js";
 import { IsoDateSchema, SystemSpecSchema } from "../domain/spec.schema.js";
 import {
   type AntiGoalLogRequest,
@@ -98,6 +98,11 @@ export type LogDailyResponse = {
   saved: true;
   habitId: string;
   status: string;
+};
+export type DeleteDailyLogResponse = {
+  deleted: true;
+  habitId: string;
+  logDate: IsoDate;
 };
 export type LogAntiGoalBody = AntiGoalLogRequest;
 export type LogAntiGoalResponse = {

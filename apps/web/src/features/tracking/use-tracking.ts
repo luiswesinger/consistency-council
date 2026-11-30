@@ -1,4 +1,5 @@
 import {
+  type DeleteDailyLogResponse,
   type ExportBundleResponse,
   type GetDailyResponse,
   type GetWeeklyReviewReportResponse,
@@ -167,6 +168,22 @@ export function useLogDaily() {
         method: "POST",
         body: JSON.stringify(body),
       }),
+    onSuccess: () => {
+      invalidateTrackingAndAnalytics(queryClient);
+    },
+  });
+}
+
+export function useDeleteDailyLog() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ logDate, habitId }: { logDate: IsoDate; habitId: string }) =>
+      apiRequest<DeleteDailyLogResponse>(
+        `${TRACKING_ROUTES.dailyLog}?logDate=${encodeURIComponent(logDate)}&habitId=${encodeURIComponent(habitId)}`,
+        {
+          method: "DELETE",
+        },
+      ),
     onSuccess: () => {
       invalidateTrackingAndAnalytics(queryClient);
     },

@@ -16,6 +16,7 @@ import {
   nextAvailableKrId,
   type ParsedImportResult,
   parseImportJsonText,
+  removeHabitFromSpec,
 } from "./tracking-helpers.js";
 import { useTrackingI18n } from "./tracking-i18n.js";
 import {
@@ -272,12 +273,7 @@ export function CoherenceTreeView() {
         ),
       };
     } else {
-      nextSpec = {
-        ...spec,
-        atomic_habits: spec.atomic_habits.filter(
-          (h) => h.id !== deleteTarget.habit.id,
-        ),
-      };
+      nextSpec = removeHabitFromSpec(spec, deleteTarget.habit.id);
     }
     try {
       await saveJsonMutation.mutateAsync(nextSpec);
@@ -408,8 +404,6 @@ export function CoherenceTreeView() {
       const deps = findHabitDependencies(spec, deleteTarget.habit.id);
       if (deps.isLastHabit) {
         deleteBlockedReason = t.modals.deleteBlockedLastHabit;
-      } else if (deps.isPrimaryInvariant) {
-        deleteBlockedReason = t.modals.deleteBlockedPrimaryInvariant;
       }
     }
   }

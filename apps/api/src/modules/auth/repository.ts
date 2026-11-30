@@ -1,9 +1,9 @@
 import {
   type AdminUserSummary,
   type AuthUser,
+  createDynamicStarterSpec,
   type InviteItem,
   type Locale,
-  STARTER_SPEC,
   type SystemSettings,
   stringifySpecYaml,
   type UpdateSystemSettingsRequest,
@@ -484,8 +484,9 @@ export class DrizzleAuthRepository implements AuthRepository {
     maxAccounts: number | null;
     user: CreateUserInput;
   }): Promise<AuthUser> {
-    const starterJson = JSON.stringify(STARTER_SPEC);
-    const starterYaml = stringifySpecYaml(STARTER_SPEC);
+    const starterSpec = createDynamicStarterSpec(input.nowIso.slice(0, 10));
+    const starterJson = JSON.stringify(starterSpec);
+    const starterYaml = stringifySpecYaml(starterSpec);
 
     return this.db.transaction((tx) => {
       if (input.maxAccounts !== null) {
@@ -568,7 +569,7 @@ export class DrizzleAuthRepository implements AuthRepository {
       tx.insert(userSpecs)
         .values({
           userId: createdUser.id,
-          schemaVersion: STARTER_SPEC.schema_version,
+          schemaVersion: starterSpec.schema_version,
           specJson: starterJson,
           specYaml: starterYaml,
           version: 1,
@@ -639,8 +640,9 @@ export class DrizzleAuthRepository implements AuthRepository {
 
   async createBootstrapAdmin(user: CreateUserInput): Promise<AuthUser> {
     const nowIso = new Date().toISOString();
-    const starterJson = JSON.stringify(STARTER_SPEC);
-    const starterYaml = stringifySpecYaml(STARTER_SPEC);
+    const starterSpec = createDynamicStarterSpec(nowIso.slice(0, 10));
+    const starterJson = JSON.stringify(starterSpec);
+    const starterYaml = stringifySpecYaml(starterSpec);
 
     return this.db.transaction((tx) => {
       let createdUser: UserRow;
@@ -676,7 +678,7 @@ export class DrizzleAuthRepository implements AuthRepository {
       tx.insert(userSpecs)
         .values({
           userId: createdUser.id,
-          schemaVersion: STARTER_SPEC.schema_version,
+          schemaVersion: starterSpec.schema_version,
           specJson: starterJson,
           specYaml: starterYaml,
           version: 1,

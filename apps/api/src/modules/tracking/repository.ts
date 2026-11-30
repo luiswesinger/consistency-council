@@ -78,6 +78,11 @@ export interface TrackingRepository {
       note?: string | undefined;
     },
   ): Promise<void>;
+  deleteDailyLog(
+    userId: string,
+    logDate: IsoDate,
+    habitId: string,
+  ): Promise<boolean>;
   insertMissingDailyLogs(
     userId: string,
     entries: readonly { logDate: IsoDate; habitId: string }[],
@@ -488,6 +493,24 @@ export class DrizzleTrackingRepository implements TrackingRepository {
         })
         .run();
     });
+  }
+
+  public async deleteDailyLog(
+    userId: string,
+    logDate: IsoDate,
+    habitId: string,
+  ): Promise<boolean> {
+    const result = this.db
+      .delete(dailyLogs)
+      .where(
+        and(
+          eq(dailyLogs.userId, userId),
+          eq(dailyLogs.logDate, logDate),
+          eq(dailyLogs.habitId, habitId),
+        ),
+      )
+      .run();
+    return result.changes > 0;
   }
 
   public async insertMissingDailyLogs(

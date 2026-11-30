@@ -1,4 +1,5 @@
 import {
+  type AtomicHabit,
   type DayOfWeek,
   type ExecutionStatus,
   type ExportBundle,
@@ -624,6 +625,33 @@ export function findHabitDependencies(
     isPrimaryInvariant:
       spec.system_state.primary_invariant?.habit_id === habitId,
     isLastHabit: spec.atomic_habits.length <= 1,
+  };
+}
+
+export function hasHabitDesignDetails(habit: AtomicHabit): boolean {
+  return (
+    habit.trigger.trim().length > 0 ||
+    habit.action.trim().length > 0 ||
+    habit.mve.trim().length > 0 ||
+    habit.friction_design.trim().length > 0
+  );
+}
+
+export function removeHabitFromSpec(
+  spec: SystemSpec,
+  habitId: string,
+): SystemSpec {
+  const remainingHabits = spec.atomic_habits.filter((h) => h.id !== habitId);
+  const clearInvariant =
+    spec.system_state.primary_invariant?.habit_id === habitId;
+  const nextSystemState = { ...spec.system_state };
+  if (clearInvariant) {
+    delete nextSystemState.primary_invariant;
+  }
+  return {
+    ...spec,
+    system_state: nextSystemState,
+    atomic_habits: remainingHabits,
   };
 }
 

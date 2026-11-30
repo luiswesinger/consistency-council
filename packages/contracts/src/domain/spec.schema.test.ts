@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  createDynamicStarterSpec,
   LegacyPrototypeExportSchema,
   PrototypeImportPayloadSchema,
   parseSpecYaml,
@@ -273,5 +274,49 @@ describe("Vertical Coherence domain contracts", () => {
         bundle: legacyExport,
       }).success,
     ).toBe(true);
+  });
+
+  it("supports minimal habits without design fields, 0m duration, 0 anti-goals, and createDynamicStarterSpec", () => {
+    const minimalSpec = SystemSpecSchema.parse({
+      ...STARTER_SPEC,
+      anti_goals: [],
+      atomic_habits: [
+        {
+          id: "HAB-01",
+          name: "Daily Walk",
+          parent_kr: "KR 1.1",
+          duration_min: 0,
+          weekly_target_days: 5,
+        },
+      ],
+      system_state: {
+        ...STARTER_SPEC.system_state,
+        primary_invariant: undefined,
+      },
+    });
+    expect(minimalSpec.anti_goals).toEqual([]);
+    expect(minimalSpec.atomic_habits[0]).toEqual({
+      id: "HAB-01",
+      name: "Daily Walk",
+      parent_kr: "KR 1.1",
+      trigger: "",
+      action: "",
+      duration_min: 0,
+      mve: "",
+      weekly_target_days: 5,
+      friction_design: "",
+    });
+
+    const specWithSimpleAntiGoal = SystemSpecSchema.parse({
+      ...minimalSpec,
+      anti_goals: [{ id: "ANTI-01", target: "No late snacks" }],
+    });
+    expect(specWithSimpleAntiGoal.anti_goals[0]?.rule).toBe("");
+
+    const dynamicSpec = createDynamicStarterSpec("2026-11-30");
+    expect(SystemSpecSchema.safeParse(dynamicSpec).success).toBe(true);
+    expect(dynamicSpec.system_state.cycle_id).toBe("STARTER-Q1");
+    expect(dynamicSpec.system_state.start_date).toBe("2026-11-30");
+    expect(dynamicSpec.system_state.end_date).toBe("2027-02-28");
   });
 });

@@ -1,4 +1,16 @@
-import type { SystemSpec } from "../domain/spec.schema.js";
+import type { IsoDate, SystemSpec } from "../domain/spec.schema.js";
+
+function shiftUtcIsoDate(isoDate: IsoDate, deltaDays: number): IsoDate {
+  const [yStr, mStr, dStr] = isoDate.split("-");
+  const y = Number(yStr ?? 2026);
+  const m = Number(mStr ?? 1);
+  const d = Number(dStr ?? 1);
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  const year = String(dt.getUTCFullYear()).padStart(4, "0");
+  const month = String(dt.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(dt.getUTCDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
 
 export const STARTER_SPEC: SystemSpec = {
   schema_version: "2.0",
@@ -214,3 +226,16 @@ export const STARTER_SPEC: SystemSpec = {
     },
   ],
 };
+
+export function createDynamicStarterSpec(startDateIso?: IsoDate): SystemSpec {
+  const startDate = startDateIso ?? new Date().toISOString().slice(0, 10);
+  const cloned = structuredClone(STARTER_SPEC);
+  return {
+    ...cloned,
+    system_state: {
+      ...cloned.system_state,
+      start_date: startDate,
+      end_date: shiftUtcIsoDate(startDate, 90),
+    },
+  };
+}

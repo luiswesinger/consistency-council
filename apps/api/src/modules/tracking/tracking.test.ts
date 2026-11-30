@@ -1,5 +1,6 @@
 import {
   type DailyResponse,
+  type DeleteDailyLogResponse,
   ExportBundleSchema,
   type GetWeeklyReviewReportResponse,
   type ImportBundleResponse,
@@ -2693,6 +2694,91 @@ describe("Tracking HTTP routes, domain rules, and multi-tenant isolation", () =>
           { headers: { Cookie: bobCookie } },
         );
         expect(bobIdorRes.status).toBe(404);
+      } finally {
+        sqlite.close();
+      }
+    });
+
+    it("supports DELETE /api/daily/log for status undo with strict auth, validation, and multi-user isolation", async () => {
+      const { app, sqlite, aliceCookie, bobCookie } =
+        await setupTrackingTestApp();
+      try {
+        // 1. Unauthenticated -> 401
+        const unauthRes = await app.request(
+          `${TRACKING_ROUTES.dailyLog}?logDate=2026-03-11&habitId=HAB-01`,
+          { method: "DELETE" },
+        );
+        expect(unauthRes.status).toBe(401);
+
+        // 2. Invalid query -> 422
+        const badQueryRes = await app.request(
+          `${TRACKING_ROUTES.dailyLog}?logDate=bad-date&habitId=HAB-01`,
+          { method: "DELETE", headers: { Cookie: aliceCookie } },
+        );
+        expect(badQueryRes.status).toBe(422);
+
+        // 3. Unknown habit -> 404
+        const unknownHabitRes = await app.request(
+          `${TRACKING_ROUTES.dailyLog}?logDate=2026-03-11&habitId=HAB-99`,
+          { method: "DELETE", headers: { Cookie: aliceCookie } },
+        );
+        expect(unknownHabitRes.status).toBe(404);
+
+        // 4. Alice logs HAB-01 FULL on 2026-03-11; Bob attempting to delete it leaves Alice's log intact
+        const logRes = await app.request(TRACKING_ROUTES.dailyLog, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: aliceCookie,
+          },
+          body: JSON.stringify({
+            logDate: "2026-03-11",
+            habitId: "HAB-01",
+            status: "FULL",
+            durationMin: 45,
+            note: "Great session",
+          }),
+        });
+        expect(logRes.status).toBe(200);
+
+        const bobDeleteRes = await app.request(
+          `${TRACKING_ROUTES.dailyLog}?logDate=2026-03-11&habitId=HAB-01`,
+          { method: "DELETE", headers: { Cookie: bobCookie } },
+        );
+        expect(bobDeleteRes.status).toBe(200);
+
+        const aliceAfterBobDaily = (await (
+          await app.request(`${TRACKING_ROUTES.daily}?logDate=2026-03-11`, {
+            headers: { Cookie: aliceCookie },
+          })
+        ).json()) as DailyResponse;
+        expect(
+          aliceAfterBobDaily.habits.find((h) => h.id === "HAB-01")?.todayStatus,
+        ).toBe("FULL");
+
+        // 5. Alice deletes her own log -> resets todayStatus to null
+        const aliceDeleteRes = await app.request(
+          `${TRACKING_ROUTES.dailyLog}?logDate=2026-03-11&habitId=HAB-01`,
+          { method: "DELETE", headers: { Cookie: aliceCookie } },
+        );
+        expect(aliceDeleteRes.status).toBe(200);
+        const delPayload =
+          (await aliceDeleteRes.json()) as DeleteDailyLogResponse;
+        expect(delPayload).toEqual({
+          deleted: true,
+          habitId: "HAB-01",
+          logDate: "2026-03-11",
+        });
+
+        const aliceResetDaily = (await (
+          await app.request(`${TRACKING_ROUTES.daily}?logDate=2026-03-11`, {
+            headers: { Cookie: aliceCookie },
+          })
+        ).json()) as DailyResponse;
+        const resetHab = aliceResetDaily.habits.find((h) => h.id === "HAB-01");
+        expect(resetHab?.todayStatus).toBeNull();
+        expect(resetHab?.todayDurationMin).toBeNull();
+        expect(resetHab?.todayNote).toBe("");
       } finally {
         sqlite.close();
       }
