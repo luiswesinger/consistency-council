@@ -209,7 +209,6 @@ export interface TrackingCopy {
     skippedCountLabel: string;
     diagnosedCountLabel: string;
     reportsArchiveTitle: string;
-    reportsArchiveSubtitle: string;
     reportsArchiveEmpty: string;
     reportMessageTitle: string;
     copyMessageBtn: string;
@@ -241,6 +240,7 @@ export interface TrackingCopy {
     reportMsgWeakTitle: string;
     reportMsgPatchPrefix: string;
     reportMsgBreachesTitle: string;
+    reportMsgBreachLabel: string;
     reportMsgReflectionTitle: string;
     patchLogToggleLabel: string;
   };
@@ -664,11 +664,9 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       skippedCountLabel: "Übersprungen",
       diagnosedCountLabel: "Diagnostiziert",
       reportsArchiveTitle: "Wochenberichte",
-      reportsArchiveSubtitle:
-        "Kompakte ChatGPT-Nachricht zum Kopieren oder ausführlicher A4-PDF-Report — on demand erzeugt.",
       reportsArchiveEmpty:
         "Noch keine abgeschlossenen Wochenberichte vorhanden.",
-      reportMessageTitle: "Kompakter Wochenbericht (ChatGPT-Format)",
+      reportMessageTitle: "Kompakter Wochenbericht",
       copyMessageBtn: "Nachricht kopieren",
       copiedMessageBtn: "Kopiert",
       exportPdfBtn: "Als PDF drucken / speichern",
@@ -699,6 +697,7 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       reportMsgWeakTitle: "Verbesserungsbedarf (< 70 %)",
       reportMsgPatchPrefix: "Patch",
       reportMsgBreachesTitle: "Anti-Ziel-Verstöße",
+      reportMsgBreachLabel: "Breaches",
       reportMsgReflectionTitle: "Reflexion",
       patchLogToggleLabel: "Patch-Verlauf",
     },
@@ -1003,8 +1002,6 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       skippedCountLabel: "Skipped",
       diagnosedCountLabel: "Diagnosed",
       reportsArchiveTitle: "Weekly Reports",
-      reportsArchiveSubtitle:
-        "Compact ChatGPT-ready message to copy or detailed A4 PDF report — generated on demand.",
       reportsArchiveEmpty: "No completed weekly reviews available yet.",
       reportMessageTitle: "Compact Weekly Summary (Copyable Message)",
       copyMessageBtn: "Copy message",
@@ -1036,6 +1033,7 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       reportMsgWeakTitle: "Needs Attention (< 70%)",
       reportMsgPatchPrefix: "Patch",
       reportMsgBreachesTitle: "Anti-Goal Breaches",
+      reportMsgBreachLabel: "Breaches",
       reportMsgReflectionTitle: "Reflection",
       patchLogToggleLabel: "Patch History",
     },
@@ -1343,8 +1341,6 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       skippedCountLabel: "Omitidos",
       diagnosedCountLabel: "Diagnosticados",
       reportsArchiveTitle: "Informes Semanales",
-      reportsArchiveSubtitle:
-        "Mensaje compacto listo para copiar (ChatGPT) o informe detallado en PDF A4 — generado bajo demanda.",
       reportsArchiveEmpty: "Aún no hay informes semanales completados.",
       reportMessageTitle: "Resumen Semanal Compacto (Mensaje Copiable)",
       copyMessageBtn: "Copiar mensaje",
@@ -1377,6 +1373,7 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       reportMsgWeakTitle: "A mejorar (< 70 %)",
       reportMsgPatchPrefix: "Parche",
       reportMsgBreachesTitle: "Infracciones de Anti-Objetivos",
+      reportMsgBreachLabel: "Infracciones",
       reportMsgReflectionTitle: "Reflexión",
       patchLogToggleLabel: "Historial de parches",
     },

@@ -31,14 +31,45 @@ function formatDeltaSign(value: number): string {
   return `${value >= 0 ? "+" : ""}${value}%`;
 }
 
+const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+export function formatIsoDateWeekdayShort(
+  isoDate: string,
+  locale: Locale = "en",
+): string {
+  const match = ISO_DATE_RE.exec(isoDate.trim());
+  if (!match) {
+    return isoDate.slice(5);
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  if (
+    dt.getUTCFullYear() !== year ||
+    dt.getUTCMonth() !== month - 1 ||
+    dt.getUTCDate() !== day
+  ) {
+    return isoDate.slice(5);
+  }
+  const monFirstIdx = (dt.getUTCDay() + 6) % 7;
+  return DAY_LABELS[locale][monFirstIdx] ?? isoDate.slice(5);
+}
+
 function appendHabitNotes(
   target: string[],
   notes: WeeklyReviewReport["habits"][number]["notes"],
+  locale: Locale,
 ): void {
-  for (const n of notes) {
+  const sortedNotes = [...notes].sort((a, b) =>
+    a.logDate.localeCompare(b.logDate),
+  );
+  for (const n of sortedNotes) {
     const trimmed = n.note.trim();
     if (trimmed.length > 0) {
-      target.push(`  - ${n.logDate.slice(5)}: ${trimmed}`);
+      target.push(
+        `  - ${formatIsoDateWeekdayShort(n.logDate, locale)}: ${trimmed}`,
+      );
     }
   }
 }
@@ -70,7 +101,7 @@ export function formatWeeklyReviewMessage(
       section.push(
         `- **${h.name}** — ${h.ratePct}% (${h.completedCount}/${h.targetDays})`,
       );
-      appendHabitNotes(section, h.notes);
+      appendHabitNotes(section, h.notes, locale);
     }
     blocks.push(section.join("\n"));
   }
@@ -85,7 +116,7 @@ export function formatWeeklyReviewMessage(
       if (patchText.length > 0) {
         section.push(`  - ${copy.review.reportMsgPatchPrefix}: ${patchText}`);
       }
-      appendHabitNotes(section, h.notes);
+      appendHabitNotes(section, h.notes, locale);
     }
     blocks.push(section.join("\n"));
   }
@@ -95,18 +126,53 @@ export function formatWeeklyReviewMessage(
     for (const h of skippedHabits) {
       const reason = h.skipReason.trim();
       section.push(`- **${h.name}**${reason ? ` — ${reason}` : ""}`);
-      appendHabitNotes(section, h.notes);
+      appendHabitNotes(section, h.notes, locale);
     }
     blocks.push(section.join("\n"));
   }
 
   if (report.breaches.length > 0) {
-    const section: string[] = [`## ${copy.review.reportMsgBreachesTitle}`];
+    const grouped = new Map<
+      string,
+      {
+        target: string;
+        entries: WeeklyReviewReport["breaches"];
+      }
+    >();
     for (const b of report.breaches) {
-      const noteText = b.note.trim();
-      section.push(
-        `- **${b.target}** (${b.logDate.slice(5)})${noteText ? ` — ${noteText}` : ""}`,
+      const existing = grouped.get(b.antiGoalId);
+      if (existing) {
+        existing.entries.push(b);
+      } else {
+        grouped.set(b.antiGoalId, {
+          target: b.target,
+          entries: [b],
+        });
+      }
+    }
+
+    const section: string[] = [`## ${copy.review.reportMsgBreachesTitle}`];
+    for (const group of grouped.values()) {
+      const sortedEntries = [...group.entries].sort((a, b) =>
+        a.logDate.localeCompare(b.logDate),
       );
+      const dayTokens: string[] = [];
+      for (const entry of sortedEntries) {
+        const dayShort = formatIsoDateWeekdayShort(entry.logDate, locale);
+        if (!dayTokens.includes(dayShort)) {
+          dayTokens.push(dayShort);
+        }
+      }
+      section.push(
+        `- **${group.target}-${copy.review.reportMsgBreachLabel}:** ${dayTokens.join(", ")}`,
+      );
+      for (const entry of sortedEntries) {
+        const noteText = entry.note.trim();
+        if (noteText.length > 0) {
+          const dayShort = formatIsoDateWeekdayShort(entry.logDate, locale);
+          section.push(`  - ${dayShort}: ${noteText}`);
+        }
+      }
     }
     blocks.push(section.join("\n"));
   }

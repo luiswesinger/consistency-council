@@ -478,18 +478,13 @@ export function WeeklyReviewView({
           onClick={() => setReportsOpen((prev) => !prev)}
           className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition hover:bg-hover-surface"
         >
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-bold text-text">
-                {t.review.reportsArchiveTitle}
-              </span>
-              <span className="rounded-md border border-border-subtle bg-surface-elevated px-2 py-0.5 font-mono text-[11px] font-semibold text-accent">
-                {sortedReviews.length}
-              </span>
-            </div>
-            <p className="mt-0.5 text-xs text-muted">
-              {t.review.reportsArchiveSubtitle}
-            </p>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <span className="text-sm font-bold text-text">
+              {t.review.reportsArchiveTitle}
+            </span>
+            <span className="rounded-md border border-border-subtle bg-surface-elevated px-2 py-0.5 font-mono text-[11px] font-semibold text-accent">
+              {sortedReviews.length}
+            </span>
           </div>
           <span
             aria-hidden="true"

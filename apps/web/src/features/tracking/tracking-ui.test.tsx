@@ -961,6 +961,7 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
     );
     expect(step4ReportHtml).toContain('data-reports-archive="true"');
     expect(step4ReportHtml).toContain(copyEn.review.reportsArchiveTitle);
+    expect(step4ReportHtml).not.toContain("ChatGPT");
     expect(step4ReportHtml).toContain('data-weekly-report-message="true"');
     expect(step4ReportHtml).toContain(copyEn.review.copyMessageBtn);
     expect(step4ReportHtml).toContain(copyEn.review.exportPdfBtn);

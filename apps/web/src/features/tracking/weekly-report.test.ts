@@ -1,10 +1,11 @@
 import { LocaleSchema, type WeeklyReviewReport } from "@coherence/contracts";
 import { describe, expect, it } from "vitest";
-import { getTrackingCopy } from "./tracking-i18n.js";
+import { DAY_LABELS, getTrackingCopy } from "./tracking-i18n.js";
 import {
   buildWeeklyReportPrintHtml,
   escapeHtml,
   formatDurationHuman,
+  formatIsoDateWeekdayShort,
   formatWeeklyReviewMessage,
 } from "./weekly-report.js";
 
@@ -138,34 +139,85 @@ describe("weekly-report formatter & A4 PDF builder", () => {
     expect(formatDurationHuman(185)).toBe("3h 5m");
   });
 
-  it("formats minimalist copyable weekly summary message with strong/weak grouping, habit notes, patches, skipped habits, breaches, and reflection across all locales", () => {
-    const report = makeSampleReport();
+  it("formats ISO dates as localized short weekday names in UTC", () => {
+    expect(formatIsoDateWeekdayShort("2026-03-09", "de")).toBe("Mo");
+    expect(formatIsoDateWeekdayShort("2026-03-12", "de")).toBe("Do");
+    expect(formatIsoDateWeekdayShort("2026-03-15", "de")).toBe("So");
+
+    expect(formatIsoDateWeekdayShort("2026-03-09", "en")).toBe("Mon");
+    expect(formatIsoDateWeekdayShort("2026-03-12", "en")).toBe("Thu");
+    expect(formatIsoDateWeekdayShort("2026-03-15", "en")).toBe("Sun");
+
+    expect(formatIsoDateWeekdayShort("2026-03-09", "es")).toBe("Lun");
+    expect(formatIsoDateWeekdayShort("2026-03-12", "es")).toBe("Jue");
+    expect(formatIsoDateWeekdayShort("2026-03-15", "es")).toBe("Dom");
+  });
+
+  it("formats minimalist copyable weekly summary message with weekday abbreviations, grouped anti-goal breaches, habit notes, patches, skipped habits, and reflection across all locales", () => {
+    const baseReport = makeSampleReport();
+    const report: WeeklyReviewReport = {
+      ...baseReport,
+      breaches: [
+        {
+          logDate: "2026-03-15",
+          antiGoalId: "ANTI-02",
+          target: "Instagram",
+          rule: "Max 15 min/day",
+          note: "",
+        },
+        {
+          logDate: "2026-03-09",
+          antiGoalId: "ANTI-02",
+          target: "Instagram",
+          rule: "Max 15 min/day",
+          note: "",
+        },
+        {
+          logDate: "2026-03-12",
+          antiGoalId: "ANTI-02",
+          target: "Instagram",
+          rule: "Max 15 min/day",
+          note: "",
+        },
+        ...baseReport.breaches,
+      ],
+    };
+
     for (const locale of LocaleSchema.options) {
       const copy = getTrackingCopy(locale);
+      const [mon, tue, wed, thu, , , sun] = DAY_LABELS[locale];
       const msg = formatWeeklyReviewMessage(report, locale);
       expect(msg).toContain(
         "# 2026-W11 (2026-03-09 – 2026-03-15) — 60% (+10%)",
       );
       expect(msg).toContain(`## ${copy.review.reportMsgStrongTitle}`);
       expect(msg).toContain("Deep Work Morning");
-      expect(msg).toContain("03-09: Finished architecture spec");
-      expect(msg).toContain("03-11: Short block between calls");
+      expect(msg).toContain(`  - ${mon}: Finished architecture spec`);
+      expect(msg).toContain(`  - ${wed}: Short block between calls`);
       expect(msg).toContain(`## ${copy.review.reportMsgWeakTitle}`);
       expect(msg).toContain("Evening Mobility");
       expect(msg).toContain(
         `${copy.review.reportMsgPatchPrefix}: Lay out mat right after dinner`,
       );
-      expect(msg).toContain("03-10: Skipped due to late call");
+      expect(msg).toContain(`  - ${tue}: Skipped due to late call`);
       expect(msg).toContain(`## ${copy.review.skippedCountLabel}`);
       expect(msg).toContain("- **Strength Training** — Travel & mild cold");
       expect(msg).toContain(`## ${copy.review.reportMsgBreachesTitle}`);
       expect(msg).toContain(
-        "- **No phone in bed** (03-12) — Answered urgent late message",
+        `- **Instagram-${copy.review.reportMsgBreachLabel}:** ${mon}, ${thu}, ${sun}`,
       );
+      expect(msg).toContain(
+        `- **No phone in bed-${copy.review.reportMsgBreachLabel}:** ${thu}`,
+      );
+      expect(msg).toContain(`  - ${thu}: Answered urgent late message`);
       expect(msg).toContain(`## ${copy.review.reportMsgReflectionTitle}`);
       expect(msg).toContain("Solid deep work morning protection.");
 
-      // Minimalist message excludes unnecessary boilerplate & internal IDs
+      // Minimalist message excludes numeric MM-DD dates, boilerplate & internal IDs
+      expect(msg).not.toContain("03-09:");
+      expect(msg).not.toContain("03-10:");
+      expect(msg).not.toContain("03-11:");
+      expect(msg).not.toContain("(03-12)");
       expect(msg).not.toContain("CYCLE-Q1");
       expect(msg).not.toContain("HAB-01");
       expect(msg).not.toContain("KR 1.1");
@@ -175,6 +227,9 @@ describe("weekly-report formatter & A4 PDF builder", () => {
       expect(msg).not.toContain(copy.review.recapRecoveryTitle);
       expect(msg).not.toContain("[FULL, 60m]");
     }
+
+    const deMsg = formatWeeklyReviewMessage(report, "de");
+    expect(deMsg).toContain("- **Instagram-Breaches:** Mo, Do, So");
   });
 
   it("omits empty sections, empty habit notes, and empty breach notes from both copyable message and PDF HTML", () => {
@@ -206,6 +261,7 @@ describe("weekly-report formatter & A4 PDF builder", () => {
     expect(msg).not.toContain(copyEn.review.reportMsgReflectionTitle);
     expect(msg).not.toContain(copyEn.review.reportMsgWeakTitle);
     expect(msg).not.toContain(`## ${copyEn.review.skippedCountLabel}`);
+    expect(msg).not.toContain("Mon:");
     expect(msg).not.toContain("03-09:");
 
     const html = buildWeeklyReportPrintHtml(cleanReport, "en", "Alex");
@@ -243,8 +299,10 @@ describe("weekly-report formatter & A4 PDF builder", () => {
     };
 
     const emptyNoteMsg = formatWeeklyReviewMessage(emptyNotesReport, "en");
-    expect(emptyNoteMsg).toContain("- **No phone in bed** (03-12)");
+    expect(emptyNoteMsg).toContain("- **No phone in bed-Breaches:** Thu");
+    expect(emptyNoteMsg).not.toContain("  - Thu:");
     expect(emptyNoteMsg).not.toContain("No breach note recorded");
+    expect(emptyNoteMsg).not.toContain("Mon:");
     expect(emptyNoteMsg).not.toContain("03-09:");
 
     const emptyNoteHtml = buildWeeklyReportPrintHtml(
