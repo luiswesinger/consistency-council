@@ -109,6 +109,9 @@ export function AuthenticatedShell({
   const { preference: themePref, setTheme } = useTheme();
   const showDesktopOnlyNotice =
     isMobile && isMobileDesktopOnlyPath(location.pathname);
+  const isMobileAdminRoute = location.pathname.startsWith("/admin");
+  const isMobileReviewRoute = location.pathname.startsWith("/review");
+  const isMobileSubRoute = isMobileAdminRoute || isMobileReviewRoute;
 
   useEffect(() => {
     if (typeof document !== "undefined") {
@@ -439,7 +442,9 @@ export function AuthenticatedShell({
           </Link>
           {isMobile && (
             <span className="shrink-0 rounded-md border border-accent/40 bg-accent/15 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-accent uppercase sm:px-2">
-              {copy.mobile.loggingModeBadge}
+              {isMobileReviewRoute
+                ? copy.tabs.review
+                : copy.mobile.loggingModeBadge}
             </span>
           )}
         </div>
@@ -621,10 +626,13 @@ export function AuthenticatedShell({
               </span>
             </button>
           )}
-          {isMobile && location.pathname.startsWith("/admin") && (
+          {isMobile && isMobileSubRoute && (
             <NavLink
               to="/today"
-              data-mobile-admin-back="true"
+              data-mobile-back-to-today="true"
+              {...(isMobileAdminRoute
+                ? { "data-mobile-admin-back": "true" }
+                : {})}
               aria-label={copy.nav.backToToday}
               title={copy.nav.backToToday}
               className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg border border-accent/50 bg-accent/15 px-2.5 py-1.5 text-xs font-semibold text-accent transition hover:bg-accent/25"
@@ -748,6 +756,7 @@ export function AuthenticatedShell({
         onOpenInvites={
           user?.role === "admin" ? () => navigate("/admin/invites") : undefined
         }
+        onOpenReview={isMobile ? () => navigate("/review") : undefined}
       />
     </div>
   );

@@ -427,7 +427,7 @@ export function WeeklyReviewView({
     <div className="grid min-w-0 gap-6">
       {/* Header & Week Selector */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <h2 className="text-base font-bold text-text">{t.review.title}</h2>
           <p className="font-mono text-xs text-muted">
             {telemetry.weekId} · {telemetry.startDate} – {telemetry.endDate} ·{" "}
@@ -629,7 +629,7 @@ export function WeeklyReviewView({
                             )}
                           </p>
                         ) : archiveReportQuery.data ? (
-                          <pre className="max-h-[300px] overflow-y-auto whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-text select-all">
+                          <pre className="max-h-[300px] overflow-x-auto overflow-y-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-text select-all">
                             {formatWeeklyReviewMessage(
                               archiveReportQuery.data,
                               locale,
@@ -651,7 +651,7 @@ export function WeeklyReviewView({
         aria-label={t.review.stepperLabel}
         className={
           visibleSteps.length === 3
-            ? "grid min-w-0 grid-cols-3 gap-2"
+            ? "grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-3"
             : "grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-4"
         }
       >
@@ -799,7 +799,7 @@ export function WeeklyReviewView({
             </div>
           </div>
 
-          <div className="glass-surface grid min-w-0 gap-3 rounded-2xl p-5">
+          <div className="glass-surface grid min-w-0 gap-3 rounded-2xl p-4 sm:p-5">
             {telemetry.habitRates.map((hr) => {
               const mveShare = computeMveSharePct(hr.fullCount, hr.mveCount);
               const highMve =
@@ -879,7 +879,7 @@ export function WeeklyReviewView({
 
       {/* Step 2: 70% Diagnostics */}
       {activeStep === 2 && (
-        <section className="glass-surface grid min-w-0 gap-5 rounded-2xl p-5">
+        <section className="glass-surface grid min-w-0 gap-5 rounded-2xl p-4 sm:p-5">
           {habitsNeedingDebug.length === 0 ? (
             <div className="rounded-xl border border-ok/35 bg-ok/10 p-5">
               <h3 className="text-sm font-bold text-ok-fg">
@@ -892,7 +892,7 @@ export function WeeklyReviewView({
           ) : (
             <div className="grid min-w-0 gap-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
+                <div className="min-w-0">
                   <h3 className="text-sm font-bold text-warn">
                     {t.review.diagnosticsTitle}
                   </h3>
@@ -1000,7 +1000,7 @@ export function WeeklyReviewView({
                               }));
                             }}
                             placeholder={t.review.skipReasonPlaceholder}
-                            className="rounded-lg border border-border-subtle bg-bg px-3 py-2 text-xs text-text outline-none focus:border-accent"
+                            className="w-full min-w-0 rounded-lg border border-border-subtle bg-bg px-3 py-2 text-xs text-text outline-none focus:border-accent"
                           />
                         </label>
                       ) : (
@@ -1064,7 +1064,7 @@ export function WeeklyReviewView({
                                 }));
                               }}
                               placeholder={t.review.systemPatchPlaceholder}
-                              className="rounded-lg border border-border-subtle bg-bg px-3 py-2 text-xs text-text outline-none focus:border-accent"
+                              className="w-full min-w-0 rounded-lg border border-border-subtle bg-bg px-3 py-2 text-xs text-text outline-none focus:border-accent"
                             />
                             {tooShort && (
                               <span className="text-[11px] text-bad-fg">
@@ -1112,7 +1112,7 @@ export function WeeklyReviewView({
       {activeStep === 3 && (
         <form
           onSubmit={(e) => void handleSubmitReview(e)}
-          className="glass-surface grid min-w-0 gap-5 rounded-2xl p-5"
+          className="glass-surface grid min-w-0 gap-5 rounded-2xl p-4 sm:p-5"
         >
           <label className="grid min-w-0 gap-1.5 text-xs font-semibold text-text">
             {t.review.reflectionLabel}
@@ -1122,7 +1122,7 @@ export function WeeklyReviewView({
               value={reflectionNote}
               onChange={(e) => setReflectionNote(e.target.value)}
               placeholder={t.review.reflectionPlaceholder}
-              className="rounded-xl border border-border-subtle bg-bg p-3 text-sm font-normal text-text outline-none focus:border-accent"
+              className="w-full min-w-0 rounded-xl border border-border-subtle bg-bg p-3 text-sm font-normal text-text outline-none focus:border-accent"
             />
           </label>
 
@@ -1272,9 +1272,9 @@ export function WeeklyReviewView({
       {activeStep === 4 && (
         <div className="grid min-w-0 gap-6">
           {/* Week Recap Card */}
-          <section className="glass-surface grid min-w-0 gap-4 rounded-2xl p-5">
+          <section className="glass-surface grid min-w-0 gap-4 rounded-2xl p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
+              <div className="min-w-0">
                 <h3 className="text-sm font-bold text-text">
                   {t.review.recapTitle} · {selectedWeekId}
                 </h3>
@@ -1435,7 +1435,7 @@ export function WeeklyReviewView({
           {savedReview && (
             <section
               data-weekly-report-message="true"
-              className="glass-surface grid min-w-0 gap-3.5 rounded-2xl p-5"
+              className="glass-surface grid min-w-0 gap-3.5 rounded-2xl p-4 sm:p-5"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-text">
@@ -1489,7 +1489,7 @@ export function WeeklyReviewView({
                   )}
                 </p>
               ) : selectedReportQuery.data ? (
-                <pre className="max-h-[420px] overflow-y-auto whitespace-pre-wrap rounded-xl border border-border-subtle bg-bg/75 p-4 font-mono text-xs leading-relaxed text-text select-all">
+                <pre className="max-h-[420px] overflow-x-auto overflow-y-auto whitespace-pre-wrap break-words rounded-xl border border-border-subtle bg-bg/75 p-4 font-mono text-xs leading-relaxed text-text select-all">
                   {formatWeeklyReviewMessage(selectedReportQuery.data, locale)}
                 </pre>
               ) : null}
@@ -1503,7 +1503,7 @@ export function WeeklyReviewView({
               data-patch-lifecycle-toggle="true"
               aria-expanded={patchesOpen}
               onClick={() => setPatchesOpen((prev) => !prev)}
-              className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl px-5 py-3.5 text-left transition hover:bg-hover-surface"
+              className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl px-4 py-3.5 text-left transition hover:bg-hover-surface sm:px-5"
             >
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-sm font-bold text-text">
@@ -1524,122 +1524,225 @@ export function WeeklyReviewView({
             </button>
 
             {patchesOpen && (
-              <div className="overflow-x-auto border-t border-border-subtle px-5 py-4">
-                <table className="w-full border-collapse text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-border-subtle uppercase text-muted">
-                      <th className="py-2 pr-3">{t.review.weekCol}</th>
-                      <th className="py-2 pr-3">{t.review.habitCol}</th>
-                      <th className="py-2 pr-3">{t.review.causeCol}</th>
-                      <th className="py-2 pr-3">{t.review.patchCol}</th>
-                      <th className="py-2 pr-3">
-                        {t.review.empiricalDeltaCol}
-                      </th>
-                      <th className="py-2 text-right">{t.review.statusCol}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sortedPatches.length === 0 ? (
-                      <tr>
-                        <td
-                          colSpan={6}
-                          className="px-2 py-4 text-center text-xs text-muted"
+              <>
+                <div
+                  data-review-patches-mobile="true"
+                  className="grid gap-3 border-t border-border-subtle p-4 md:hidden"
+                >
+                  {sortedPatches.length === 0 ? (
+                    <p className="py-2 text-center text-xs text-muted">
+                      {t.review.noPatches}
+                    </p>
+                  ) : (
+                    sortedPatches.map((patch) => {
+                      const delta = computePatchEmpiricalDelta(
+                        patch,
+                        reviews,
+                        telemetry,
+                      );
+                      const resolvedName = habitNameMap.get(patch.habitId);
+                      return (
+                        <article
+                          key={patch.id}
+                          className="grid min-w-0 gap-2.5 rounded-xl border border-border-subtle bg-surface-elevated/65 p-3.5 text-xs"
                         >
-                          {t.review.noPatches}
-                        </td>
-                      </tr>
-                    ) : (
-                      sortedPatches.map((patch) => {
-                        const delta = computePatchEmpiricalDelta(
-                          patch,
-                          reviews,
-                          telemetry,
-                        );
-                        const resolvedName = habitNameMap.get(patch.habitId);
-                        return (
-                          <tr
-                            key={patch.id}
-                            className="border-b border-border-subtle"
-                          >
-                            <td className="py-2.5 pr-3 font-mono text-muted">
-                              {patch.weekId}
-                            </td>
-                            <td className="py-2.5 pr-3">
-                              {resolvedName ? (
-                                <div className="grid min-w-0">
-                                  <span className="font-semibold text-text">
-                                    {resolvedName}
-                                  </span>
-                                  {advancedMode && (
-                                    <span className="font-mono text-[10px] text-muted/65">
-                                      {patch.habitId}
-                                    </span>
-                                  )}
-                                </div>
-                              ) : (
-                                <span className="font-mono font-semibold text-accent">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="min-w-0 flex-1">
+                              <div className="break-words font-semibold text-text">
+                                {resolvedName ?? patch.habitId}
+                              </div>
+                              {advancedMode && resolvedName && (
+                                <div className="font-mono text-[10px] text-muted/65">
                                   {patch.habitId}
-                                </span>
+                                </div>
                               )}
-                            </td>
-                            <td className="py-2.5 pr-3 text-text">
+                            </div>
+                            <span className="shrink-0 font-mono text-[11px] text-muted">
+                              {patch.weekId}
+                            </span>
+                          </div>
+
+                          <div className="text-[11px] text-muted">
+                            {t.review.causeCol}:{" "}
+                            <span className="font-medium text-text">
                               {t.review.rootCauses[patch.rootCause]}
-                            </td>
-                            <td className="py-2.5 pr-3 text-text">
-                              {patch.systemPatch}
-                            </td>
-                            <td className="py-2.5 pr-3 font-mono">
-                              {delta.baselineRatePct !== null &&
-                              delta.nextRatePct !== null &&
-                              delta.deltaPct !== null ? (
-                                <span
-                                  className={
-                                    delta.deltaPct >= 0
-                                      ? "text-ok-fg"
-                                      : "text-bad-fg"
-                                  }
-                                >
-                                  {patch.weekId}: {delta.baselineRatePct}% →{" "}
-                                  {delta.nextWeekId}: {delta.nextRatePct}% (
-                                  {delta.deltaPct >= 0 ? "+" : ""}
-                                  {delta.deltaPct}%)
-                                </span>
-                              ) : (
-                                <span className="text-muted">
-                                  {delta.nextWeekId}: {t.review.pendingNextWeek}
-                                </span>
-                              )}
-                            </td>
-                            <td className="py-2.5 text-right">
-                              <select
-                                aria-label={`${patch.habitId} ${patch.weekId} ${t.review.statusCol}`}
-                                value={patch.status}
-                                disabled={updatePatchMutation.isPending}
-                                onChange={(e) => {
-                                  const status = PatchStatusSchema.parse(
-                                    e.target.value,
-                                  );
-                                  void handleUpdatePatchStatus(
-                                    patch.id,
-                                    status,
-                                  );
-                                }}
-                                className="rounded-lg border border-border-subtle bg-surface-elevated px-2.5 py-1 font-mono text-xs text-text outline-none focus:border-accent"
+                            </span>
+                          </div>
+
+                          <p className="break-words text-text">
+                            {patch.systemPatch}
+                          </p>
+
+                          <div className="rounded-lg border border-border-subtle/70 bg-bg/50 px-2.5 py-1.5 font-mono text-[11px]">
+                            {delta.baselineRatePct !== null &&
+                            delta.nextRatePct !== null &&
+                            delta.deltaPct !== null ? (
+                              <span
+                                className={
+                                  delta.deltaPct >= 0
+                                    ? "text-ok-fg"
+                                    : "text-bad-fg"
+                                }
                               >
-                                {PatchStatusSchema.options.map((st) => (
-                                  <option key={st} value={st}>
-                                    {t.review.patchStatuses[st]}
-                                  </option>
-                                ))}
-                              </select>
-                            </td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                                {patch.weekId}: {delta.baselineRatePct}% →{" "}
+                                {delta.nextWeekId}: {delta.nextRatePct}% (
+                                {delta.deltaPct >= 0 ? "+" : ""}
+                                {delta.deltaPct}%)
+                              </span>
+                            ) : (
+                              <span className="text-muted">
+                                {delta.nextWeekId}: {t.review.pendingNextWeek}
+                              </span>
+                            )}
+                          </div>
+
+                          <label className="grid gap-1 text-[11px] text-muted">
+                            <span>{t.review.statusCol}</span>
+                            <select
+                              aria-label={`Mobile ${patch.habitId} ${patch.weekId} ${t.review.statusCol}`}
+                              value={patch.status}
+                              disabled={updatePatchMutation.isPending}
+                              onChange={(e) => {
+                                const status = PatchStatusSchema.parse(
+                                  e.target.value,
+                                );
+                                void handleUpdatePatchStatus(patch.id, status);
+                              }}
+                              className="min-h-9 w-full rounded-lg border border-border-subtle bg-bg px-2.5 py-1.5 font-mono text-xs text-text outline-none focus:border-accent"
+                            >
+                              {PatchStatusSchema.options.map((st) => (
+                                <option key={st} value={st}>
+                                  {t.review.patchStatuses[st]}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        </article>
+                      );
+                    })
+                  )}
+                </div>
+
+                <div className="hidden overflow-x-auto border-t border-border-subtle px-5 py-4 md:block">
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-border-subtle uppercase text-muted">
+                        <th className="py-2 pr-3">{t.review.weekCol}</th>
+                        <th className="py-2 pr-3">{t.review.habitCol}</th>
+                        <th className="py-2 pr-3">{t.review.causeCol}</th>
+                        <th className="py-2 pr-3">{t.review.patchCol}</th>
+                        <th className="py-2 pr-3">
+                          {t.review.empiricalDeltaCol}
+                        </th>
+                        <th className="py-2 text-right">
+                          {t.review.statusCol}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sortedPatches.length === 0 ? (
+                        <tr>
+                          <td
+                            colSpan={6}
+                            className="px-2 py-4 text-center text-xs text-muted"
+                          >
+                            {t.review.noPatches}
+                          </td>
+                        </tr>
+                      ) : (
+                        sortedPatches.map((patch) => {
+                          const delta = computePatchEmpiricalDelta(
+                            patch,
+                            reviews,
+                            telemetry,
+                          );
+                          const resolvedName = habitNameMap.get(patch.habitId);
+                          return (
+                            <tr
+                              key={patch.id}
+                              className="border-b border-border-subtle"
+                            >
+                              <td className="py-2.5 pr-3 font-mono text-muted">
+                                {patch.weekId}
+                              </td>
+                              <td className="py-2.5 pr-3">
+                                {resolvedName ? (
+                                  <div className="grid min-w-0">
+                                    <span className="font-semibold text-text">
+                                      {resolvedName}
+                                    </span>
+                                    {advancedMode && (
+                                      <span className="font-mono text-[10px] text-muted/65">
+                                        {patch.habitId}
+                                      </span>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <span className="font-mono font-semibold text-accent">
+                                    {patch.habitId}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-2.5 pr-3 text-text">
+                                {t.review.rootCauses[patch.rootCause]}
+                              </td>
+                              <td className="py-2.5 pr-3 text-text">
+                                {patch.systemPatch}
+                              </td>
+                              <td className="py-2.5 pr-3 font-mono">
+                                {delta.baselineRatePct !== null &&
+                                delta.nextRatePct !== null &&
+                                delta.deltaPct !== null ? (
+                                  <span
+                                    className={
+                                      delta.deltaPct >= 0
+                                        ? "text-ok-fg"
+                                        : "text-bad-fg"
+                                    }
+                                  >
+                                    {patch.weekId}: {delta.baselineRatePct}% →{" "}
+                                    {delta.nextWeekId}: {delta.nextRatePct}% (
+                                    {delta.deltaPct >= 0 ? "+" : ""}
+                                    {delta.deltaPct}%)
+                                  </span>
+                                ) : (
+                                  <span className="text-muted">
+                                    {delta.nextWeekId}:{" "}
+                                    {t.review.pendingNextWeek}
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-2.5 text-right">
+                                <select
+                                  aria-label={`${patch.habitId} ${patch.weekId} ${t.review.statusCol}`}
+                                  value={patch.status}
+                                  disabled={updatePatchMutation.isPending}
+                                  onChange={(e) => {
+                                    const status = PatchStatusSchema.parse(
+                                      e.target.value,
+                                    );
+                                    void handleUpdatePatchStatus(
+                                      patch.id,
+                                      status,
+                                    );
+                                  }}
+                                  className="rounded-lg border border-border-subtle bg-surface-elevated px-2.5 py-1 font-mono text-xs text-text outline-none focus:border-accent"
+                                >
+                                  {PatchStatusSchema.options.map((st) => (
+                                    <option key={st} value={st}>
+                                      {t.review.patchStatuses[st]}
+                                    </option>
+                                  ))}
+                                </select>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </section>
 

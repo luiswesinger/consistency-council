@@ -75,7 +75,7 @@ export const BASE_I18N: Record<Locale, BaseCopy> = {
       loggingModeBadge: "Logging",
       desktopOnlyTitle: "Am Laptop oder Desktop öffnen",
       desktopOnlySubtitle:
-        "Auf dem iPhone ist Consistency Council bewusst auf schnelles tägliches Logging und Analytics fokussiert. Weekly Review, Wochenplan, Kohärenzbaum und OKRs stehen am Laptop bereit.",
+        "Auf dem iPhone ist Consistency Council auf schnelles tägliches Logging, Analytics und Wochenreviews fokussiert. Wochenplan, Kohärenzbaum und OKRs stehen am Laptop bereit.",
       backToLogging: "Zurück zum täglichen Logging",
       iosInstallTitle: "Tipp: Als Home-App installieren",
       iosInstallHint:
@@ -115,7 +115,7 @@ export const BASE_I18N: Record<Locale, BaseCopy> = {
       loggingModeBadge: "Logging",
       desktopOnlyTitle: "Best viewed on Laptop or Desktop",
       desktopOnlySubtitle:
-        "On iPhone, Consistency Council focuses on fast daily habit logging and quick analytics. Weekly Review, Week Schedule, Coherence Tree, and OKRs are available on desktop.",
+        "On iPhone, Consistency Council focuses on fast daily habit logging, quick analytics, and weekly reviews. Week Schedule, Coherence Tree, and OKRs are available on desktop.",
       backToLogging: "Back to Daily Logging",
       iosInstallTitle: "Tip: Add to Home Screen",
       iosInstallHint:
@@ -155,7 +155,7 @@ export const BASE_I18N: Record<Locale, BaseCopy> = {
       loggingModeBadge: "Registro",
       desktopOnlyTitle: "Abrir en portátil o escritorio",
       desktopOnlySubtitle:
-        "En iPhone, Consistency Council se centra en el registro diario rápido y analíticas. Weekly Review, Semana, Coherencia y OKRs están disponibles en escritorio.",
+        "En iPhone, Consistency Council se centra en el registro diario rápido, analíticas y revisiones semanales. Semana, Coherencia y OKRs están disponibles en escritorio.",
       backToLogging: "Volver al registro diario",
       iosInstallTitle: "Consejo: Añadir a inicio",
       iosInstallHint:

@@ -592,6 +592,7 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
     expect(html).toContain(AUTH_I18N.en.preferences.backupExportBtn);
     expect(html).toContain(AUTH_I18N.en.preferences.openAdminSystem);
     expect(html).toContain(AUTH_I18N.en.preferences.openAdminInvites);
+    expect(html).not.toContain('data-preferences-open-review="true"');
     expect(html).toContain("Europe/Madrid");
   });
 
@@ -641,12 +642,7 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
     expect(mobileTodayHtml).toContain('data-mobile-admin-invites="true"');
     expect(mobileTodayHtml).toContain('href="/admin/invites"');
 
-    for (const desktopRoute of [
-      "/review",
-      "/week",
-      "/coherence",
-      "/okrs",
-    ] as const) {
+    for (const desktopRoute of ["/week", "/coherence", "/okrs"] as const) {
       const gatedHtml = decodeBasicHtmlEntities(
         renderToStaticMarkup(
           createElement(
@@ -788,6 +784,93 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
     expect(standaloneInvitesHtml).toContain('href="/today"');
     expect(standaloneInvitesHtml).toContain('data-admin-back-to-today="true"');
     expect(standaloneInvitesHtml).toContain(AUTH_I18N.en.admin.createTitle);
+  });
+
+  it("exposes Weekly Review on mobile inside settings and renders /review with back-to-today header navigation", () => {
+    const memberClient = makeTestQueryClient();
+    memberClient.setQueryData(
+      AUTH_QUERY_KEYS.me,
+      makeUser({ locale: "en", role: "member", displayName: "Mia Mobile" }),
+    );
+
+    const mobilePrefsHtml = decodeBasicHtmlEntities(
+      renderToStaticMarkup(
+        createElement(
+          QueryClientProvider,
+          { client: memberClient },
+          createElement(
+            MemoryRouter,
+            { initialEntries: ["/today"] },
+            createElement(
+              Routes,
+              null,
+              createElement(
+                Route,
+                {
+                  element: createElement(AuthenticatedShell, {
+                    initialMobile: true,
+                    initialPreferencesOpen: true,
+                  }),
+                },
+                createElement(Route, {
+                  path: "/today",
+                  element: createElement("div", null, "today-stub"),
+                }),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(mobilePrefsHtml).toContain('data-preferences-open-review="true"');
+    expect(mobilePrefsHtml).toContain(
+      AUTH_I18N.en.preferences.openWeeklyReview,
+    );
+    expect(mobilePrefsHtml).toContain(
+      AUTH_I18N.en.preferences.openWeeklyReviewHint,
+    );
+
+    for (const role of ["member", "admin"] as const) {
+      const reviewClient = makeTestQueryClient();
+      reviewClient.setQueryData(
+        AUTH_QUERY_KEYS.me,
+        makeUser({ locale: "en", role, displayName: "Mia Mobile" }),
+      );
+      const mobileReviewHtml = decodeBasicHtmlEntities(
+        renderToStaticMarkup(
+          createElement(
+            QueryClientProvider,
+            { client: reviewClient },
+            createElement(
+              MemoryRouter,
+              { initialEntries: ["/review"] },
+              createElement(
+                Routes,
+                null,
+                createElement(
+                  Route,
+                  {
+                    element: createElement(AuthenticatedShell, {
+                      initialMobile: true,
+                    }),
+                  },
+                  createElement(Route, {
+                    path: "/review",
+                    element: createElement("div", null, "review-mobile-stub"),
+                  }),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(mobileReviewHtml).toContain("review-mobile-stub");
+      expect(mobileReviewHtml).not.toContain('data-mobile-desktop-only="true"');
+      expect(mobileReviewHtml).toContain('data-mobile-back-to-today="true"');
+      expect(mobileReviewHtml).toContain('href="/today"');
+      expect(mobileReviewHtml).toContain(BASE_I18N.en.tabs.review);
+    }
   });
 
   it("renders exactly one global Analytics FAB on /okrs and opens AnalyticsModal when initialAnalyticsOpen is true", () => {
@@ -980,6 +1063,8 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
       expect(adminInvitesHtml).toContain(copy.admin.statusActive);
       expect(adminInvitesHtml).toContain(copy.admin.validityPermanent);
       expect(adminInvitesHtml).toContain("Family Invite");
+      expect(adminInvitesHtml).toContain('data-admin-invites-mobile="true"');
+      expect(adminInvitesHtml).toContain('data-admin-invites-desktop="true"');
 
       const adminUsersHtml = decodeBasicHtmlEntities(
         renderToStaticMarkup(
@@ -991,6 +1076,10 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
         ),
       );
       expect(adminUsersHtml).toContain(copy.admin.accountsTitle);
+      expect(adminUsersHtml).toContain('data-admin-users-mobile="true"');
+      expect(adminUsersHtml).toContain('data-admin-users-desktop="true"');
+      expect(adminUsersHtml).toContain("md:hidden");
+      expect(adminUsersHtml).toContain("hidden overflow-x-auto md:block");
 
       const adminSettingsHtml = decodeBasicHtmlEntities(
         renderToStaticMarkup(

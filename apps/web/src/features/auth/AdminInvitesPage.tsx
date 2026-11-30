@@ -214,7 +214,11 @@ export function AdminInvitesPage({
     }
   }
 
-  async function shareInviteLink(url: string, inviteLabel: string) {
+  async function shareInviteLink(
+    url: string,
+    inviteLabel: string,
+    copySubject = copy.admin.copyInviteSubject,
+  ) {
     if (
       typeof navigator === "undefined" ||
       typeof navigator.share !== "function"
@@ -228,7 +232,7 @@ export function AdminInvitesPage({
       });
     } catch (error) {
       if (!(error instanceof Error && error.name === "AbortError")) {
-        await copyToClipboard(url, copy.admin.copyInviteSubject);
+        await copyToClipboard(url, copySubject);
       }
     }
   }
@@ -333,9 +337,48 @@ export function AdminInvitesPage({
     }
   }
 
+  async function handleCreateResetLink(userId: string) {
+    setErrorMsg(null);
+    try {
+      const res = await createResetLink.mutateAsync(userId);
+      setCreatedReset(res);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof ApiClientError
+          ? err.message
+          : copy.admin.errCreateResetFailed,
+      );
+    }
+  }
+
+  function handleRoleChange(user: AdminUserSummary, rawRole: string) {
+    const parsed = UserRoleSchema.safeParse(rawRole);
+    if (parsed.success) {
+      updateAdminUser.mutate({
+        userId: user.id,
+        body: {
+          isActive: user.isActive,
+          role: parsed.data,
+        },
+      });
+    }
+  }
+
   const invites = invitesQuery.data?.invites ?? [];
   const users = usersQuery.data?.users ?? [];
   const overview = overviewQuery.data;
+
+  const inviteRows = useMemo(() => {
+    const nowIso = new Date().toISOString();
+    return invites.map((inv) => ({
+      inv,
+      status: getInviteStatus(inv, copy.admin),
+      canRevoke:
+        !inv.revokedAt &&
+        inv.usesCount < inv.maxUses &&
+        (inv.expiresAt === null || inv.expiresAt > nowIso),
+    }));
+  }, [invites, copy.admin]);
 
   const filteredUsers = useMemo(() => {
     const q = userSearch.trim().toLowerCase();
@@ -365,7 +408,7 @@ export function AdminInvitesPage({
         onClick={() => setDeleteTarget(null)}
         className="fixed inset-0 cursor-default bg-transparent"
       />
-      <div className="glass-surface relative z-10 w-full max-w-md rounded-2xl p-6">
+      <div className="glass-surface relative z-10 w-full max-w-md rounded-2xl p-4 sm:p-6">
         <h3 className="text-base font-bold text-text">
           {copy.admin.deleteUserConfirmTitle}
         </h3>
@@ -379,7 +422,7 @@ export function AdminInvitesPage({
           <button
             type="button"
             onClick={() => setDeleteTarget(null)}
-            className="cursor-pointer rounded-xl border border-border-subtle bg-surface-elevated px-3.5 py-2 text-xs font-semibold text-muted hover:text-text"
+            className="min-h-10 cursor-pointer rounded-xl border border-border-subtle bg-surface-elevated px-3.5 py-2 text-xs font-semibold text-muted hover:text-text sm:min-h-0"
           >
             {copy.common.cancel}
           </button>
@@ -387,7 +430,7 @@ export function AdminInvitesPage({
             type="button"
             disabled={deleteAdminUser.isPending}
             onClick={() => void handleConfirmDeleteUser()}
-            className="cursor-pointer rounded-xl bg-bad px-4 py-2 text-xs font-semibold text-white transition hover:brightness-110 disabled:opacity-50"
+            className="min-h-10 cursor-pointer rounded-xl bg-bad px-4 py-2 text-xs font-semibold text-white transition hover:brightness-110 disabled:opacity-50 sm:min-h-0"
           >
             {copy.admin.deleteUserConfirmBtn}
           </button>
@@ -397,7 +440,7 @@ export function AdminInvitesPage({
   ) : null;
 
   return (
-    <div className="grid gap-6">
+    <div className="grid min-w-0 gap-6">
       {/* Header & Sub-Navigation */}
       <section className="glass-surface rounded-2xl p-4 sm:p-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
@@ -556,7 +599,7 @@ export function AdminInvitesPage({
             </div>
           </div>
 
-          <section className="glass-surface rounded-2xl p-6">
+          <section className="glass-surface min-w-0 rounded-2xl p-4 sm:p-6">
             <h3 className="text-base font-bold text-text">
               {copy.admin.systemInfoTitle}
             </h3>
@@ -565,27 +608,27 @@ export function AdminInvitesPage({
             </p>
 
             <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-xl border border-border-subtle bg-surface-elevated/70 p-3">
+              <div className="min-w-0 rounded-xl border border-border-subtle bg-surface-elevated/70 p-3">
                 <div className="text-[11px] text-muted">App / Node</div>
                 <div className="mt-0.5 font-mono text-xs text-text">
                   v{overview?.system.appVersion ?? "—"} ·{" "}
                   {overview?.system.nodeVersion ?? "—"}
                 </div>
               </div>
-              <div className="rounded-xl border border-border-subtle bg-surface-elevated/70 p-3">
+              <div className="min-w-0 rounded-xl border border-border-subtle bg-surface-elevated/70 p-3">
                 <div className="text-[11px] text-muted">Security Flags</div>
                 <div className="mt-0.5 font-mono text-xs text-text">
                   CookieSecure: {overview?.system.cookieSecure ? "ON" : "OFF"} ·
                   Proxy: {overview?.system.trustProxy ? "ON" : "OFF"}
                 </div>
               </div>
-              <div className="rounded-xl border border-border-subtle bg-surface-elevated/70 p-3">
+              <div className="min-w-0 rounded-xl border border-border-subtle bg-surface-elevated/70 p-3">
                 <div className="text-[11px] text-muted">App Origin</div>
                 <div className="mt-0.5 truncate font-mono text-xs text-accent">
                   {overview?.system.appOrigin ?? "—"}
                 </div>
               </div>
-              <div className="rounded-xl border border-border-subtle bg-surface-elevated/70 p-3">
+              <div className="min-w-0 rounded-xl border border-border-subtle bg-surface-elevated/70 p-3">
                 <div className="text-[11px] text-muted">
                   Anonyme Tabellen-Zähler
                 </div>
@@ -602,9 +645,9 @@ export function AdminInvitesPage({
 
       {/* TAB 2: USERS */}
       {activeTab === "users" && (
-        <section className="glass-surface rounded-2xl p-6">
-          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-            <div>
+        <section className="glass-surface min-w-0 rounded-2xl p-4 sm:p-6">
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
+            <div className="min-w-0">
               <h3 className="text-base font-bold text-text">
                 {copy.admin.accountsTitle}
               </h3>
@@ -612,13 +655,13 @@ export function AdminInvitesPage({
                 {copy.admin.accountsPrivacyNote}
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
               <input
                 type="search"
                 value={userSearch}
                 onChange={(e) => setUserSearch(e.target.value)}
                 placeholder={copy.admin.searchUsersPlaceholder}
-                className="w-56 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-1.5 text-xs text-text outline-none focus:border-accent"
+                className="min-h-10 w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-xs text-text outline-none focus:border-accent sm:min-h-0 sm:w-56 sm:py-1.5"
               />
               <select
                 value={userRoleFilter}
@@ -628,7 +671,7 @@ export function AdminInvitesPage({
                     setUserRoleFilter(v);
                   }
                 }}
-                className="rounded-xl border border-border-subtle bg-surface-elevated px-2.5 py-1.5 text-xs text-text outline-none focus:border-accent"
+                className="min-h-10 w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-2.5 py-2 text-xs text-text outline-none focus:border-accent sm:min-h-0 sm:w-auto sm:py-1.5"
               >
                 <option value="all">{copy.admin.filterAll}</option>
                 <option value="admin">{copy.admin.roleAdmin}</option>
@@ -639,31 +682,178 @@ export function AdminInvitesPage({
 
           {createdReset && (
             <div className="mb-4 rounded-xl border border-accent/50 bg-accent/12 p-4">
-              <div className="mb-1.5 text-xs font-semibold text-accent-fg">
+              <div className="mb-2 text-xs font-semibold text-accent-fg">
                 {copy.admin.createdResetPrefix}{" "}
                 {createdReset.expiresAt.slice(0, 16).replace("T", " ")} UTC):
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <code className="flex-1 overflow-x-auto rounded-lg bg-bg px-3 py-2 font-mono text-xs text-text">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <code className="block w-full min-w-0 flex-1 break-all rounded-lg bg-bg px-3 py-2 font-mono text-xs text-text">
                   {`${window.location.origin}${createdReset.resetPath}`}
                 </code>
-                <button
-                  type="button"
-                  onClick={() =>
-                    void copyToClipboard(
-                      `${window.location.origin}${createdReset.resetPath}`,
-                      copy.admin.copyResetSubject,
-                    )
-                  }
-                  className="cursor-pointer rounded-lg border border-border-subtle bg-surface-elevated px-3 py-2 text-xs font-semibold text-text hover:border-accent"
-                >
-                  {copy.admin.copyLinkBtn}
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void copyToClipboard(
+                        `${window.location.origin}${createdReset.resetPath}`,
+                        copy.admin.copyResetSubject,
+                      )
+                    }
+                    className="min-h-10 flex-1 cursor-pointer rounded-lg border border-border-subtle bg-surface-elevated px-3 py-2 text-xs font-semibold text-text hover:border-accent sm:min-h-0 sm:flex-none"
+                  >
+                    {copy.admin.copyLinkBtn}
+                  </button>
+                  {canShareLink && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void shareInviteLink(
+                          `${window.location.origin}${createdReset.resetPath}`,
+                          copy.admin.copyResetSubject,
+                          copy.admin.copyResetSubject,
+                        )
+                      }
+                      className="min-h-10 flex-1 cursor-pointer rounded-lg border border-accent/40 bg-accent/15 px-3 py-2 text-xs font-semibold text-accent-fg hover:bg-accent/25 sm:min-h-0 sm:flex-none"
+                    >
+                      {copy.admin.shareLinkBtn}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           )}
 
-          <div className="overflow-x-auto">
+          <div data-admin-users-mobile="true" className="grid gap-3 md:hidden">
+            {filteredUsers.map((u) => {
+              const isSelf = u.id === currentUser?.id;
+              return (
+                <article
+                  key={u.id}
+                  className="grid min-w-0 gap-3 rounded-xl border border-border-subtle bg-surface-elevated/65 p-3.5"
+                >
+                  <div className="flex min-w-0 items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="break-words text-sm font-semibold text-text">
+                        {u.displayName}
+                      </div>
+                      <div className="break-all font-mono text-xs text-muted">
+                        @{u.username}
+                      </div>
+                      {u.email && (
+                        <div className="mt-0.5 truncate font-mono text-[11px] text-muted">
+                          {u.email}
+                        </div>
+                      )}
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-md border px-2 py-0.5 text-xs ${
+                        u.isActive
+                          ? "border-ok/40 text-ok-fg"
+                          : "border-bad/40 text-bad-fg"
+                      }`}
+                    >
+                      {u.isActive
+                        ? copy.admin.statusUserActive
+                        : copy.admin.statusUserDisabled}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 rounded-lg border border-border-subtle/70 bg-bg/50 px-3 py-2 text-xs">
+                    <div className="min-w-0">
+                      <div className="text-[10px] uppercase text-muted">
+                        {copy.admin.colSessions}
+                      </div>
+                      <div className="mt-0.5 font-mono font-semibold text-text">
+                        {u.activeSessionsCount}
+                      </div>
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[10px] uppercase text-muted">
+                        {copy.admin.colLastSeen}
+                      </div>
+                      <div className="mt-0.5 truncate font-mono text-[11px] text-text">
+                        {formatShortTimestamp(u.lastSeenAt)}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 text-xs">
+                    <span className="font-medium text-muted">
+                      {copy.admin.colRole}
+                    </span>
+                    {isSelf ? (
+                      <span className="rounded-md border border-accent/40 bg-accent/12 px-2 py-0.5 font-mono text-xs text-accent">
+                        {u.role}
+                      </span>
+                    ) : (
+                      <select
+                        aria-label={`Mobile role for ${u.username}`}
+                        value={u.role}
+                        onChange={(e) => handleRoleChange(u, e.target.value)}
+                        className="min-h-9 rounded-lg border border-border-subtle bg-bg px-2.5 py-1.5 font-mono text-xs text-text outline-none focus:border-accent"
+                      >
+                        <option value="member">member</option>
+                        <option value="admin">admin</option>
+                      </select>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 border-t border-border-subtle/70 pt-2.5">
+                    <button
+                      type="button"
+                      onClick={() => void handleCreateResetLink(u.id)}
+                      className={`min-h-9 cursor-pointer rounded-lg border border-border-subtle bg-bg px-2.5 py-1.5 text-xs font-semibold text-accent hover:border-accent ${
+                        isSelf ? "col-span-2" : ""
+                      }`}
+                    >
+                      {copy.admin.createResetBtn}
+                    </button>
+
+                    {u.activeSessionsCount > 0 && !isSelf && (
+                      <button
+                        type="button"
+                        onClick={() => void handleForceLogout(u)}
+                        className="min-h-9 cursor-pointer rounded-lg border border-warn/40 bg-bg px-2.5 py-1.5 text-xs font-semibold text-warn-fg hover:bg-warn/15"
+                      >
+                        {copy.admin.forceLogoutBtn}
+                      </button>
+                    )}
+
+                    {!isSelf && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateAdminUser.mutate({
+                              userId: u.id,
+                              body: { isActive: !u.isActive },
+                            })
+                          }
+                          className="min-h-9 cursor-pointer rounded-lg border border-border-subtle bg-bg px-2.5 py-1.5 text-xs font-semibold text-text hover:border-border-hover"
+                        >
+                          {u.isActive
+                            ? copy.admin.deactivateBtn
+                            : copy.admin.activateBtn}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(u)}
+                          className="min-h-9 cursor-pointer rounded-lg border border-bad/40 bg-bg px-2.5 py-1.5 text-xs font-semibold text-bad-fg hover:bg-bad/15"
+                        >
+                          {copy.admin.deleteUserBtn}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+
+          <div
+            data-admin-users-desktop="true"
+            className="hidden overflow-x-auto md:block"
+          >
             <table className="w-full border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-border-subtle text-xs uppercase text-muted">
@@ -703,20 +893,9 @@ export function AdminInvitesPage({
                           <select
                             aria-label={`Role for ${u.username}`}
                             value={u.role}
-                            onChange={(e) => {
-                              const parsed = UserRoleSchema.safeParse(
-                                e.target.value,
-                              );
-                              if (parsed.success) {
-                                updateAdminUser.mutate({
-                                  userId: u.id,
-                                  body: {
-                                    isActive: u.isActive,
-                                    role: parsed.data,
-                                  },
-                                });
-                              }
-                            }}
+                            onChange={(e) =>
+                              handleRoleChange(u, e.target.value)
+                            }
                             className="rounded-lg border border-border-subtle bg-surface-elevated px-2 py-1 font-mono text-xs text-text outline-none focus:border-accent"
                           >
                             <option value="member">member</option>
@@ -747,21 +926,7 @@ export function AdminInvitesPage({
                         <div className="inline-flex flex-wrap justify-end gap-1.5">
                           <button
                             type="button"
-                            onClick={async () => {
-                              setErrorMsg(null);
-                              try {
-                                const res = await createResetLink.mutateAsync(
-                                  u.id,
-                                );
-                                setCreatedReset(res);
-                              } catch (err) {
-                                setErrorMsg(
-                                  err instanceof ApiClientError
-                                    ? err.message
-                                    : copy.admin.errCreateResetFailed,
-                                );
-                              }
-                            }}
+                            onClick={() => void handleCreateResetLink(u.id)}
                             className="cursor-pointer rounded-lg border border-border-subtle bg-surface-elevated px-2 py-1 text-[11px] text-accent hover:border-accent"
                           >
                             {copy.admin.createResetBtn}
@@ -969,36 +1134,98 @@ export function AdminInvitesPage({
             )}
           </section>
 
-          <section className="glass-surface rounded-2xl p-4 sm:p-6">
+          <section className="glass-surface min-w-0 rounded-2xl p-4 sm:p-6">
             <h3 className="mb-4 text-base font-bold text-text">
               {copy.admin.invitesTitle}
             </h3>
-            {invites.length === 0 ? (
+            {inviteRows.length === 0 ? (
               <p className="text-sm text-muted">{copy.admin.noInvites}</p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-border-subtle text-xs uppercase text-muted">
-                      <th className="py-2 pr-4">{copy.admin.colNote}</th>
-                      <th className="py-2 pr-4">{copy.admin.colEmailLock}</th>
-                      <th className="py-2 pr-4">{copy.admin.colUses}</th>
-                      <th className="py-2 pr-4">{copy.admin.colExpires}</th>
-                      <th className="py-2 pr-4">{copy.admin.colStatus}</th>
-                      <th className="py-2 text-right">
-                        {copy.admin.colAction}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {invites.map((inv) => {
-                      const status = getInviteStatus(inv, copy.admin);
-                      const canRevoke =
-                        !inv.revokedAt &&
-                        inv.usesCount < inv.maxUses &&
-                        (inv.expiresAt === null ||
-                          inv.expiresAt > new Date().toISOString());
-                      return (
+              <>
+                <div
+                  data-admin-invites-mobile="true"
+                  className="grid gap-3 md:hidden"
+                >
+                  {inviteRows.map(({ inv, status, canRevoke }) => (
+                    <article
+                      key={inv.id}
+                      className="grid min-w-0 gap-2.5 rounded-xl border border-border-subtle bg-surface-elevated/65 p-3.5"
+                    >
+                      <div className="flex min-w-0 items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="break-words text-sm font-semibold text-text">
+                            {inv.label}
+                          </div>
+                          {inv.allowedEmail && (
+                            <div className="mt-0.5 truncate font-mono text-[11px] text-muted">
+                              {inv.allowedEmail}
+                            </div>
+                          )}
+                        </div>
+                        <span
+                          className={`shrink-0 rounded-md border px-2 py-0.5 text-xs ${status.tone}`}
+                        >
+                          {status.label}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 rounded-lg border border-border-subtle/70 bg-bg/50 px-3 py-2 text-xs">
+                        <div className="min-w-0">
+                          <div className="text-[10px] uppercase text-muted">
+                            {copy.admin.colUses}
+                          </div>
+                          <div className="mt-0.5 font-mono font-semibold text-text">
+                            {inv.usesCount} / {inv.maxUses}
+                          </div>
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-[10px] uppercase text-muted">
+                            {copy.admin.colExpires}
+                          </div>
+                          <div className="mt-0.5 font-mono text-[11px] text-muted">
+                            {inv.expiresAt === null ? (
+                              <span className="rounded-md border border-accent/40 bg-accent/12 px-2 py-0.5 text-[11px] text-accent-fg">
+                                {copy.admin.expiresPermanentBadge}
+                              </span>
+                            ) : (
+                              inv.expiresAt.slice(0, 10)
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {canRevoke && (
+                        <button
+                          type="button"
+                          onClick={() => revokeInvite.mutate(inv.id)}
+                          className="min-h-9 w-full cursor-pointer rounded-lg border border-bad/40 bg-bg px-3 py-1.5 text-xs font-semibold text-bad-fg hover:bg-bad/15"
+                        >
+                          {copy.admin.revokeBtn}
+                        </button>
+                      )}
+                    </article>
+                  ))}
+                </div>
+
+                <div
+                  data-admin-invites-desktop="true"
+                  className="hidden overflow-x-auto md:block"
+                >
+                  <table className="w-full border-collapse text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-border-subtle text-xs uppercase text-muted">
+                        <th className="py-2 pr-4">{copy.admin.colNote}</th>
+                        <th className="py-2 pr-4">{copy.admin.colEmailLock}</th>
+                        <th className="py-2 pr-4">{copy.admin.colUses}</th>
+                        <th className="py-2 pr-4">{copy.admin.colExpires}</th>
+                        <th className="py-2 pr-4">{copy.admin.colStatus}</th>
+                        <th className="py-2 text-right">
+                          {copy.admin.colAction}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {inviteRows.map(({ inv, status, canRevoke }) => (
                         <tr
                           key={inv.id}
                           className="border-b border-border-subtle"
@@ -1040,11 +1267,11 @@ export function AdminInvitesPage({
                             )}
                           </td>
                         </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
             )}
           </section>
         </div>
@@ -1052,7 +1279,7 @@ export function AdminInvitesPage({
 
       {/* TAB 4: SYSTEM SETTINGS */}
       {activeTab === "settings" && (
-        <section className="glass-surface rounded-2xl p-6">
+        <section className="glass-surface min-w-0 rounded-2xl p-4 sm:p-6">
           <div className="mb-5">
             <h3 className="text-base font-bold text-text">
               {copy.admin.settingsTitle}
@@ -1066,7 +1293,7 @@ export function AdminInvitesPage({
             onSubmit={handleSaveSettings}
             className="grid gap-4 sm:grid-cols-2"
           >
-            <label className="flex items-start gap-3 rounded-xl border border-border-subtle bg-surface-elevated/70 p-3.5 sm:col-span-2">
+            <label className="flex min-w-0 items-start gap-3 rounded-xl border border-border-subtle bg-surface-elevated/70 p-3.5 sm:col-span-2">
               <input
                 type="checkbox"
                 checked={registrationEnabled}
@@ -1083,7 +1310,7 @@ export function AdminInvitesPage({
               </div>
             </label>
 
-            <label className="grid gap-1 text-xs text-muted">
+            <label className="grid min-w-0 gap-1 text-xs text-muted">
               {copy.admin.settingMaxAccountsLabel}
               <input
                 type="number"
@@ -1092,11 +1319,11 @@ export function AdminInvitesPage({
                 value={maxAccountsInput}
                 onChange={(e) => setMaxAccountsInput(e.target.value)}
                 placeholder={copy.admin.settingMaxAccountsPlaceholder}
-                className="rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
+                className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
               />
             </label>
 
-            <label className="grid gap-1 text-xs text-muted">
+            <label className="grid min-w-0 gap-1 text-xs text-muted">
               {copy.admin.settingSessionTtlLabel}
               <input
                 type="number"
@@ -1107,11 +1334,11 @@ export function AdminInvitesPage({
                 onChange={(e) =>
                   setSessionTtlDays(Number(e.target.value) || 30)
                 }
-                className="rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
+                className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
               />
             </label>
 
-            <label className="grid gap-1 text-xs text-muted">
+            <label className="grid min-w-0 gap-1 text-xs text-muted">
               {copy.admin.settingDefaultLocaleLabel}
               <select
                 value={defaultLocale}
@@ -1119,7 +1346,7 @@ export function AdminInvitesPage({
                   const parsed = LocaleSchema.safeParse(e.target.value);
                   if (parsed.success) setDefaultLocale(parsed.data);
                 }}
-                className="rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
+                className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
               >
                 <option value="en">English (en)</option>
                 <option value="de">Deutsch (de)</option>
@@ -1127,7 +1354,7 @@ export function AdminInvitesPage({
               </select>
             </label>
 
-            <label className="grid gap-1 text-xs text-muted">
+            <label className="grid min-w-0 gap-1 text-xs text-muted">
               {copy.admin.settingDefaultTimezoneLabel}
               <input
                 type="text"
@@ -1135,11 +1362,11 @@ export function AdminInvitesPage({
                 value={defaultTimezone}
                 onChange={(e) => setDefaultTimezone(e.target.value)}
                 placeholder="Europe/Berlin"
-                className="rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 font-mono text-sm text-text outline-none focus:border-accent"
+                className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 font-mono text-sm text-text outline-none focus:border-accent"
               />
             </label>
 
-            <label className="grid gap-1 text-xs text-muted sm:col-span-2">
+            <label className="grid min-w-0 gap-1 text-xs text-muted sm:col-span-2">
               {copy.admin.settingBannerLabel}
               <input
                 type="text"
@@ -1147,7 +1374,7 @@ export function AdminInvitesPage({
                 value={announcementBanner}
                 onChange={(e) => setAnnouncementBanner(e.target.value)}
                 placeholder={copy.admin.settingBannerPlaceholder}
-                className="rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
+                className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
               />
             </label>
 
@@ -1155,7 +1382,7 @@ export function AdminInvitesPage({
               <button
                 type="submit"
                 disabled={updateSettings.isPending}
-                className="cursor-pointer rounded-xl bg-accent px-5 py-2 text-sm font-semibold text-accent-ink transition hover:brightness-110 disabled:opacity-60"
+                className="min-h-11 w-full cursor-pointer rounded-xl bg-accent px-5 py-2 text-sm font-semibold text-accent-ink transition hover:brightness-110 disabled:opacity-60 sm:min-h-0 sm:w-auto"
               >
                 {updateSettings.isPending
                   ? copy.common.saving

@@ -786,6 +786,7 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
     expect(step4UnsavedHtml).toContain(copy.review.recapNotSavedStatus);
     expect(step4UnsavedHtml).toContain(copy.review.jumpToWrapUpBtn);
     expect(step4UnsavedHtml).toContain('aria-expanded="true"');
+    expect(step4UnsavedHtml).toContain('data-review-patches-mobile="true"');
     expect(step4UnsavedHtml).toContain("<table");
     expect(step4UnsavedHtml).toContain("<select");
 
@@ -837,6 +838,9 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
           initialAdvancedMode: true,
         }),
       ),
+    );
+    expect(step4EmptyPatchesHtml).toContain(
+      'data-review-patches-mobile="true"',
     );
     expect(step4EmptyPatchesHtml).toContain("<table");
     expect(step4EmptyPatchesHtml).toContain(copy.review.noPatches);

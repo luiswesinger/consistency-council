@@ -17,9 +17,9 @@ describe("viewport & mobile shell routing helpers", () => {
     expect(isMobileViewportWidth(1280)).toBe(false);
   });
 
-  it("restricts review, week, coherence, and okrs on mobile while allowing today and admin", () => {
-    expect(isMobileDesktopOnlyPath("/review")).toBe(true);
-    expect(isMobileDesktopOnlyPath("/review/2026-W11")).toBe(true);
+  it("restricts week, coherence, and okrs on mobile while allowing today, review, and admin", () => {
+    expect(isMobileDesktopOnlyPath("/review")).toBe(false);
+    expect(isMobileDesktopOnlyPath("/review/2026-W11")).toBe(false);
     expect(isMobileDesktopOnlyPath("/week")).toBe(true);
     expect(isMobileDesktopOnlyPath("/coherence")).toBe(true);
     expect(isMobileDesktopOnlyPath("/okrs")).toBe(true);

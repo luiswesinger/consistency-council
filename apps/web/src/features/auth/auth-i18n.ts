@@ -28,6 +28,8 @@ export interface AuthCopy {
     themeSystem: string;
     openAdminSystem: string;
     openAdminInvites: string;
+    openWeeklyReview: string;
+    openWeeklyReviewHint: string;
     timezoneLabel: string;
     timezonePlaceholder: string;
     timezoneHint: string;
@@ -242,6 +244,9 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       themeSystem: "System",
       openAdminSystem: "System-Dashboard öffnen",
       openAdminInvites: "Einladungslink erstellen",
+      openWeeklyReview: "Wochenreview öffnen",
+      openWeeklyReviewHint:
+        "Wöchentliche Auswertung, Root-Cause-Analyse & Reports",
       timezoneLabel: "Zeitzone (IANA)",
       timezonePlaceholder: "z. B. Europe/Berlin",
       timezoneHint:
@@ -474,6 +479,9 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       themeSystem: "System",
       openAdminSystem: "Open System Dashboard",
       openAdminInvites: "Create Invite Link",
+      openWeeklyReview: "Open Weekly Review",
+      openWeeklyReviewHint:
+        "Weekly scorecard, root-cause diagnostics & reports",
       timezoneLabel: "Timezone (IANA)",
       timezonePlaceholder: "e.g. Europe/Berlin",
       timezoneHint:
@@ -704,6 +712,8 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       themeSystem: "Sistema",
       openAdminSystem: "Abrir panel del sistema",
       openAdminInvites: "Crear enlace de invitación",
+      openWeeklyReview: "Abrir revisión semanal",
+      openWeeklyReviewHint: "Resumen semanal, diagnóstico de causas e informes",
       timezoneLabel: "Zona horaria (IANA)",
       timezonePlaceholder: "p. ej. Europe/Berlin",
       timezoneHint:

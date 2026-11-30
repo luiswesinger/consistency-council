@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 export const MOBILE_BREAKPOINT_PX = 768;
 
 export const MOBILE_DESKTOP_ONLY_PREFIXES = [
-  "/review",
   "/week",
   "/coherence",
   "/okrs",
