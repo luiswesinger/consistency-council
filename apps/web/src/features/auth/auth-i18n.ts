@@ -39,6 +39,20 @@ export interface AuthCopy {
     errInvalidTimezone: string;
     errInvalidLocale: string;
     errSaveFailed: string;
+    advancedModeLabel: string;
+    advancedModeHint: string;
+    backupSectionTitle: string;
+    backupExportBtn: string;
+    backupExportingBtn: string;
+    backupImportBtn: string;
+    backupImportingBtn: string;
+    backupExportSuccess: string;
+    backupImportSuccess: string;
+    backupConfirmReplaceTitle: string;
+    backupConfirmReplaceBody: string;
+    backupConfirmBtn: string;
+    backupCancelBtn: string;
+    backupError: string;
   };
   login: {
     title: string;
@@ -236,6 +250,22 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
         "Bitte eine gültige IANA-Zeitzone angeben (z. B. Europe/Berlin).",
       errInvalidLocale: "Bitte eine gültige Sprache auswählen.",
       errSaveFailed: "Einstellungen konnten nicht gespeichert werden.",
+      advancedModeLabel: "Erweiterter Modus (Superuser)",
+      advancedModeHint:
+        "Zeigt System / Plan (Wochenplan, Kohärenzbaum, OKRs), Habit-Details, Patch-Historie und Zusatz-Metriken.",
+      backupSectionTitle: "Daten & Backup",
+      backupExportBtn: "JSON-Backup exportieren",
+      backupExportingBtn: "Exportiere...",
+      backupImportBtn: "JSON / YAML importieren",
+      backupImportingBtn: "Importiere...",
+      backupExportSuccess: "Backup wurde heruntergeladen.",
+      backupImportSuccess: "Import erfolgreich durchgeführt.",
+      backupConfirmReplaceTitle: "Alle bestehenden Daten ersetzen?",
+      backupConfirmReplaceBody:
+        "Dieser Import ersetzt deine aktuelle Spezifikation, Tageslogs und Reviews.",
+      backupConfirmBtn: "Ersetzen & importieren",
+      backupCancelBtn: "Abbrechen",
+      backupError: "Backup-Aktion fehlgeschlagen.",
     },
     login: {
       title: "Anmelden",
@@ -444,6 +474,22 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
         "Please enter a valid IANA timezone (e.g. Europe/Berlin).",
       errInvalidLocale: "Please select a valid language.",
       errSaveFailed: "Could not save preferences.",
+      advancedModeLabel: "Advanced Mode (Superuser)",
+      advancedModeHint:
+        "Shows System / Plan (Week Schedule, Coherence Tree, OKRs), habit codes, patch lifecycle, and extra analytics.",
+      backupSectionTitle: "Data & Backup",
+      backupExportBtn: "Export JSON backup",
+      backupExportingBtn: "Exporting...",
+      backupImportBtn: "Import JSON / YAML",
+      backupImportingBtn: "Importing...",
+      backupExportSuccess: "Backup download started.",
+      backupImportSuccess: "Backup imported successfully.",
+      backupConfirmReplaceTitle: "Replace all existing workspace data?",
+      backupConfirmReplaceBody:
+        "This import will replace your current spec, daily logs, and weekly reviews.",
+      backupConfirmBtn: "Replace & Import",
+      backupCancelBtn: "Cancel",
+      backupError: "Backup operation failed.",
     },
     login: {
       title: "Sign In",
@@ -650,6 +696,22 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
         "Introduce una zona horaria IANA válida (p. ej. Europe/Berlin).",
       errInvalidLocale: "Selecciona un idioma válido.",
       errSaveFailed: "No se pudieron guardar las preferencias.",
+      advancedModeLabel: "Modo avanzado (Superusuario)",
+      advancedModeHint:
+        "Muestra Sistema / Plan (Semana, Coherencia, OKRs), códigos técnicos, historial de parches y métricas extra.",
+      backupSectionTitle: "Datos y Copia de Seguridad",
+      backupExportBtn: "Exportar copia JSON",
+      backupExportingBtn: "Exportando...",
+      backupImportBtn: "Importar JSON / YAML",
+      backupImportingBtn: "Importando...",
+      backupExportSuccess: "Descarga de copia de seguridad iniciada.",
+      backupImportSuccess: "Importación completada con éxito.",
+      backupConfirmReplaceTitle: "¿Reemplazar todos los datos actuales?",
+      backupConfirmReplaceBody:
+        "Esta importación reemplazará tu especificación, registros diarios y revisiones semanales.",
+      backupConfirmBtn: "Reemplazar e importar",
+      backupCancelBtn: "Cancelar",
+      backupError: "La operación de copia falló.",
     },
     login: {
       title: "Iniciar sesión",

@@ -12,6 +12,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { ApiClientError } from "../../lib/api-client.js";
+import { useAdvancedMode } from "../../lib/preferences.js";
 import { useAuthMe } from "../auth/index.js";
 import {
   areReviewDiagnosticsValid,
@@ -51,6 +52,7 @@ import {
 export interface WeeklyReviewViewProps {
   initialStep?: WeeklyReviewStep | undefined;
   initialReportsOpen?: boolean | undefined;
+  initialAdvancedMode?: boolean | undefined;
 }
 
 function buildInitialReviewDrafts(savedReview?: WeeklyReviewRecord): {
@@ -93,9 +95,11 @@ function buildInitialReviewDrafts(savedReview?: WeeklyReviewRecord): {
 export function WeeklyReviewView({
   initialStep = 1,
   initialReportsOpen = false,
+  initialAdvancedMode,
 }: WeeklyReviewViewProps) {
   const queryClient = useQueryClient();
   const { data: user } = useAuthMe();
+  const { enabled: advancedMode } = useAdvancedMode(initialAdvancedMode);
   const { t, locale } = useTrackingI18n();
   const localTodayIso = useMemo(
     () => resolveLocalTodayIso(user?.timezone),
@@ -149,6 +153,7 @@ export function WeeklyReviewView({
   } | null>(null);
 
   const [reportsOpen, setReportsOpen] = useState(initialReportsOpen);
+  const [patchesOpen, setPatchesOpen] = useState(advancedMode);
   const [previewArchiveWeekId, setPreviewArchiveWeekId] =
     useState<IsoWeekId | null>(null);
   const [copiedWeekId, setCopiedWeekId] = useState<IsoWeekId | null>(null);
@@ -156,6 +161,12 @@ export function WeeklyReviewView({
     weekId: IsoWeekId;
     action: "copy" | "pdf";
   } | null>(null);
+
+  useEffect(() => {
+    if (advancedMode) {
+      setPatchesOpen(true);
+    }
+  }, [advancedMode]);
 
   const selectedReportQuery = useWeeklyReviewReport(
     selectedWeekId,
@@ -408,6 +419,10 @@ export function WeeklyReviewView({
     },
   ];
 
+  const visibleSteps = wizardSteps.filter(
+    (item) => !(item.step === 2 && habitsNeedingDebug.length === 0),
+  );
+
   return (
     <div className="grid min-w-0 gap-6">
       {/* Header & Week Selector */}
@@ -631,14 +646,23 @@ export function WeeklyReviewView({
         )}
       </section>
 
-      {/* 4-Step Wizard Stepper */}
+      {/* Wizard Stepper */}
       <nav
         aria-label={t.review.stepperLabel}
-        className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-4"
+        className={
+          visibleSteps.length === 3
+            ? "grid min-w-0 grid-cols-3 gap-2"
+            : "grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-4"
+        }
       >
-        {wizardSteps.map(({ step, title, cue }) => {
+        {visibleSteps.map(({ step, title, cue }, idx) => {
           const status = stepStatuses[step];
           const isActive = status === "active";
+          const displayNum = idx + 1;
+          const displayTitle =
+            visibleSteps.length === 3
+              ? title.replace(/^\d+\.\s*/, `${displayNum}. `)
+              : title;
           return (
             <button
               key={step}
@@ -674,9 +698,9 @@ export function WeeklyReviewView({
                     ? "✓"
                     : status === "attention"
                       ? "!"
-                      : step}
+                      : displayNum}
                 </span>
-                <span className="truncate">{title}</span>
+                <span className="truncate">{displayTitle}</span>
               </span>
               {cue && (
                 <span className="shrink-0 font-mono text-[10px] opacity-80 tabular-nums">
@@ -764,7 +788,7 @@ export function WeeklyReviewView({
                 >
                   {telemetry.antiGoalBreaches}
                 </span>
-                {telemetry.primaryInvariant && (
+                {advancedMode && telemetry.primaryInvariant && (
                   <span className="truncate font-mono text-[11px] text-muted">
                     {telemetry.primaryInvariant.label}:{" "}
                     {telemetry.primaryInvariant.completedCount}/
@@ -793,9 +817,11 @@ export function WeeklyReviewView({
                         <span className="text-sm font-semibold text-text">
                           {hr.name}
                         </span>
-                        <span className="font-mono text-[11px] text-muted/70">
-                          {hr.habitId} · {hr.parentKr}
-                        </span>
+                        {advancedMode && (
+                          <span className="font-mono text-[11px] text-muted/70">
+                            {hr.habitId} · {hr.parentKr}
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -911,9 +937,11 @@ export function WeeklyReviewView({
                           <span className="text-sm font-bold text-text">
                             {hr.name}
                           </span>
-                          <span className="font-mono text-[11px] text-muted/70">
-                            {hr.habitId} · {hr.parentKr}
-                          </span>
+                          {advancedMode && (
+                            <span className="font-mono text-[11px] text-muted/70">
+                              {hr.habitId} · {hr.parentKr}
+                            </span>
+                          )}
                           {isSkipped && (
                             <span className="rounded border border-border-subtle bg-surface-elevated px-2 py-0.5 font-mono text-[10px] font-bold text-muted">
                               {t.review.skippedBadge}
@@ -977,34 +1005,41 @@ export function WeeklyReviewView({
                         </label>
                       ) : (
                         <>
-                          <label className="grid min-w-0 gap-1 text-xs text-muted">
-                            {t.review.rootCauseLabel}
-                            <select
-                              value={draft.rootCause}
-                              onChange={(e) => {
-                                const rootCause = RootCauseSchema.parse(
-                                  e.target.value,
+                          <div className="grid min-w-0 gap-1.5 text-xs text-muted sm:col-span-3">
+                            <span>{t.review.rootCauseLabel}</span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {RootCauseSchema.options.map((rc) => {
+                                const selected = draft.rootCause === rc;
+                                return (
+                                  <button
+                                    key={rc}
+                                    type="button"
+                                    data-root-cause-chip={rc}
+                                    aria-pressed={selected}
+                                    onClick={() =>
+                                      setDiagDrafts((prev) => ({
+                                        ...prev,
+                                        [hr.habitId]: {
+                                          rootCause: rc,
+                                          systemPatch:
+                                            prev[hr.habitId]?.systemPatch ?? "",
+                                        },
+                                      }))
+                                    }
+                                    className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs transition ${
+                                      selected
+                                        ? "border-accent bg-accent/20 font-semibold text-accent-fg"
+                                        : "border-border-subtle bg-bg text-muted hover:border-border-hover hover:text-text"
+                                    }`}
+                                  >
+                                    {t.review.rootCauses[rc]}
+                                  </button>
                                 );
-                                setDiagDrafts((prev) => ({
-                                  ...prev,
-                                  [hr.habitId]: {
-                                    rootCause,
-                                    systemPatch:
-                                      prev[hr.habitId]?.systemPatch ?? "",
-                                  },
-                                }));
-                              }}
-                              className="rounded-lg border border-border-subtle bg-bg px-2.5 py-2 text-xs text-text outline-none focus:border-accent"
-                            >
-                              {RootCauseSchema.options.map((rc) => (
-                                <option key={rc} value={rc}>
-                                  {t.review.rootCauses[rc]}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
+                              })}
+                            </div>
+                          </div>
 
-                          <label className="grid min-w-0 gap-1 text-xs text-muted sm:col-span-2">
+                          <label className="grid min-w-0 gap-1 text-xs text-muted sm:col-span-3">
                             <span className="flex items-center justify-between gap-2">
                               <span>{t.review.systemPatchLabel}</span>
                               <span className="font-mono text-[10px] text-muted/75 tabular-nums">
@@ -1091,69 +1126,71 @@ export function WeeklyReviewView({
             />
           </label>
 
-          <label
-            className={`group flex cursor-pointer items-center justify-between gap-4 rounded-xl border p-3.5 transition-all has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/60 ${
-              recoveryCompleted
-                ? "border-ok/45 bg-ok/10"
-                : "border-border-subtle bg-bg/60 hover:border-border-hover"
-            }`}
-          >
-            <input
-              type="checkbox"
-              checked={recoveryCompleted}
-              onChange={(e) => setRecoveryCompleted(e.target.checked)}
-              className="sr-only peer"
-            />
-            <div className="flex min-w-0 items-center gap-3">
-              <span
-                aria-hidden="true"
-                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border transition-all ${
-                  recoveryCompleted
-                    ? "border-ok bg-ok/25 text-ok-fg"
-                    : "border-border-subtle bg-surface-elevated text-transparent"
-                }`}
-              >
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className="h-3.5 w-3.5"
-                >
-                  <polyline points="3.5 8.5 6.5 11.5 12.5 4.5" />
-                </svg>
-              </span>
-              <div className="min-w-0">
-                <div className="text-xs font-semibold text-text">
-                  {t.review.recoveryLabel}
-                </div>
-                <div className="mt-0.5 text-[11px] text-muted">
-                  {recoveryCompleted
-                    ? t.review.recoveryDoneHint
-                    : t.review.recoveryPendingHint}
-                </div>
-              </div>
-            </div>
-            <span
-              aria-hidden="true"
-              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border p-0.5 transition-colors ${
+          {advancedMode && (
+            <label
+              className={`group flex cursor-pointer items-center justify-between gap-4 rounded-xl border p-3.5 transition-all has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/60 ${
                 recoveryCompleted
-                  ? "border-ok/60 bg-ok/30"
-                  : "border-border-subtle bg-surface-elevated"
+                  ? "border-ok/45 bg-ok/10"
+                  : "border-border-subtle bg-bg/60 hover:border-border-hover"
               }`}
             >
-              <span
-                className={`h-4 w-4 rounded-full transition-transform ${
-                  recoveryCompleted
-                    ? "translate-x-5 bg-ok-fg"
-                    : "translate-x-0 bg-muted"
-                }`}
+              <input
+                type="checkbox"
+                checked={recoveryCompleted}
+                onChange={(e) => setRecoveryCompleted(e.target.checked)}
+                className="sr-only peer"
               />
-            </span>
-          </label>
+              <div className="flex min-w-0 items-center gap-3">
+                <span
+                  aria-hidden="true"
+                  className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border transition-all ${
+                    recoveryCompleted
+                      ? "border-ok bg-ok/25 text-ok-fg"
+                      : "border-border-subtle bg-surface-elevated text-transparent"
+                  }`}
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-3.5 w-3.5"
+                  >
+                    <polyline points="3.5 8.5 6.5 11.5 12.5 4.5" />
+                  </svg>
+                </span>
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-text">
+                    {t.review.recoveryLabel}
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-muted">
+                    {recoveryCompleted
+                      ? t.review.recoveryDoneHint
+                      : t.review.recoveryPendingHint}
+                  </div>
+                </div>
+              </div>
+              <span
+                aria-hidden="true"
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border p-0.5 transition-colors ${
+                  recoveryCompleted
+                    ? "border-ok/60 bg-ok/30"
+                    : "border-border-subtle bg-surface-elevated"
+                }`}
+              >
+                <span
+                  className={`h-4 w-4 rounded-full transition-transform ${
+                    recoveryCompleted
+                      ? "translate-x-5 bg-ok-fg"
+                      : "translate-x-0 bg-muted"
+                  }`}
+                />
+              </span>
+            </label>
+          )}
 
           {/* Compact Pre-Save Summary */}
           <div className="grid min-w-0 gap-2 rounded-xl border border-border-subtle bg-surface-elevated/65 p-3.5 text-xs">
@@ -1180,14 +1217,16 @@ export function WeeklyReviewView({
                   </span>
                 )}
               </span>
-              <span>
-                {t.review.recapRecoveryTitle}:{" "}
-                <strong className="text-text">
-                  {recoveryCompleted
-                    ? t.review.recoveryDoneHint
-                    : t.review.recoveryPendingHint}
-                </strong>
-              </span>
+              {advancedMode && (
+                <span>
+                  {t.review.recapRecoveryTitle}:{" "}
+                  <strong className="text-text">
+                    {recoveryCompleted
+                      ? t.review.recoveryDoneHint
+                      : t.review.recoveryPendingHint}
+                  </strong>
+                </span>
+              )}
             </div>
           </div>
 
@@ -1255,7 +1294,11 @@ export function WeeklyReviewView({
 
             {savedReview ? (
               <div className="grid min-w-0 gap-4">
-                <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+                <div
+                  className={`grid min-w-0 gap-3 ${
+                    advancedMode ? "sm:grid-cols-2" : "grid-cols-1"
+                  }`}
+                >
                   <div className="rounded-xl border border-border-subtle bg-surface-elevated/65 p-3.5">
                     <div className="text-xs font-medium text-muted">
                       {t.kpi.weeklyRate}
@@ -1268,22 +1311,24 @@ export function WeeklyReviewView({
                       {telemetry.averageRatePct}%
                     </div>
                   </div>
-                  <div className="rounded-xl border border-border-subtle bg-surface-elevated/65 p-3.5">
-                    <div className="text-xs font-medium text-muted">
-                      {t.review.recapRecoveryTitle}
+                  {advancedMode && (
+                    <div className="rounded-xl border border-border-subtle bg-surface-elevated/65 p-3.5">
+                      <div className="text-xs font-medium text-muted">
+                        {t.review.recapRecoveryTitle}
+                      </div>
+                      <div
+                        className={`mt-1 text-xs font-semibold ${
+                          savedReview.payload.recoveryCompleted
+                            ? "text-ok-fg"
+                            : "text-warn-fg"
+                        }`}
+                      >
+                        {savedReview.payload.recoveryCompleted
+                          ? t.review.recoveryDoneHint
+                          : t.review.recoveryPendingHint}
+                      </div>
                     </div>
-                    <div
-                      className={`mt-1 text-xs font-semibold ${
-                        savedReview.payload.recoveryCompleted
-                          ? "text-ok-fg"
-                          : "text-warn-fg"
-                      }`}
-                    >
-                      {savedReview.payload.recoveryCompleted
-                        ? t.review.recoveryDoneHint
-                        : t.review.recoveryPendingHint}
-                    </div>
-                  </div>
+                  )}
                 </div>
 
                 <div className="rounded-xl border border-border-subtle bg-surface-elevated/65 p-3.5">
@@ -1314,9 +1359,11 @@ export function WeeklyReviewView({
                             <span className="font-semibold text-text">
                               {habitNameMap.get(sk.habitId) ?? sk.habitId}
                             </span>
-                            <span className="ml-2 font-mono text-[10px] text-muted/65">
-                              {sk.habitId}
-                            </span>
+                            {advancedMode && (
+                              <span className="ml-2 font-mono text-[10px] text-muted/65">
+                                {sk.habitId}
+                              </span>
+                            )}
                             {sk.reason.trim() && (
                               <p className="mt-0.5 text-muted">
                                 {sk.reason.trim()}
@@ -1348,9 +1395,11 @@ export function WeeklyReviewView({
                               <span className="font-semibold text-text">
                                 {habitNameMap.get(wp.habitId) ?? wp.habitId}
                               </span>
-                              <span className="font-mono text-[10px] text-muted/65">
-                                {wp.habitId}
-                              </span>
+                              {advancedMode && (
+                                <span className="font-mono text-[10px] text-muted/65">
+                                  {wp.habitId}
+                                </span>
+                              )}
                               <span className="text-muted">
                                 · {t.review.rootCauses[wp.rootCause]}
                               </span>
@@ -1447,120 +1496,151 @@ export function WeeklyReviewView({
             </section>
           )}
 
-          {/* Patch Lifecycle Table */}
-          <section className="glass-surface min-w-0 rounded-2xl p-5">
-            <h3 className="mb-3 text-sm font-bold text-text">
-              {t.review.patchLogTitle}
-            </h3>
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-xs">
-                <thead>
-                  <tr className="border-b border-border-subtle uppercase text-muted">
-                    <th className="py-2 pr-3">{t.review.weekCol}</th>
-                    <th className="py-2 pr-3">{t.review.habitCol}</th>
-                    <th className="py-2 pr-3">{t.review.causeCol}</th>
-                    <th className="py-2 pr-3">{t.review.patchCol}</th>
-                    <th className="py-2 pr-3">{t.review.empiricalDeltaCol}</th>
-                    <th className="py-2 text-right">{t.review.statusCol}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sortedPatches.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={6}
-                        className="px-2 py-4 text-center text-xs text-muted"
-                      >
-                        {t.review.noPatches}
-                      </td>
+          {/* Collapsible Patch Lifecycle Table */}
+          <section className="glass-surface grid min-w-0 rounded-2xl">
+            <button
+              type="button"
+              data-patch-lifecycle-toggle="true"
+              aria-expanded={patchesOpen}
+              onClick={() => setPatchesOpen((prev) => !prev)}
+              className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl px-5 py-3.5 text-left transition hover:bg-hover-surface"
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-bold text-text">
+                  {t.review.patchLogTitle}
+                </h3>
+                <span className="rounded-md border border-border-subtle bg-surface-elevated px-2 py-0.5 font-mono text-[11px] font-semibold text-accent">
+                  {sortedPatches.length}
+                </span>
+              </div>
+              <span
+                aria-hidden="true"
+                className={`text-sm text-muted transition-transform ${
+                  patchesOpen ? "rotate-180" : ""
+                }`}
+              >
+                ▾
+              </span>
+            </button>
+
+            {patchesOpen && (
+              <div className="overflow-x-auto border-t border-border-subtle px-5 py-4">
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-border-subtle uppercase text-muted">
+                      <th className="py-2 pr-3">{t.review.weekCol}</th>
+                      <th className="py-2 pr-3">{t.review.habitCol}</th>
+                      <th className="py-2 pr-3">{t.review.causeCol}</th>
+                      <th className="py-2 pr-3">{t.review.patchCol}</th>
+                      <th className="py-2 pr-3">
+                        {t.review.empiricalDeltaCol}
+                      </th>
+                      <th className="py-2 text-right">{t.review.statusCol}</th>
                     </tr>
-                  ) : (
-                    sortedPatches.map((patch) => {
-                      const delta = computePatchEmpiricalDelta(
-                        patch,
-                        reviews,
-                        telemetry,
-                      );
-                      const resolvedName = habitNameMap.get(patch.habitId);
-                      return (
-                        <tr
-                          key={patch.id}
-                          className="border-b border-border-subtle"
+                  </thead>
+                  <tbody>
+                    {sortedPatches.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={6}
+                          className="px-2 py-4 text-center text-xs text-muted"
                         >
-                          <td className="py-2.5 pr-3 font-mono text-muted">
-                            {patch.weekId}
-                          </td>
-                          <td className="py-2.5 pr-3">
-                            {resolvedName ? (
-                              <div className="grid min-w-0">
-                                <span className="font-semibold text-text">
-                                  {resolvedName}
-                                </span>
-                                <span className="font-mono text-[10px] text-muted/65">
+                          {t.review.noPatches}
+                        </td>
+                      </tr>
+                    ) : (
+                      sortedPatches.map((patch) => {
+                        const delta = computePatchEmpiricalDelta(
+                          patch,
+                          reviews,
+                          telemetry,
+                        );
+                        const resolvedName = habitNameMap.get(patch.habitId);
+                        return (
+                          <tr
+                            key={patch.id}
+                            className="border-b border-border-subtle"
+                          >
+                            <td className="py-2.5 pr-3 font-mono text-muted">
+                              {patch.weekId}
+                            </td>
+                            <td className="py-2.5 pr-3">
+                              {resolvedName ? (
+                                <div className="grid min-w-0">
+                                  <span className="font-semibold text-text">
+                                    {resolvedName}
+                                  </span>
+                                  {advancedMode && (
+                                    <span className="font-mono text-[10px] text-muted/65">
+                                      {patch.habitId}
+                                    </span>
+                                  )}
+                                </div>
+                              ) : (
+                                <span className="font-mono font-semibold text-accent">
                                   {patch.habitId}
                                 </span>
-                              </div>
-                            ) : (
-                              <span className="font-mono font-semibold text-accent">
-                                {patch.habitId}
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-2.5 pr-3 text-text">
-                            {t.review.rootCauses[patch.rootCause]}
-                          </td>
-                          <td className="py-2.5 pr-3 text-text">
-                            {patch.systemPatch}
-                          </td>
-                          <td className="py-2.5 pr-3 font-mono">
-                            {delta.baselineRatePct !== null &&
-                            delta.nextRatePct !== null &&
-                            delta.deltaPct !== null ? (
-                              <span
-                                className={
-                                  delta.deltaPct >= 0
-                                    ? "text-ok-fg"
-                                    : "text-bad-fg"
-                                }
+                              )}
+                            </td>
+                            <td className="py-2.5 pr-3 text-text">
+                              {t.review.rootCauses[patch.rootCause]}
+                            </td>
+                            <td className="py-2.5 pr-3 text-text">
+                              {patch.systemPatch}
+                            </td>
+                            <td className="py-2.5 pr-3 font-mono">
+                              {delta.baselineRatePct !== null &&
+                              delta.nextRatePct !== null &&
+                              delta.deltaPct !== null ? (
+                                <span
+                                  className={
+                                    delta.deltaPct >= 0
+                                      ? "text-ok-fg"
+                                      : "text-bad-fg"
+                                  }
+                                >
+                                  {patch.weekId}: {delta.baselineRatePct}% →{" "}
+                                  {delta.nextWeekId}: {delta.nextRatePct}% (
+                                  {delta.deltaPct >= 0 ? "+" : ""}
+                                  {delta.deltaPct}%)
+                                </span>
+                              ) : (
+                                <span className="text-muted">
+                                  {delta.nextWeekId}: {t.review.pendingNextWeek}
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 text-right">
+                              <select
+                                aria-label={`${patch.habitId} ${patch.weekId} ${t.review.statusCol}`}
+                                value={patch.status}
+                                disabled={updatePatchMutation.isPending}
+                                onChange={(e) => {
+                                  const status = PatchStatusSchema.parse(
+                                    e.target.value,
+                                  );
+                                  void handleUpdatePatchStatus(
+                                    patch.id,
+                                    status,
+                                  );
+                                }}
+                                className="rounded-lg border border-border-subtle bg-surface-elevated px-2.5 py-1 font-mono text-xs text-text outline-none focus:border-accent"
                               >
-                                {patch.weekId}: {delta.baselineRatePct}% →{" "}
-                                {delta.nextWeekId}: {delta.nextRatePct}% (
-                                {delta.deltaPct >= 0 ? "+" : ""}
-                                {delta.deltaPct}%)
-                              </span>
-                            ) : (
-                              <span className="text-muted">
-                                {delta.nextWeekId}: {t.review.pendingNextWeek}
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-2.5 text-right">
-                            <select
-                              aria-label={`${patch.habitId} ${patch.weekId} ${t.review.statusCol}`}
-                              value={patch.status}
-                              disabled={updatePatchMutation.isPending}
-                              onChange={(e) => {
-                                const status = PatchStatusSchema.parse(
-                                  e.target.value,
-                                );
-                                void handleUpdatePatchStatus(patch.id, status);
-                              }}
-                              className="rounded-lg border border-border-subtle bg-surface-elevated px-2.5 py-1 font-mono text-xs text-text outline-none focus:border-accent"
-                            >
-                              {PatchStatusSchema.options.map((st) => (
-                                <option key={st} value={st}>
-                                  {t.review.patchStatuses[st]}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
+                                {PatchStatusSchema.options.map((st) => (
+                                  <option key={st} value={st}>
+                                    {t.review.patchStatuses[st]}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </section>
 
           <div className="flex flex-wrap items-center justify-between gap-3">

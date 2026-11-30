@@ -1,5 +1,3 @@
-import type { PrototypeImportPayload } from "@coherence/contracts";
-import { type ChangeEvent, useRef, useState } from "react";
 import { useAuthMe } from "../auth/use-auth.js";
 import {
   buildTrendChartModel,
@@ -13,16 +11,9 @@ import {
   getTodayInTimezone,
 } from "./date-utils.js";
 import { useDashboardI18n } from "./i18n.js";
-import {
-  buildExportFilename,
-  type ImportParseResult,
-  parseImportFileContent,
-} from "./import-export.js";
 import { KpiStrip } from "./KpiStrip.js";
 import {
   useAnalyticsTrends,
-  useExportBundle,
-  useImportBundle,
   useOkrProgress,
   useOptionalSpec,
   useWeeklyReviews,
@@ -39,22 +30,6 @@ export function OkrsView() {
   const trendsQuery = useAnalyticsTrends();
   const reviewsQuery = useWeeklyReviews();
   const specQuery = useOptionalSpec();
-  const exportMutation = useExportBundle();
-  const importMutation = useImportBundle();
-
-  const [statusNotice, setStatusNotice] = useState<{
-    kind: "ok" | "error";
-    text: string;
-  } | null>(null);
-  const [pendingReplaceImport, setPendingReplaceImport] = useState<{
-    filename: string;
-    payload: PrototypeImportPayload;
-    cycleId: string;
-    dailyLogsCount: number;
-    reviewsCount: number;
-  } | null>(null);
-
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const spec = specQuery.data?.spec ?? null;
   const cyclePacing = spec
@@ -72,91 +47,9 @@ export function OkrsView() {
     b.weekId.localeCompare(a.weekId),
   );
 
-  async function handleExportJson() {
-    setStatusNotice(null);
-    try {
-      const bundle = await exportMutation.mutateAsync();
-      const blob = new Blob([JSON.stringify(bundle, null, 2)], {
-        type: "application/json",
-      });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = buildExportFilename(user?.username ?? "user", refDate);
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      URL.revokeObjectURL(url);
-      setStatusNotice({ kind: "ok", text: copy.exportDialog.successMessage });
-    } catch (err) {
-      setStatusNotice({
-        kind: "error",
-        text:
-          err instanceof Error ? err.message : copy.exportDialog.errorMessage,
-      });
-    }
-  }
-
-  async function submitImportPayload(payload: PrototypeImportPayload) {
-    setStatusNotice(null);
-    try {
-      const result = await importMutation.mutateAsync(payload);
-      setPendingReplaceImport(null);
-      setStatusNotice({
-        kind: "ok",
-        text: `${copy.importDialog.successMessage} (v${result.specVersion} · ${result.dailyLogsCount} logs · ${result.weeklyReviewsCount} reviews)`,
-      });
-    } catch (err) {
-      setStatusNotice({
-        kind: "error",
-        text:
-          err instanceof Error
-            ? err.message
-            : copy.importDialog.errors.requestFailed,
-      });
-    }
-  }
-
-  async function handleImportFileChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) {
-      return;
-    }
-
-    setStatusNotice(null);
-    const rawText = await file.text();
-    const parsed: ImportParseResult = parseImportFileContent(
-      file.name,
-      rawText,
-    );
-
-    if (!parsed.ok) {
-      const baseMsg = copy.importDialog.errors[parsed.errorKey];
-      setStatusNotice({
-        kind: "error",
-        text: parsed.details ? `${baseMsg} (${parsed.details})` : baseMsg,
-      });
-      return;
-    }
-
-    if (parsed.payload.mode === "replace_all") {
-      setPendingReplaceImport({
-        filename: file.name,
-        payload: parsed.payload,
-        cycleId: parsed.summary.cycleId,
-        dailyLogsCount: parsed.summary.dailyLogsCount,
-        reviewsCount: parsed.summary.reviewsCount,
-      });
-      return;
-    }
-
-    await submitImportPayload(parsed.payload);
-  }
-
   return (
     <div className="space-y-6">
-      {/* Header & Backup Controls */}
+      {/* Header */}
       <header className="glass-surface flex flex-wrap items-center justify-between gap-4 rounded-2xl p-5">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -175,89 +68,7 @@ export function OkrsView() {
           </h1>
           <p className="mt-1 text-sm text-muted">{copy.header.subtitle}</p>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button
-            type="button"
-            disabled={exportMutation.isPending}
-            onClick={() => {
-              void handleExportJson();
-            }}
-            className="cursor-pointer rounded-xl border border-border-subtle bg-surface-elevated px-3.5 py-2 text-xs font-semibold text-text transition hover:border-accent/50 disabled:opacity-50"
-          >
-            {exportMutation.isPending
-              ? copy.header.exporting
-              : copy.header.exportJson}
-          </button>
-
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json,.yaml,.yml,application/json,text/yaml"
-            className="hidden"
-            onChange={(event) => {
-              void handleImportFileChange(event);
-            }}
-          />
-          <button
-            type="button"
-            disabled={importMutation.isPending}
-            onClick={() => fileInputRef.current?.click()}
-            className="rounded-xl border border-accent/40 bg-accent/15 px-3.5 py-2 text-xs font-semibold text-accent transition hover:bg-accent/25 disabled:opacity-50"
-          >
-            {importMutation.isPending
-              ? copy.header.importing
-              : copy.header.importFile}
-          </button>
-        </div>
       </header>
-
-      {/* Replace-All Import Confirmation Banner */}
-      {pendingReplaceImport !== null ? (
-        <div className="glass-surface rounded-2xl border border-warn/40 bg-warn/10 p-4">
-          <h2 className="text-sm font-semibold text-warn">
-            {copy.importDialog.confirmTitle}: {pendingReplaceImport.filename}
-          </h2>
-          <p className="mt-1 text-xs text-text/90">
-            {copy.importDialog.confirmReplaceBody} (
-            {pendingReplaceImport.cycleId} ·{" "}
-            {pendingReplaceImport.dailyLogsCount} logs ·{" "}
-            {pendingReplaceImport.reviewsCount} reviews)
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={importMutation.isPending}
-              onClick={() => {
-                void submitImportPayload(pendingReplaceImport.payload);
-              }}
-              className="rounded-xl bg-warn px-3.5 py-1.5 text-xs font-semibold text-bg transition hover:opacity-90 disabled:opacity-50"
-            >
-              {copy.importDialog.confirmAction}
-            </button>
-            <button
-              type="button"
-              onClick={() => setPendingReplaceImport(null)}
-              className="cursor-pointer rounded-xl border border-border-subtle bg-surface-elevated px-3.5 py-1.5 text-xs font-semibold text-text"
-            >
-              {copy.importDialog.cancelAction}
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      {/* Inline Feedback Notice */}
-      {statusNotice !== null ? (
-        <div
-          className={`rounded-2xl border px-4 py-3 text-xs font-medium ${
-            statusNotice.kind === "ok"
-              ? "border-ok/40 bg-ok/10 text-ok"
-              : "border-bad/40 bg-bad/10 text-bad"
-          }`}
-        >
-          {statusNotice.text}
-        </div>
-      ) : null}
 
       {/* KPI Summary Strip */}
       <KpiStrip />

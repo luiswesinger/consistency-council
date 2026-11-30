@@ -979,9 +979,11 @@ export function computeWeeklyReviewStepStatuses(input: {
 
 export function resolveNextReviewStep(
   currentStep: WeeklyReviewStep,
-  _habitsNeedingDebugCount?: number,
+  habitsNeedingDebugCount = 0,
 ): WeeklyReviewStep {
-  if (currentStep === 1) return 2;
+  if (currentStep === 1) {
+    return habitsNeedingDebugCount === 0 ? 3 : 2;
+  }
   if (currentStep === 2) return 3;
   if (currentStep === 3) return 4;
   return 4;
@@ -989,12 +991,45 @@ export function resolveNextReviewStep(
 
 export function resolvePrevReviewStep(
   currentStep: WeeklyReviewStep,
-  _habitsNeedingDebugCount?: number,
+  habitsNeedingDebugCount = 0,
 ): WeeklyReviewStep {
   if (currentStep === 4) return 3;
-  if (currentStep === 3) return 2;
+  if (currentStep === 3) {
+    return habitsNeedingDebugCount === 0 ? 1 : 2;
+  }
   if (currentStep === 2) return 1;
   return 1;
+}
+
+export function getUnreviewedPreviousWeekNudge(input: {
+  localTodayIso: IsoDate;
+  userCreatedAt?: string | undefined;
+  reviews: readonly WeeklyReviewRecord[];
+  isMobile: boolean;
+}): IsoWeekId | null {
+  const { localTodayIso, userCreatedAt, reviews, isMobile } = input;
+  if (isMobile) {
+    return null;
+  }
+  const { year, month, day } = parseIsoDateParts(localTodayIso);
+  const dt = new Date(Date.UTC(year, month - 1, day));
+  const isoDay = dt.getUTCDay() || 7;
+  if (isoDay > 3) {
+    return null;
+  }
+  const prevWeekId = shiftIsoWeekId(currentIsoWeekId(localTodayIso), -1);
+  const prevWeekEnd = getIsoWeekDates(prevWeekId)[6];
+  if (
+    userCreatedAt &&
+    prevWeekEnd &&
+    userCreatedAt.slice(0, 10) > prevWeekEnd
+  ) {
+    return null;
+  }
+  if (reviews.some((r) => r.weekId === prevWeekId)) {
+    return null;
+  }
+  return prevWeekId;
 }
 
 export function sortPatchesDescending(

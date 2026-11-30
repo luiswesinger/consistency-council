@@ -33,6 +33,7 @@ import {
   getDayLockState,
   getHabitsNeedingDebug,
   getIsoWeekDates,
+  getUnreviewedPreviousWeekNudge,
   getWeekPatches,
   hasHabitDesignDetails,
   minToTime,
@@ -843,8 +844,8 @@ describe("tracking-helpers", () => {
       expect(areReviewDiagnosticsValid([], {})).toBe(true);
     });
 
-    it("computes step statuses and navigates linearly 1 <-> 2 <-> 3 <-> 4 even when all habits >= 70%", () => {
-      expect(resolveNextReviewStep(1, 0)).toBe(2);
+    it("computes step statuses and skips Step 2 when all habits >= 70%", () => {
+      expect(resolveNextReviewStep(1, 0)).toBe(3);
       expect(resolveNextReviewStep(1, 2)).toBe(2);
       expect(resolveNextReviewStep(2, 0)).toBe(3);
       expect(resolveNextReviewStep(2, 2)).toBe(3);
@@ -852,7 +853,7 @@ describe("tracking-helpers", () => {
       expect(resolveNextReviewStep(3, 2)).toBe(4);
       expect(resolveNextReviewStep(4, 0)).toBe(4);
       expect(resolvePrevReviewStep(4, 0)).toBe(3);
-      expect(resolvePrevReviewStep(3, 0)).toBe(2);
+      expect(resolvePrevReviewStep(3, 0)).toBe(1);
       expect(resolvePrevReviewStep(3, 1)).toBe(2);
       expect(resolvePrevReviewStep(2, 0)).toBe(1);
       expect(resolvePrevReviewStep(1, 0)).toBe(1);
@@ -1059,6 +1060,70 @@ describe("tracking-helpers", () => {
           STARTER_SPEC.system_state.primary_invariant,
         );
       }
+    });
+
+    it("computes desktop Monday-Wednesday previous-week review nudge cleanly", () => {
+      // Wednesday 2026-03-11 (2026-W11) -> previous week is 2026-W10 (ends 2026-03-08)
+      expect(
+        getUnreviewedPreviousWeekNudge({
+          localTodayIso: "2026-03-11",
+          userCreatedAt: "2026-02-01T10:00:00Z",
+          reviews: [],
+          isMobile: false,
+        }),
+      ).toBe("2026-W10");
+
+      // Thursday 2026-03-12 -> null (Mon-Wed only)
+      expect(
+        getUnreviewedPreviousWeekNudge({
+          localTodayIso: "2026-03-12",
+          userCreatedAt: "2026-02-01T10:00:00Z",
+          reviews: [],
+          isMobile: false,
+        }),
+      ).toBeNull();
+
+      // Mobile viewport -> null (reviews live on desktop)
+      expect(
+        getUnreviewedPreviousWeekNudge({
+          localTodayIso: "2026-03-09",
+          userCreatedAt: "2026-02-01T10:00:00Z",
+          reviews: [],
+          isMobile: true,
+        }),
+      ).toBeNull();
+
+      // Registered after previous week ended -> null
+      expect(
+        getUnreviewedPreviousWeekNudge({
+          localTodayIso: "2026-03-09",
+          userCreatedAt: "2026-03-09T09:00:00Z",
+          reviews: [],
+          isMobile: false,
+        }),
+      ).toBeNull();
+
+      // Already reviewed -> null
+      const doneReview: WeeklyReviewRecord = {
+        weekId: "2026-W10",
+        submittedAt: "2026-03-09T08:00:00Z",
+        payload: {
+          weekId: "2026-W10",
+          habitRates: [],
+          diagnostics: [],
+          skippedHabits: [],
+          reflectionNote: "",
+          recoveryCompleted: true,
+        },
+      };
+      expect(
+        getUnreviewedPreviousWeekNudge({
+          localTodayIso: "2026-03-09",
+          userCreatedAt: "2026-02-01T10:00:00Z",
+          reviews: [doneReview],
+          isMobile: false,
+        }),
+      ).toBeNull();
     });
   });
 });

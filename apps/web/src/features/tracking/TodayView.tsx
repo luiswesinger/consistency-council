@@ -4,6 +4,7 @@ import type {
   ExecutionStatus,
   HabitDailyItem,
   IsoDate,
+  IsoWeekId,
   KeyResult,
   SystemSpec,
 } from "@coherence/contracts";
@@ -15,8 +16,10 @@ import {
   useRef,
   useState,
 } from "react";
+import { Link, useInRouterContext } from "react-router";
 import { ApiClientError } from "../../lib/api-client.js";
 import { useAdvancedMode } from "../../lib/preferences.js";
+import { useIsMobileViewport } from "../../lib/viewport.js";
 import { useAuthMe } from "../auth/index.js";
 import {
   AntiGoalModal,
@@ -32,6 +35,7 @@ import {
   formatApiError,
   formatHumanIsoDate,
   getIsoWeekDates,
+  getUnreviewedPreviousWeekNudge,
   hasHabitDesignDetails,
   nextAvailableId,
   parseDurationDraft,
@@ -50,6 +54,7 @@ import {
   useLogDaily,
   useSaveSpecJson,
   useSpec,
+  useWeeklyReviews,
 } from "./use-tracking.js";
 
 function priorityColor(priority: number): string {
@@ -214,15 +219,19 @@ export interface TodayViewProps {
   initialDate?: IsoDate | undefined;
   initialExpandedNoteHabitId?: string | undefined;
   initialAdvancedMode?: boolean | undefined;
+  initialIsMobile?: boolean | undefined;
 }
 
 export function TodayView({
   initialDate,
   initialExpandedNoteHabitId,
   initialAdvancedMode,
+  initialIsMobile,
 }: TodayViewProps) {
   const { data: user } = useAuthMe();
   const { enabled: advancedMode } = useAdvancedMode(initialAdvancedMode);
+  const isMobile = useIsMobileViewport(initialIsMobile);
+  const inRouter = useInRouterContext();
   const { t, localeTag, dayLabels, fullDayNames } = useTrackingI18n();
   const localTodayIso = useMemo(
     () => resolveLocalTodayIso(user?.timezone),
@@ -283,10 +292,13 @@ export function TodayView({
     | { kind: "antiGoal"; antiGoal: AntiGoal }
     | null
   >(null);
+  const [dismissedNudgeWeek, setDismissedNudgeWeek] =
+    useState<IsoWeekId | null>(null);
   const calendarBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const dailyQuery = useDaily(selectedDate);
   const specQuery = useSpec();
+  const reviewsQuery = useWeeklyReviews();
 
   const logDailyMutation = useLogDaily();
   const deleteDailyLogMutation = useDeleteDailyLog();
@@ -1126,12 +1138,89 @@ export function TodayView({
     );
   }
 
+  const nudgeWeekId = reviewsQuery.isSuccess
+    ? getUnreviewedPreviousWeekNudge({
+        localTodayIso,
+        userCreatedAt: user?.createdAt,
+        reviews: reviewsQuery.data,
+        isMobile,
+      })
+    : null;
+  const isNudgePersistedDismissed =
+    nudgeWeekId !== null &&
+    typeof window !== "undefined" &&
+    (() => {
+      try {
+        return (
+          window.localStorage.getItem(
+            `coherence.reviewNudgeDismissed.${nudgeWeekId}`,
+          ) === "1"
+        );
+      } catch {
+        return false;
+      }
+    })();
+  const showReviewNudge =
+    nudgeWeekId !== null &&
+    dismissedNudgeWeek !== nudgeWeekId &&
+    !isNudgePersistedDismissed;
+
   return (
     <div className="grid w-full min-w-0 grid-cols-1 gap-4 sm:gap-6">
       {errorBanner && (
         <div className="rounded-xl border border-bad/60 bg-bad/15 px-4 py-3 text-sm text-bad-fg">
           {errorBanner}
         </div>
+      )}
+
+      {showReviewNudge && nudgeWeekId && (
+        <aside
+          data-review-nudge="true"
+          className="glass-surface flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent/40 bg-accent/10 px-4 py-3 text-xs"
+        >
+          <div className="min-w-0 flex-1">
+            <span className="font-semibold text-text">
+              {t.today.reviewNudgeTitle}
+            </span>{" "}
+            <span className="font-mono text-accent">({nudgeWeekId})</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {inRouter ? (
+              <Link
+                to="/review"
+                className="rounded-lg bg-accent px-3 py-1.5 font-semibold text-accent-ink transition hover:brightness-110"
+              >
+                {t.today.reviewNudgeCta}
+              </Link>
+            ) : (
+              <a
+                href="/review"
+                className="rounded-lg bg-accent px-3 py-1.5 font-semibold text-accent-ink transition hover:brightness-110"
+              >
+                {t.today.reviewNudgeCta}
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setDismissedNudgeWeek(nudgeWeekId);
+                if (typeof window !== "undefined") {
+                  try {
+                    window.localStorage.setItem(
+                      `coherence.reviewNudgeDismissed.${nudgeWeekId}`,
+                      "1",
+                    );
+                  } catch {
+                    // Ignore storage errors.
+                  }
+                }
+              }}
+              className="cursor-pointer rounded-lg border border-border-subtle bg-surface-elevated px-2.5 py-1.5 text-muted transition hover:text-text"
+            >
+              {t.today.reviewNudgeDismiss}
+            </button>
+          </div>
+        </aside>
       )}
 
       {/* Top 7-Day Quick Bar */}

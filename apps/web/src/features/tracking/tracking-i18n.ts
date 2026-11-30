@@ -79,6 +79,9 @@ export interface TrackingCopy {
     noAntiGoals: string;
     antiGoalOptions: string;
     undoStatusHint: string;
+    reviewNudgeTitle: string;
+    reviewNudgeCta: string;
+    reviewNudgeDismiss: string;
   };
   week: {
     title: string;
@@ -239,6 +242,7 @@ export interface TrackingCopy {
     reportMsgPatchPrefix: string;
     reportMsgBreachesTitle: string;
     reportMsgReflectionTitle: string;
+    patchLogToggleLabel: string;
   };
   modals: {
     blockAddTitle: string;
@@ -398,6 +402,9 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       noAntiGoals: "Keine Anti-Ziele aktiv.",
       antiGoalOptions: "Anti-Ziel-Optionen",
       undoStatusHint: "Erneut klicken zum Zurücksetzen",
+      reviewNudgeTitle: "Wochenreview für letzte Woche bereit",
+      reviewNudgeCta: "Review starten",
+      reviewNudgeDismiss: "Ausblenden",
     },
     week: {
       title: "Ebene 4: Wochen-Architektur",
@@ -593,6 +600,7 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       reportMsgPatchPrefix: "Patch",
       reportMsgBreachesTitle: "Anti-Ziel-Verstöße",
       reportMsgReflectionTitle: "Reflexion",
+      patchLogToggleLabel: "Patch-Verlauf",
     },
     modals: {
       blockAddTitle: "Wochenblock hinzufügen",
@@ -719,6 +727,9 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       noAntiGoals: "No anti-goals active.",
       antiGoalOptions: "Anti-goal options",
       undoStatusHint: "Click again to undo",
+      reviewNudgeTitle: "Last week's review is ready",
+      reviewNudgeCta: "Start Review",
+      reviewNudgeDismiss: "Dismiss",
     },
     week: {
       title: "Layer 4: Weekly Architecture",
@@ -911,6 +922,7 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       reportMsgPatchPrefix: "Patch",
       reportMsgBreachesTitle: "Anti-Goal Breaches",
       reportMsgReflectionTitle: "Reflection",
+      patchLogToggleLabel: "Patch History",
     },
     modals: {
       blockAddTitle: "Add Weekly Block",
@@ -1037,6 +1049,9 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       noAntiGoals: "Sin anti-objetivos activos.",
       antiGoalOptions: "Opciones",
       undoStatusHint: "Pulsa de nuevo para deshacer",
+      reviewNudgeTitle: "Revisión de la semana pasada lista",
+      reviewNudgeCta: "Iniciar revisión",
+      reviewNudgeDismiss: "Ocultar",
     },
     week: {
       title: "Nivel 4: Arquitectura Semanal",
@@ -1233,6 +1248,7 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       reportMsgPatchPrefix: "Parche",
       reportMsgBreachesTitle: "Infracciones de Anti-Objetivos",
       reportMsgReflectionTitle: "Reflexión",
+      patchLogToggleLabel: "Historial de parches",
     },
     modals: {
       blockAddTitle: "Añadir Bloque Semanal",

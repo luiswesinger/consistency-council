@@ -248,11 +248,23 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
     queryClient.setQueryData(TRACKING_QUERY_KEYS.weeklyReviews, []);
     queryClient.setQueryData(TRACKING_QUERY_KEYS.patches, []);
 
-    const html = renderToStaticMarkup(
+    const standardHtml = renderToStaticMarkup(
       createElement(
         QueryClientProvider,
         { client: queryClient },
         createElement(WeeklyReviewView, { initialStep: 3 }),
+      ),
+    );
+    expect(standardHtml).not.toContain(copy.review.recoveryLabel);
+
+    const html = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(WeeklyReviewView, {
+          initialStep: 3,
+          initialAdvancedMode: true,
+        }),
       ),
     );
 
@@ -574,6 +586,32 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
     expect(retroHtml).toContain("2026-03-10 · 2026-W11");
     expect(retroHtml).not.toContain('value="auto-missed"');
     expect(retroHtml).not.toContain("data-weekday-popover");
+
+    // Mon-Wed desktop review nudge when weeklyReviews is loaded & previous week is unreviewed
+    retroClient.setQueryData(
+      TRACKING_QUERY_KEYS.daily("2026-03-11"),
+      makeDailyResponse("2026-03-11", "2026-W11"),
+    );
+    retroClient.setQueryData(TRACKING_QUERY_KEYS.weeklyReviews, []);
+    const nudgeDesktopHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: retroClient },
+        createElement(TodayView, { initialIsMobile: false }),
+      ),
+    );
+    expect(nudgeDesktopHtml).toContain('data-review-nudge="true"');
+    expect(nudgeDesktopHtml).toContain(copyDe.today.reviewNudgeTitle);
+    expect(nudgeDesktopHtml).toContain("(2026-W10)");
+
+    const nudgeMobileHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: retroClient },
+        createElement(TodayView, { initialIsMobile: true }),
+      ),
+    );
+    expect(nudgeMobileHtml).not.toContain('data-review-nudge="true"');
   });
 
   it("renders M3 WeeklyReviewView 4-step wizard across Steps 1-4", () => {
@@ -660,7 +698,7 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
     expect(step1Html).toContain(copy.review.nextStepBtn);
     expect(step1Html).toContain(escapeHtml(copy.review.habitsBelow70Label));
 
-    // Step 2 (< 70% habit present): renders select + text input
+    // Step 2 (< 70% habit present): renders 1-click Root-Cause chips + mandatory text input + skip
     const step2DebugHtml = renderToStaticMarkup(
       createElement(
         QueryClientProvider,
@@ -669,13 +707,15 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
       ),
     );
     expect(step2DebugHtml).toContain(escapeHtml(copy.review.diagnosticsTitle));
-    expect(step2DebugHtml).toContain("<select");
+    expect(step2DebugHtml).not.toContain("<select");
+    expect(step2DebugHtml).toContain('data-root-cause-chip="FRICTION"');
+    expect(step2DebugHtml).toContain('aria-pressed="true"');
     expect(step2DebugHtml).toContain('type="text"');
     expect(step2DebugHtml).toContain(escapeHtml(copy.review.systemPatchMinLen));
     expect(step2DebugHtml).toContain('data-skip-habit="HAB-01"');
     expect(step2DebugHtml).toContain(escapeHtml(copy.review.skipHabitBtn));
 
-    // Step 2 (all >= 70%): renders confirmation and 0 text inputs
+    // Step 1 with all >= 70%: stepper collapses to 3 steps and omits Step 2
     const healthyClient = makeTestQueryClient();
     healthyClient.setQueryData(AUTH_QUERY_KEYS.me, makeUser({ locale: "de" }));
     healthyClient.setQueryData(
@@ -685,6 +725,17 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
     healthyClient.setQueryData(TRACKING_QUERY_KEYS.weeklyReviews, []);
     healthyClient.setQueryData(TRACKING_QUERY_KEYS.patches, []);
 
+    const step1HealthyHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: healthyClient },
+        createElement(WeeklyReviewView, { initialStep: 1 }),
+      ),
+    );
+    expect(step1HealthyHtml).toContain("grid-cols-3");
+    expect(step1HealthyHtml).not.toContain(escapeHtml(copy.review.step2Title));
+
+    // Step 2 (all >= 70%): renders confirmation and 0 text inputs
     const step2HealthyHtml = renderToStaticMarkup(
       createElement(
         QueryClientProvider,
@@ -708,20 +759,36 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
     expect(step3WarnHtml).toContain(copy.review.jumpToDiagnosticsBtn);
     expect(step3WarnHtml).toContain(copy.review.submitBtn);
 
-    // Step 4 without saved review: renders pending notice
-    const step4UnsavedHtml = renderToStaticMarkup(
+    // Step 4 without saved review (Standard Mode): Patch Lifecycle collapsed by default
+    const step4StandardHtml = renderToStaticMarkup(
       createElement(
         QueryClientProvider,
         { client: queryClient },
         createElement(WeeklyReviewView, { initialStep: 4 }),
       ),
     );
+    expect(step4StandardHtml).toContain('data-patch-lifecycle-toggle="true"');
+    expect(step4StandardHtml).toContain('aria-expanded="false"');
+    expect(step4StandardHtml).not.toContain("<table");
+
+    // Step 4 without saved review (Advanced Mode): renders pending notice & expanded Patch Lifecycle table
+    const step4UnsavedHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(WeeklyReviewView, {
+          initialStep: 4,
+          initialAdvancedMode: true,
+        }),
+      ),
+    );
     expect(step4UnsavedHtml).toContain(copy.review.recapNotSavedStatus);
     expect(step4UnsavedHtml).toContain(copy.review.jumpToWrapUpBtn);
+    expect(step4UnsavedHtml).toContain('aria-expanded="true"');
     expect(step4UnsavedHtml).toContain("<table");
     expect(step4UnsavedHtml).toContain("<select");
 
-    // Step 4 with saved review: renders saved recap & patch table
+    // Step 4 with saved review (Advanced Mode): renders saved recap & patch table
     const savedClient = makeTestQueryClient();
     savedClient.setQueryData(AUTH_QUERY_KEYS.me, makeUser({ locale: "de" }));
     savedClient.setQueryData(
@@ -735,7 +802,10 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
       createElement(
         QueryClientProvider,
         { client: savedClient },
-        createElement(WeeklyReviewView, { initialStep: 4 }),
+        createElement(WeeklyReviewView, {
+          initialStep: 4,
+          initialAdvancedMode: true,
+        }),
       ),
     );
     expect(step4SavedHtml).toContain(copy.review.recapSavedStatus);
@@ -744,7 +814,7 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
     expect(step4SavedHtml).toContain("<table");
     expect(step4SavedHtml).toContain("<select");
 
-    // Step 4 with empty patches: renders table shell + noPatches row without <select>
+    // Step 4 with empty patches (Advanced Mode): renders table shell + noPatches row without <select>
     const emptyPatchesClient = makeTestQueryClient();
     emptyPatchesClient.setQueryData(
       AUTH_QUERY_KEYS.me,
@@ -761,7 +831,10 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
       createElement(
         QueryClientProvider,
         { client: emptyPatchesClient },
-        createElement(WeeklyReviewView, { initialStep: 4 }),
+        createElement(WeeklyReviewView, {
+          initialStep: 4,
+          initialAdvancedMode: true,
+        }),
       ),
     );
     expect(step4EmptyPatchesHtml).toContain("<table");

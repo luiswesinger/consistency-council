@@ -40,6 +40,7 @@ import {
   WeekScheduleView,
 } from "./features/tracking/index.js";
 import { getBaseCopy } from "./lib/i18n.js";
+import { useAdvancedMode } from "./lib/preferences.js";
 import { createQueryClient } from "./lib/query-client.js";
 import {
   clampNavPillLeft,
@@ -74,13 +75,16 @@ export function AuthenticatedShell({
   initialAnalyticsOpen = false,
   initialSystemMenuOpen = false,
   initialMobile,
+  initialAdvancedMode,
 }: {
   initialPreferencesOpen?: boolean | undefined;
   initialAnalyticsOpen?: boolean | undefined;
   initialSystemMenuOpen?: boolean | undefined;
   initialMobile?: boolean | undefined;
+  initialAdvancedMode?: boolean | undefined;
 }) {
   const { data: user } = useAuthMe();
+  const { enabled: advancedMode } = useAdvancedMode(initialAdvancedMode);
   const { data: announcementBanner } = useAnnouncementBanner();
   const [dismissedBanner, setDismissedBanner] = useState<string | null>(null);
   const logout = useLogout();
@@ -483,7 +487,7 @@ export function AuthenticatedShell({
         )}
 
         <div className="flex shrink-0 items-center gap-1.5 text-xs sm:flex-wrap sm:gap-2">
-          {!isMobile && (
+          {!isMobile && (advancedMode || isSecondaryRouteActive) && (
             <div ref={systemMenuWrapRef} className="relative">
               <button
                 ref={systemMenuBtnRef}
@@ -685,6 +689,7 @@ export function AuthenticatedShell({
       <AnalyticsModal
         open={analyticsOpen}
         onClose={() => setAnalyticsOpen(false)}
+        advancedMode={advancedMode}
       />
 
       <PreferencesModal

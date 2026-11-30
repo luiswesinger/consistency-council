@@ -1,6 +1,7 @@
 import type { AnalyticsOverview, IsoDate, Locale } from "@coherence/contracts";
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
+import { useAdvancedMode } from "../../lib/preferences.js";
 import { useAuthMe } from "../auth/use-auth.js";
 import { buildCurve14dModel, buildDonutSegments } from "./chart-math.js";
 import { getTodayInTimezone } from "./date-utils.js";
@@ -16,6 +17,7 @@ export interface AnalyticsModalProps {
   isLoading?: boolean;
   errorMessage?: string | null;
   onRetry?: () => void;
+  advancedMode?: boolean | undefined;
 }
 
 const OBJECTIVE_BAR_COLORS = [
@@ -44,6 +46,7 @@ interface AnalyticsModalContentProps {
   isLoading: boolean;
   errorMessage: string | null;
   onRetry?: (() => void) | undefined;
+  advancedMode?: boolean | undefined;
 }
 
 function AnalyticsModalContent({
@@ -54,8 +57,10 @@ function AnalyticsModalContent({
   isLoading,
   errorMessage,
   onRetry,
+  advancedMode,
 }: AnalyticsModalContentProps) {
   const copy = getDashboardCopy(locale);
+  const { enabled: effectiveAdvancedMode } = useAdvancedMode(advancedMode);
 
   useEffect(() => {
     if (!open) {
@@ -121,10 +126,15 @@ function AnalyticsModalContent({
 
         {isLoading ? (
           <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {["q", "o", "c", "r"].map((slot) => (
+            {(effectiveAdvancedMode
+              ? ["q", "o", "c", "r"]
+              : ["q", "c", "r"]
+            ).map((slot) => (
               <div
                 key={slot}
-                className="h-56 animate-pulse rounded-2xl border border-border-subtle bg-surface-elevated/70 p-4"
+                className={`h-56 animate-pulse rounded-2xl border border-border-subtle bg-surface-elevated/70 p-4 ${
+                  !effectiveAdvancedMode && slot === "r" ? "lg:col-span-2" : ""
+                }`}
               >
                 <div className="h-4 w-40 rounded bg-hover-surface" />
                 <div className="mt-4 h-32 rounded bg-hover-surface" />
@@ -237,47 +247,52 @@ function AnalyticsModalContent({
               )}
             </section>
 
-            {/* 2. Objective Focus Allocation */}
-            <section className="min-w-0 rounded-2xl border border-border-subtle bg-surface-elevated/80 p-4 sm:p-5">
-              <h3 className="text-sm font-semibold text-text">
-                {copy.analytics.objectiveTitle}
-              </h3>
-              <p className="mt-0.5 text-xs text-muted">
-                {copy.analytics.objectiveSubtitle}
-              </p>
-
-              {overview.byObjective.length === 0 ? (
-                <p className="mt-8 text-center text-sm text-muted">
-                  {copy.analytics.objectiveEmpty}
+            {/* 2. Objective Focus Allocation (Advanced Mode only) */}
+            {effectiveAdvancedMode && (
+              <section className="min-w-0 rounded-2xl border border-border-subtle bg-surface-elevated/80 p-4 sm:p-5">
+                <h3 className="text-sm font-semibold text-text">
+                  {copy.analytics.objectiveTitle}
+                </h3>
+                <p className="mt-0.5 text-xs text-muted">
+                  {copy.analytics.objectiveSubtitle}
                 </p>
-              ) : (
-                <div className="mt-4 space-y-3">
-                  {overview.byObjective.map((obj, idx) => {
-                    const barColor =
-                      OBJECTIVE_BAR_COLORS[idx % OBJECTIVE_BAR_COLORS.length] ??
-                      "bg-accent";
-                    return (
-                      <div key={obj.id}>
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="truncate pr-2 font-medium text-text">
-                            {obj.id}: {obj.title}
-                          </span>
-                          <span className="shrink-0 tabular-nums text-muted">
-                            {obj.count} ({obj.sharePct.toFixed(1)}%)
-                          </span>
+
+                {overview.byObjective.length === 0 ? (
+                  <p className="mt-8 text-center text-sm text-muted">
+                    {copy.analytics.objectiveEmpty}
+                  </p>
+                ) : (
+                  <div className="mt-4 space-y-3">
+                    {overview.byObjective.map((obj, idx) => {
+                      const barColor =
+                        OBJECTIVE_BAR_COLORS[
+                          idx % OBJECTIVE_BAR_COLORS.length
+                        ] ?? "bg-accent";
+                      return (
+                        <div key={obj.id}>
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="truncate pr-2 font-medium text-text">
+                              {obj.id}: {obj.title}
+                            </span>
+                            <span className="shrink-0 tabular-nums text-muted">
+                              {obj.count} ({obj.sharePct.toFixed(1)}%)
+                            </span>
+                          </div>
+                          <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-hover-surface">
+                            <div
+                              className={`h-full rounded-full ${barColor}`}
+                              style={{
+                                width: `${Math.min(100, obj.sharePct)}%`,
+                              }}
+                            />
+                          </div>
                         </div>
-                        <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-hover-surface">
-                          <div
-                            className={`h-full rounded-full ${barColor}`}
-                            style={{ width: `${Math.min(100, obj.sharePct)}%` }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
 
             {/* 3. 14-Day Consistency Curve */}
             <section className="min-w-0 rounded-2xl border border-border-subtle bg-surface-elevated/80 p-4 sm:p-5">
@@ -392,7 +407,11 @@ function AnalyticsModalContent({
             </section>
 
             {/* 4. Habit Ranking */}
-            <section className="min-w-0 rounded-2xl border border-border-subtle bg-surface-elevated/80 p-4 sm:p-5">
+            <section
+              className={`min-w-0 rounded-2xl border border-border-subtle bg-surface-elevated/80 p-4 sm:p-5 ${
+                effectiveAdvancedMode ? "" : "lg:col-span-2"
+              }`}
+            >
               <h3 className="text-sm font-semibold text-text">
                 {copy.analytics.rankingTitle}
               </h3>
@@ -448,11 +467,13 @@ function ConnectedAnalyticsModal({
   onClose,
   refDate,
   locale: explicitLocale,
+  advancedMode,
 }: {
   open: boolean;
   onClose: () => void;
   refDate?: IsoDate | undefined;
   locale?: Locale | undefined;
+  advancedMode?: boolean | undefined;
 }) {
   const { data: user } = useAuthMe();
   const { locale: authLocale, copy } = useDashboardI18n();
@@ -477,6 +498,7 @@ function ConnectedAnalyticsModal({
       onRetry={() => {
         void overviewQuery.refetch();
       }}
+      advancedMode={advancedMode}
     />
   );
 }
@@ -492,6 +514,7 @@ export function AnalyticsModal(props: AnalyticsModalProps) {
         isLoading={props.isLoading ?? false}
         errorMessage={props.errorMessage ?? null}
         onRetry={props.onRetry}
+        advancedMode={props.advancedMode}
       />
     );
   }
@@ -502,6 +525,7 @@ export function AnalyticsModal(props: AnalyticsModalProps) {
       onClose={props.onClose}
       refDate={props.refDate}
       locale={props.locale}
+      advancedMode={props.advancedMode}
     />
   );
 }

@@ -2,12 +2,32 @@ import {
   type AuthUser,
   type Locale,
   LocaleSchema,
+  type PrototypeImportPayload,
   type UpdatePreferencesBody,
 } from "@coherence/contracts";
-import { type FormEvent, useEffect, useId, useMemo, useState } from "react";
+import {
+  type ChangeEvent,
+  type FormEvent,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { ThemeSwitcher } from "../../components/ui/ThemeSwitcher.js";
+import { useAdvancedMode } from "../../lib/preferences.js";
 import { useTheme } from "../../lib/theme.js";
+import { getTodayInTimezone } from "../dashboard/date-utils.js";
+import {
+  buildExportFilename,
+  type ImportParseResult,
+  parseImportFileContent,
+} from "../dashboard/import-export.js";
+import {
+  useExportBundle,
+  useImportBundle,
+} from "../dashboard/use-dashboard.js";
 import { getAuthCopy } from "./auth-i18n.js";
 import {
   formatPreferencesApiError,
@@ -28,6 +48,16 @@ export interface PreferencesModalContentProps {
   onClose: () => void;
   onSave: (body: UpdatePreferencesBody) => Promise<void> | void;
   onOpenAdmin?: (() => void) | undefined;
+  onExportJson?: (() => Promise<void>) | undefined;
+  onImportPayload?:
+    | ((payload: PrototypeImportPayload) => Promise<{
+        specVersion: number;
+        dailyLogsCount: number;
+        weeklyReviewsCount: number;
+      }>)
+    | undefined;
+  isExporting?: boolean | undefined;
+  isImporting?: boolean | undefined;
 }
 
 export function PreferencesModalContent({
@@ -39,17 +69,34 @@ export function PreferencesModalContent({
   onClose,
   onSave,
   onOpenAdmin,
+  onExportJson,
+  onImportPayload,
+  isExporting = false,
+  isImporting = false,
 }: PreferencesModalContentProps) {
   const activeLocale = locale ?? user.locale;
   const copy = getAuthCopy(activeLocale);
   const { preference: themePref, setTheme } = useTheme();
+  const { enabled: advancedMode, setAdvancedMode } = useAdvancedMode();
   const titleId = useId();
   const tzListId = useId();
+  const backupFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [displayName, setDisplayName] = useState(user.displayName);
   const [selectedLocale, setSelectedLocale] = useState<Locale>(user.locale);
   const [timezone, setTimezone] = useState(user.timezone);
   const [clientError, setClientError] = useState<string | null>(null);
+  const [backupNotice, setBackupNotice] = useState<{
+    kind: "ok" | "err";
+    text: string;
+  } | null>(null);
+  const [pendingReplaceImport, setPendingReplaceImport] = useState<{
+    filename: string;
+    payload: PrototypeImportPayload;
+    cycleId: string;
+    dailyLogsCount: number;
+    reviewsCount: number;
+  } | null>(null);
 
   useEffect(() => {
     if (!open) {
@@ -59,6 +106,8 @@ export function PreferencesModalContent({
     setSelectedLocale(user.locale);
     setTimezone(user.timezone);
     setClientError(null);
+    setBackupNotice(null);
+    setPendingReplaceImport(null);
   }, [open, user.displayName, user.locale, user.timezone]);
 
   useEffect(() => {
@@ -117,6 +166,75 @@ export function PreferencesModalContent({
     }
 
     await onSave(validation.payload);
+  }
+
+  async function runExportBackup() {
+    if (!onExportJson) return;
+    setBackupNotice(null);
+    try {
+      await onExportJson();
+      setBackupNotice({
+        kind: "ok",
+        text: copy.preferences.backupExportSuccess,
+      });
+    } catch (err) {
+      setBackupNotice({
+        kind: "err",
+        text: err instanceof Error ? err.message : copy.preferences.backupError,
+      });
+    }
+  }
+
+  async function submitBackupImport(payload: PrototypeImportPayload) {
+    if (!onImportPayload) return;
+    setBackupNotice(null);
+    try {
+      const res = await onImportPayload(payload);
+      setPendingReplaceImport(null);
+      setBackupNotice({
+        kind: "ok",
+        text: `${copy.preferences.backupImportSuccess} (v${res.specVersion} · ${res.dailyLogsCount} logs · ${res.weeklyReviewsCount} reviews)`,
+      });
+    } catch (err) {
+      setBackupNotice({
+        kind: "err",
+        text: err instanceof Error ? err.message : copy.preferences.backupError,
+      });
+    }
+  }
+
+  async function handleBackupFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) {
+      return;
+    }
+    setBackupNotice(null);
+    const rawText = await file.text();
+    const parsed: ImportParseResult = parseImportFileContent(
+      file.name,
+      rawText,
+    );
+    if (!parsed.ok) {
+      setBackupNotice({
+        kind: "err",
+        text: parsed.details
+          ? `${copy.preferences.backupError} (${parsed.details})`
+          : copy.preferences.backupError,
+      });
+      return;
+    }
+    if (parsed.payload.mode === "replace_all") {
+      setPendingReplaceImport({
+        filename: file.name,
+        payload: parsed.payload,
+        cycleId: parsed.summary.cycleId,
+        dailyLogsCount: parsed.summary.dailyLogsCount,
+        reviewsCount: parsed.summary.reviewsCount,
+      });
+      return;
+    }
+    await submitBackupImport(parsed.payload);
   }
 
   const modal = (
@@ -263,6 +381,41 @@ export function PreferencesModalContent({
             </div>
           </div>
 
+          <div className="grid min-w-0 grid-cols-1 gap-1.5 rounded-xl border border-border-subtle bg-surface-elevated/60 p-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-text">
+                  {copy.preferences.advancedModeLabel}
+                </div>
+                <div className="mt-0.5 text-[11px] text-muted">
+                  {copy.preferences.advancedModeHint}
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={advancedMode}
+                aria-label={copy.preferences.advancedModeLabel}
+                data-advanced-mode-toggle="true"
+                onClick={() => setAdvancedMode(!advancedMode)}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border p-0.5 transition-colors ${
+                  advancedMode
+                    ? "border-accent bg-accent/30"
+                    : "border-border-subtle bg-surface-elevated"
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`h-4 w-4 rounded-full transition-transform ${
+                    advancedMode
+                      ? "translate-x-5 bg-accent"
+                      : "translate-x-0 bg-muted"
+                  }`}
+                />
+              </button>
+            </div>
+          </div>
+
           {user.role === "admin" && onOpenAdmin && (
             <div className="pt-1">
               <button
@@ -296,6 +449,100 @@ export function PreferencesModalContent({
             </button>
           </div>
         </form>
+
+        {(onExportJson || onImportPayload) && (
+          <section
+            data-preferences-backup="true"
+            className="mt-4 grid min-w-0 gap-2.5 border-t border-border-subtle pt-4"
+          >
+            <h3 className="text-xs font-semibold text-text">
+              {copy.preferences.backupSectionTitle}
+            </h3>
+
+            {backupNotice && (
+              <div
+                className={`rounded-xl border px-3 py-2 text-xs ${
+                  backupNotice.kind === "ok"
+                    ? "border-ok/45 bg-ok/12 text-ok-fg"
+                    : "border-bad/50 bg-bad/15 text-bad-fg"
+                }`}
+              >
+                {backupNotice.text}
+              </div>
+            )}
+
+            {pendingReplaceImport && (
+              <div className="rounded-xl border border-warn/45 bg-warn/12 p-3 text-xs">
+                <div className="font-semibold text-warn-fg">
+                  {copy.preferences.backupConfirmReplaceTitle}:{" "}
+                  {pendingReplaceImport.filename}
+                </div>
+                <p className="mt-1 text-text/90">
+                  {copy.preferences.backupConfirmReplaceBody} (
+                  {pendingReplaceImport.cycleId} ·{" "}
+                  {pendingReplaceImport.dailyLogsCount} logs ·{" "}
+                  {pendingReplaceImport.reviewsCount} reviews)
+                </p>
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={isImporting}
+                    onClick={() =>
+                      void submitBackupImport(pendingReplaceImport.payload)
+                    }
+                    className="cursor-pointer rounded-lg bg-warn px-3 py-1.5 text-xs font-semibold text-bg transition hover:opacity-90 disabled:opacity-50"
+                  >
+                    {copy.preferences.backupConfirmBtn}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPendingReplaceImport(null)}
+                    className="cursor-pointer rounded-lg border border-border-subtle bg-surface-elevated px-3 py-1.5 text-xs font-semibold text-text"
+                  >
+                    {copy.preferences.backupCancelBtn}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2">
+              {onExportJson && (
+                <button
+                  type="button"
+                  disabled={isExporting}
+                  onClick={() => void runExportBackup()}
+                  className="cursor-pointer rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-xs font-semibold text-text transition hover:border-accent/50 disabled:opacity-50"
+                >
+                  {isExporting
+                    ? copy.preferences.backupExportingBtn
+                    : copy.preferences.backupExportBtn}
+                </button>
+              )}
+
+              {onImportPayload && (
+                <>
+                  <input
+                    ref={backupFileInputRef}
+                    type="file"
+                    accept=".json,.yaml,.yml,application/json,text/yaml"
+                    className="hidden"
+                    onChange={(event) => void handleBackupFileChange(event)}
+                  />
+                  <button
+                    type="button"
+                    disabled={isImporting}
+                    onClick={() => backupFileInputRef.current?.click()}
+                    className="cursor-pointer rounded-xl border border-accent/40 bg-accent/12 px-3 py-2 text-xs font-semibold text-accent transition hover:bg-accent/20 disabled:opacity-50"
+                  >
+                    {isImporting
+                      ? copy.preferences.backupImportingBtn
+                      : copy.preferences.backupImportBtn}
+                  </button>
+                </>
+              )}
+            </div>
+          </section>
+        )}
       </div>
     </div>
   );
@@ -330,6 +577,8 @@ function ConnectedPreferencesModal({
 }) {
   const { data: user } = useAuthMe();
   const updatePreferences = useUpdatePreferences();
+  const exportMutation = useExportBundle();
+  const importMutation = useImportBundle();
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -342,7 +591,8 @@ function ConnectedPreferencesModal({
     return null;
   }
 
-  const activeLocale = locale ?? user.locale;
+  const activeUser = user;
+  const activeLocale = locale ?? activeUser.locale;
   const copy = getAuthCopy(activeLocale);
 
   async function handleSave(body: UpdatePreferencesBody) {
@@ -361,16 +611,42 @@ function ConnectedPreferencesModal({
     }
   }
 
+  async function handleExportJson() {
+    const bundle = await exportMutation.mutateAsync();
+    const blob = new Blob([JSON.stringify(bundle, null, 2)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = buildExportFilename(
+      activeUser.username,
+      getTodayInTimezone(activeUser.timezone),
+    );
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  async function handleImportPayload(payload: PrototypeImportPayload) {
+    return importMutation.mutateAsync(payload);
+  }
+
   return (
     <PreferencesModalContent
       open={open}
-      user={user}
+      user={activeUser}
       locale={locale}
       isSaving={updatePreferences.isPending}
       errorMessage={submitError}
       onClose={onClose}
       onSave={handleSave}
       onOpenAdmin={onOpenAdmin}
+      onExportJson={handleExportJson}
+      onImportPayload={handleImportPayload}
+      isExporting={exportMutation.isPending}
+      isImporting={importMutation.isPending}
     />
   );
 }

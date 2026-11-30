@@ -322,6 +322,35 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
                 null,
                 createElement(
                   Route,
+                  {
+                    element: createElement(AuthenticatedShell, {
+                      initialAdvancedMode: true,
+                    }),
+                  },
+                  createElement(Route, {
+                    path: "/today",
+                    element: createElement("div", null, "today-stub"),
+                  }),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      const standardAdminHtml = decodeBasicHtmlEntities(
+        renderToStaticMarkup(
+          createElement(
+            QueryClientProvider,
+            { client: adminClient },
+            createElement(
+              MemoryRouter,
+              { initialEntries: ["/today"] },
+              createElement(
+                Routes,
+                null,
+                createElement(
+                  Route,
                   { element: createElement(AuthenticatedShell) },
                   createElement(Route, {
                     path: "/today",
@@ -333,6 +362,7 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
           ),
         ),
       );
+      expect(standardAdminHtml).not.toContain(base.nav.systemPlan);
 
       const navMatch = adminHtml.match(/<nav\b[^>]*>[\s\S]*?<\/nav>/);
       const navHtml = navMatch?.[0] ?? "";
@@ -405,7 +435,7 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
       );
 
       expect(memberHtml).toContain("Mia Member");
-      expect(memberHtml).toContain(base.nav.systemPlan);
+      expect(memberHtml).not.toContain(base.nav.systemPlan);
       expect(memberHtml).toContain(base.nav.logout);
       expect(memberHtml).not.toContain("/admin/invites");
     }
@@ -436,6 +466,7 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
                   {
                     element: createElement(AuthenticatedShell, {
                       initialSystemMenuOpen: true,
+                      initialAdvancedMode: true,
                     }),
                   },
                   createElement(Route, {
@@ -555,6 +586,9 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
     expect(html).toContain(AUTH_I18N.en.preferences.title);
     expect(html).toContain(AUTH_I18N.en.preferences.themeLabel);
     expect(html).toContain('data-theme-toggle="segmented"');
+    expect(html).toContain('data-advanced-mode-toggle="true"');
+    expect(html).toContain('data-preferences-backup="true"');
+    expect(html).toContain(AUTH_I18N.en.preferences.backupExportBtn);
     expect(html).toContain(AUTH_I18N.en.preferences.openAdminSystem);
     expect(html).toContain("Europe/Madrid");
   });
@@ -755,6 +789,7 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
       expect(openHtml).toContain('role="dialog"');
       expect(openHtml).toContain('aria-modal="true"');
       expect(openHtml).toContain("glass-surface");
+      expect(openHtml).toContain('data-advanced-mode-toggle="true"');
       expect(openHtml).toContain(copy.preferences.title);
       expect(openHtml).toContain(copy.preferences.detectTimezone);
       expect(openHtml).toContain(copy.preferences.save);

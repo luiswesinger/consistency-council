@@ -360,5 +360,22 @@ describe("Dashboard SSR component smoke tests", () => {
     expect(htmlPopulated).toContain("83.3%");
     expect(htmlPopulated).toContain("Workout");
     expect(htmlPopulated).not.toContain("NaN");
+    expect(htmlPopulated).not.toContain(
+      DASHBOARD_I18N.en.analytics.objectiveTitle,
+    );
+    expect(htmlPopulated).toContain("lg:col-span-2");
+
+    const htmlAdvanced = renderToStaticMarkup(
+      createElement(AnalyticsModal, {
+        open: true,
+        onClose: () => {},
+        overview: populatedOverview,
+        locale: "en",
+        advancedMode: true,
+      }),
+    );
+    expect(htmlAdvanced).toContain(DASHBOARD_I18N.en.analytics.objectiveTitle);
+    expect(htmlAdvanced).toContain("O1: Health &amp; Energy");
+    expect(htmlAdvanced).not.toContain("lg:col-span-2");
   });
 });
