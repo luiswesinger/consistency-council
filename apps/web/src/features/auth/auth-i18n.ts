@@ -21,6 +21,12 @@ export interface AuthCopy {
     displayNameLabel: string;
     displayNamePlaceholder: string;
     localeLabel: string;
+    themeLabel: string;
+    themeHint: string;
+    themeDark: string;
+    themeLight: string;
+    themeSystem: string;
+    openAdminSystem: string;
     timezoneLabel: string;
     timezonePlaceholder: string;
     timezoneHint: string;
@@ -209,6 +215,12 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       displayNameLabel: "Anzeigename",
       displayNamePlaceholder: "z. B. Alex",
       localeLabel: "Sprache",
+      themeLabel: "Darstellung",
+      themeHint: "Wird lokal für dieses Gerät gespeichert (Standard: Dunkel).",
+      themeDark: "Dunkel",
+      themeLight: "Hell",
+      themeSystem: "System",
+      openAdminSystem: "System-Dashboard öffnen",
       timezoneLabel: "Zeitzone (IANA)",
       timezonePlaceholder: "z. B. Europe/Berlin",
       timezoneHint:
@@ -411,6 +423,12 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       displayNameLabel: "Display name",
       displayNamePlaceholder: "e.g. Alex",
       localeLabel: "Language",
+      themeLabel: "Appearance",
+      themeHint: "Saved locally on this device (default: Dark).",
+      themeDark: "Dark",
+      themeLight: "Light",
+      themeSystem: "System",
+      openAdminSystem: "Open System Dashboard",
       timezoneLabel: "Timezone (IANA)",
       timezonePlaceholder: "e.g. Europe/Berlin",
       timezoneHint:
@@ -611,6 +629,12 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       displayNameLabel: "Nombre visible",
       displayNamePlaceholder: "p. ej. Alex",
       localeLabel: "Idioma",
+      themeLabel: "Apariencia",
+      themeHint: "Guardado en este dispositivo (predeterminado: Oscuro).",
+      themeDark: "Oscuro",
+      themeLight: "Claro",
+      themeSystem: "Sistema",
+      openAdminSystem: "Abrir panel del sistema",
       timezoneLabel: "Zona horaria (IANA)",
       timezonePlaceholder: "p. ej. Europe/Berlin",
       timezoneHint:
@@ -791,7 +815,7 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
   },
 };
 
-export function getAuthCopy(locale: Locale = "de"): AuthCopy {
+export function getAuthCopy(locale: Locale = "en"): AuthCopy {
   return AUTH_I18N[locale];
 }
 
@@ -800,14 +824,14 @@ const GUEST_LOCALE_EVENT = "coherence:guest-locale-change";
 
 export function readGuestLocale(): Locale {
   if (typeof window === "undefined") {
-    return "de";
+    return "en";
   }
   try {
     const raw = window.localStorage.getItem(GUEST_LOCALE_STORAGE_KEY);
     const parsed = LocaleSchema.safeParse(raw);
-    return parsed.success ? parsed.data : "de";
+    return parsed.success ? parsed.data : "en";
   } catch {
-    return "de";
+    return "en";
   }
 }
 
@@ -860,6 +884,13 @@ export function useAuthI18n(explicitLocale?: Locale | undefined): {
   const { data: user } = useAuthMe();
   const [guestLocale, setGuestLocale] = useGuestLocale();
   const locale: Locale = explicitLocale ?? user?.locale ?? guestLocale;
+
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = locale;
+    }
+  }, [locale]);
+
   return {
     locale,
     copy: getAuthCopy(locale),

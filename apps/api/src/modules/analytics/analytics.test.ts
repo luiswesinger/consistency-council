@@ -151,6 +151,7 @@ function buildReviewSubmission(
       needsDebug: r.ratePct < 70,
     })),
     diagnostics,
+    skippedHabits: [],
     reflectionNote: `Review ${weekId}`,
     recoveryCompleted: true,
   };

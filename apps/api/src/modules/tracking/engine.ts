@@ -4,7 +4,13 @@ import type {
   IsoDate,
   IsoWeekId,
   PrimaryInvariantSummary,
+  SystemPatchItem,
   SystemSpec,
+  WeeklyReportBreachItem,
+  WeeklyReportHabitItem,
+  WeeklyReportNoteItem,
+  WeeklyReviewRecord,
+  WeeklyReviewReport,
   WeeklySummary,
 } from "@coherence/contracts";
 import { AppError } from "../../shared/errors.js";
@@ -397,5 +403,237 @@ export function computeWeeklyTelemetry(
     primaryInvariant,
     antiGoalBreaches,
     habitRates,
+  };
+}
+
+export function computeWeeklyReviewReport({
+  review,
+  spec,
+  weekLogs,
+  weekAntiGoalLogs,
+  weekPatches,
+  previousWeekRatePct = null,
+}: {
+  review: WeeklyReviewRecord;
+  spec: SystemSpec | null;
+  weekLogs: readonly DailyLogEntry[];
+  weekAntiGoalLogs: readonly AntiGoalLogEntry[];
+  weekPatches: readonly SystemPatchItem[];
+  previousWeekRatePct?: number | null | undefined;
+}): WeeklyReviewReport {
+  const weekId = review.weekId;
+  const { startDate, endDate } = getIsoWeekBounds(weekId);
+
+  const dedupedLogs = new Map<string, DailyLogEntry>();
+  for (const log of weekLogs) {
+    if (log.logDate < startDate || log.logDate > endDate) {
+      continue;
+    }
+    const key = `${log.habitId}\u0000${log.logDate}`;
+    const prev = dedupedLogs.get(key);
+    if (!prev || (prev.isAutoMissed && !log.isAutoMissed)) {
+      dedupedLogs.set(key, log);
+    }
+  }
+
+  const dedupedLogList = Array.from(dedupedLogs.values());
+  const logsByHabit = new Map<string, DailyLogEntry[]>();
+  for (const log of dedupedLogList) {
+    const list = logsByHabit.get(log.habitId) ?? [];
+    list.push(log);
+    logsByHabit.set(log.habitId, list);
+  }
+
+  const objectiveTitleByKr = new Map<string, string>();
+  if (spec) {
+    for (const obj of spec.objectives) {
+      for (const kr of obj.key_results) {
+        objectiveTitleByKr.set(kr.id, obj.title);
+      }
+    }
+  }
+
+  const diagByHabit = new Map(
+    review.payload.diagnostics.map((d) => [d.habitId, d]),
+  );
+  const skipByHabit = new Map(
+    review.payload.skippedHabits.map((s) => [s.habitId, s]),
+  );
+
+  const habitIds = review.payload.habitRates.map((hr) => hr.habitId);
+  const weekMatrix = computeWeekDayMatrix(weekId, habitIds, dedupedLogList);
+
+  let totalFull = 0;
+  let totalMve = 0;
+  let totalMissed = 0;
+  let totalDurationMin = 0;
+
+  const habits: WeeklyReportHabitItem[] = review.payload.habitRates.map(
+    (hr) => {
+      const entries = logsByHabit.get(hr.habitId) ?? [];
+      let missedCount = 0;
+      let habitDurationMin = 0;
+      const notes: WeeklyReportNoteItem[] = [];
+
+      for (const entry of entries) {
+        if (entry.status === "MISSED") {
+          missedCount += 1;
+        } else if (entry.durationMin !== null) {
+          habitDurationMin += entry.durationMin;
+        }
+
+        const trimmedNote = entry.note.trim();
+        const isAutoMissedNote =
+          entry.isAutoMissed ||
+          (entry.status === "MISSED" && trimmedNote === "auto-missed");
+        if (!isAutoMissedNote && trimmedNote.length > 0) {
+          notes.push({
+            logDate: entry.logDate,
+            status: entry.status,
+            durationMin: entry.durationMin,
+            note: trimmedNote,
+          });
+        }
+      }
+
+      notes.sort((a, b) => a.logDate.localeCompare(b.logDate));
+
+      totalFull += hr.fullCount;
+      totalMve += hr.mveCount;
+      totalMissed += missedCount;
+      totalDurationMin += habitDurationMin;
+
+      const skipEntry = skipByHabit.get(hr.habitId);
+      return {
+        habitId: hr.habitId,
+        name: hr.name,
+        parentKr: hr.parentKr,
+        objectiveTitle: objectiveTitleByKr.get(hr.parentKr) ?? null,
+        completedCount: hr.completedCount,
+        fullCount: hr.fullCount,
+        mveCount: hr.mveCount,
+        missedCount,
+        targetDays: hr.targetDays,
+        ratePct: hr.ratePct,
+        totalDurationMin: habitDurationMin,
+        weekDays: weekMatrix[hr.habitId] ?? [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+        ],
+        skipped: Boolean(skipEntry),
+        skipReason: skipEntry?.reason ?? "",
+        diagnostic: diagByHabit.get(hr.habitId) ?? null,
+        notes,
+      };
+    },
+  );
+
+  const totalCompleted = totalFull + totalMve;
+  const mveSharePct =
+    totalCompleted > 0 ? Math.round((totalMve / totalCompleted) * 100) : null;
+
+  const averageRatePct =
+    habits.length > 0
+      ? round1(
+          habits.reduce((acc, item) => acc + item.ratePct, 0) / habits.length,
+        )
+      : 0;
+
+  const activeHabits = habits.filter((h) => !h.skipped);
+  const activeAverageRatePct =
+    activeHabits.length > 0
+      ? round1(
+          activeHabits.reduce((acc, item) => acc + item.ratePct, 0) /
+            activeHabits.length,
+        )
+      : null;
+
+  const prevRate = previousWeekRatePct ?? null;
+  const rateDeltaPct =
+    prevRate !== null ? round1(averageRatePct - prevRate) : null;
+
+  let primaryInvariant: PrimaryInvariantSummary | null = null;
+  const invariantCfg = spec?.system_state.primary_invariant;
+  if (invariantCfg) {
+    const matched = review.payload.habitRates.find(
+      (item) => item.habitId === invariantCfg.habit_id,
+    );
+    const completedCount = matched ? matched.completedCount : 0;
+    primaryInvariant = {
+      label: invariantCfg.label,
+      habitId: invariantCfg.habit_id,
+      completedCount,
+      minWeekly: invariantCfg.min_weekly,
+      targetWeekly: invariantCfg.target_weekly,
+      invariantOk: completedCount >= invariantCfg.min_weekly,
+    };
+  }
+
+  const dedupedAgLogs = new Map<string, AntiGoalLogEntry>();
+  for (const entry of weekAntiGoalLogs) {
+    if (entry.logDate < startDate || entry.logDate > endDate) {
+      continue;
+    }
+    const key = `${entry.antiGoalId}\u0000${entry.logDate}`;
+    if (!dedupedAgLogs.has(key)) {
+      dedupedAgLogs.set(key, entry);
+    }
+  }
+
+  const agMetaById = new Map(
+    (spec?.anti_goals ?? []).map((ag) => [ag.id, ag] as const),
+  );
+  const breaches: WeeklyReportBreachItem[] = [];
+  for (const entry of dedupedAgLogs.values()) {
+    if (!entry.breached) {
+      continue;
+    }
+    const meta = agMetaById.get(entry.antiGoalId);
+    breaches.push({
+      logDate: entry.logDate,
+      antiGoalId: entry.antiGoalId,
+      target: meta?.target ?? entry.antiGoalId,
+      rule: meta?.rule ?? "",
+      note: entry.note.trim(),
+    });
+  }
+  breaches.sort(
+    (a, b) =>
+      a.logDate.localeCompare(b.logDate) ||
+      a.antiGoalId.localeCompare(b.antiGoalId),
+  );
+
+  const patches = weekPatches
+    .filter((p) => p.weekId === weekId)
+    .sort((a, b) => a.id - b.id);
+
+  return {
+    weekId,
+    startDate,
+    endDate,
+    submittedAt: review.submittedAt,
+    cycleId: spec?.system_state.cycle_id ?? null,
+    averageRatePct,
+    activeAverageRatePct,
+    previousWeekRatePct: prevRate,
+    rateDeltaPct,
+    totalCompleted,
+    totalFull,
+    totalMve,
+    totalMissed,
+    totalDurationMin,
+    mveSharePct,
+    primaryInvariant,
+    recoveryCompleted: review.payload.recoveryCompleted,
+    reflectionNote: review.payload.reflectionNote,
+    habits,
+    skippedHabits: review.payload.skippedHabits,
+    breaches,
+    patches,
   };
 }

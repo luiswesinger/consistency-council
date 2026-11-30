@@ -9,7 +9,6 @@ import {
   type IsoWeekId,
   type LegacyPrototypeExport,
   LegacyPrototypeExportSchema,
-  type LogDailyBody,
   type RootCause,
   type SystemPatchItem,
   type SystemSpec,
@@ -852,73 +851,13 @@ export function resolveHabitEditableNote(
   return habit.todayNote;
 }
 
-export function resolveDayPopoverAlignment(dayIndex: number): "left" | "right" {
-  return dayIndex >= 4 ? "right" : "left";
-}
-
-export function computePopoverViewportShiftPx(
-  rawLeft: number,
-  rawRight: number,
-  viewportWidth: number,
-  marginPx = 8,
-): number {
-  if (rawRight - rawLeft >= viewportWidth - 2 * marginPx) {
-    return marginPx - rawLeft;
-  }
-  if (rawLeft < marginPx) {
-    return marginPx - rawLeft;
-  }
-  if (rawRight > viewportWidth - marginPx) {
-    return viewportWidth - marginPx - rawRight;
-  }
-  return 0;
-}
-
-export function buildWeekdayPopoverLogPayload({
-  habit,
-  dayIndex,
-  targetDate,
-  selectedDate,
-  status,
-}: {
-  habit: HabitDailyItem;
-  dayIndex: number;
-  targetDate: IsoDate;
-  selectedDate: IsoDate;
-  status: ExecutionStatus;
-}): LogDailyBody {
-  if (targetDate === selectedDate) {
-    const durationMin =
-      status === "MISSED"
-        ? null
-        : (habit.todayDurationMin ?? habit.duration_min);
-    return {
-      logDate: targetDate,
-      habitId: habit.id,
-      status,
-      note: resolveHabitEditableNote(habit),
-      durationMin,
-    };
-  }
-
-  const existingDayStatus = habit.weekDays[dayIndex] ?? null;
-  const durationMin: number | null | undefined =
-    status === "MISSED"
-      ? null
-      : existingDayStatus === null || existingDayStatus === "MISSED"
-        ? habit.duration_min
-        : undefined;
-
-  return {
-    logDate: targetDate,
-    habitId: habit.id,
-    status,
-    ...(durationMin !== undefined ? { durationMin } : {}),
-  };
-}
-
 export type WeeklyReviewStep = 1 | 2 | 3 | 4;
 export type ReviewStepStatus = "pending" | "active" | "done" | "attention";
+
+export interface SkippedHabitDraft {
+  skipped: boolean;
+  reason: string;
+}
 
 export function getHabitsNeedingDebug(
   habitRates: readonly HabitTelemetry[],
@@ -931,9 +870,14 @@ export function countValidReviewDiagnostics(
   diagDrafts: Readonly<
     Record<string, { rootCause: RootCause; systemPatch: string }>
   >,
+  skippedDrafts: Readonly<Record<string, SkippedHabitDraft>> = {},
 ): number {
   let validCount = 0;
   for (const h of habitsNeedingDebug) {
+    if (skippedDrafts[h.habitId]?.skipped) {
+      validCount += 1;
+      continue;
+    }
     const draft = diagDrafts[h.habitId];
     if (draft && draft.systemPatch.trim().length >= 5) {
       validCount += 1;
@@ -947,10 +891,14 @@ export function areReviewDiagnosticsValid(
   diagDrafts: Readonly<
     Record<string, { rootCause: RootCause; systemPatch: string }>
   >,
+  skippedDrafts: Readonly<Record<string, SkippedHabitDraft>> = {},
 ): boolean {
   return (
-    countValidReviewDiagnostics(habitsNeedingDebug, diagDrafts) ===
-    habitsNeedingDebug.length
+    countValidReviewDiagnostics(
+      habitsNeedingDebug,
+      diagDrafts,
+      skippedDrafts,
+    ) === habitsNeedingDebug.length
   );
 }
 
@@ -1032,4 +980,22 @@ export function getWeekPatches(
   weekId: IsoWeekId,
 ): SystemPatchItem[] {
   return sortPatchesDescending(patches.filter((p) => p.weekId === weekId));
+}
+
+export function parseDurationDraft(
+  raw: string | undefined,
+  fallback: number | null,
+): number | null {
+  if (raw === undefined) {
+    return fallback;
+  }
+  const trimmed = raw.trim();
+  if (trimmed === "") {
+    return null;
+  }
+  const parsed = Number.parseInt(trimmed, 10);
+  if (Number.isNaN(parsed)) {
+    return fallback;
+  }
+  return Math.max(0, Math.min(720, parsed));
 }

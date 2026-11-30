@@ -414,13 +414,13 @@ export const DASHBOARD_I18N: Record<Locale, DashboardCopy> = {
   },
 };
 
-export function getDashboardCopy(locale: Locale = "de"): DashboardCopy {
+export function getDashboardCopy(locale: Locale = "en"): DashboardCopy {
   return DASHBOARD_I18N[locale];
 }
 
 export function useDashboardI18n() {
   const { data: user } = useAuthMe();
-  const locale: Locale = user?.locale ?? "de";
+  const locale: Locale = user?.locale ?? "en";
   return {
     locale,
     tag: LOCALE_TAGS[locale],

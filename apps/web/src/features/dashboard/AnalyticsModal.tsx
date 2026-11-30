@@ -85,7 +85,7 @@ function AnalyticsModalContent({
 
   const modal = (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center p-4"
+      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="analytics-modal-title"
@@ -94,12 +94,12 @@ function AnalyticsModalContent({
         type="button"
         aria-label={copy.analytics.closeLabel}
         onClick={onClose}
-        className="fixed inset-0 cursor-default bg-black/75 backdrop-blur-sm"
+        className="fixed inset-0 cursor-default bg-[var(--backdrop-bg)] backdrop-blur-sm"
       />
 
-      <div className="glass-surface relative z-10 max-h-[90vh] w-full max-w-5xl overflow-y-auto rounded-3xl p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/10 pb-4">
-          <div>
+      <div className="glass-surface relative z-10 max-h-[90vh] w-full max-w-5xl overflow-x-hidden overflow-y-auto rounded-2xl p-4 sm:rounded-3xl sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border-subtle pb-4 sm:gap-4">
+          <div className="min-w-0 flex-1">
             <h2
               id="analytics-modal-title"
               className="text-xl font-bold tracking-tight text-text"
@@ -113,7 +113,7 @@ function AnalyticsModalContent({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-white/15 bg-surface-elevated px-3.5 py-1.5 text-xs font-semibold text-text transition hover:border-white/30"
+            className="cursor-pointer rounded-xl border border-border-subtle bg-surface-elevated px-3.5 py-1.5 text-xs font-semibold text-text transition hover:border-border-hover"
           >
             {copy.analytics.closeLabel}
           </button>
@@ -124,10 +124,10 @@ function AnalyticsModalContent({
             {["q", "o", "c", "r"].map((slot) => (
               <div
                 key={slot}
-                className="h-56 animate-pulse rounded-2xl border border-white/10 bg-surface-elevated/70 p-4"
+                className="h-56 animate-pulse rounded-2xl border border-border-subtle bg-surface-elevated/70 p-4"
               >
-                <div className="h-4 w-40 rounded bg-white/10" />
-                <div className="mt-4 h-32 rounded bg-white/5" />
+                <div className="h-4 w-40 rounded bg-hover-surface" />
+                <div className="mt-4 h-32 rounded bg-hover-surface" />
               </div>
             ))}
           </div>
@@ -140,20 +140,20 @@ function AnalyticsModalContent({
               <button
                 type="button"
                 onClick={onRetry}
-                className="mt-3 rounded-xl border border-bad/40 bg-bad/20 px-3 py-1.5 text-xs font-semibold text-text hover:bg-bad/30"
+                className="mt-3 cursor-pointer rounded-xl border border-bad/40 bg-bad/20 px-3 py-1.5 text-xs font-semibold text-text hover:bg-bad/30"
               >
                 {copy.analytics.retryLabel}
               </button>
             ) : null}
           </div>
         ) : overview === null ? (
-          <div className="mt-6 rounded-2xl border border-white/10 bg-surface-elevated p-6 text-center text-sm text-muted">
+          <div className="mt-6 rounded-2xl border border-border-subtle bg-surface-elevated p-6 text-center text-sm text-muted">
             {copy.analytics.qualityEmpty}
           </div>
         ) : (
           <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
             {/* 1. Execution Quality Donut */}
-            <section className="rounded-2xl border border-white/10 bg-surface-elevated/80 p-5">
+            <section className="min-w-0 rounded-2xl border border-border-subtle bg-surface-elevated/80 p-4 sm:p-5">
               <h3 className="text-sm font-semibold text-text">
                 {copy.analytics.qualityTitle}
               </h3>
@@ -177,7 +177,7 @@ function AnalyticsModalContent({
                         cy="70"
                         r={donut.radius}
                         fill="none"
-                        stroke="rgba(255,255,255,0.08)"
+                        stroke="var(--color-border-subtle)"
                         strokeWidth="16"
                       />
                       {donut.segments.map((seg) => (
@@ -238,7 +238,7 @@ function AnalyticsModalContent({
             </section>
 
             {/* 2. Objective Focus Allocation */}
-            <section className="rounded-2xl border border-white/10 bg-surface-elevated/80 p-5">
+            <section className="min-w-0 rounded-2xl border border-border-subtle bg-surface-elevated/80 p-4 sm:p-5">
               <h3 className="text-sm font-semibold text-text">
                 {copy.analytics.objectiveTitle}
               </h3>
@@ -266,7 +266,7 @@ function AnalyticsModalContent({
                             {obj.count} ({obj.sharePct.toFixed(1)}%)
                           </span>
                         </div>
-                        <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-white/10">
+                        <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-hover-surface">
                           <div
                             className={`h-full rounded-full ${barColor}`}
                             style={{ width: `${Math.min(100, obj.sharePct)}%` }}
@@ -280,9 +280,9 @@ function AnalyticsModalContent({
             </section>
 
             {/* 3. 14-Day Consistency Curve */}
-            <section className="rounded-2xl border border-white/10 bg-surface-elevated/80 p-5">
-              <div className="flex items-baseline justify-between gap-2">
-                <div>
+            <section className="min-w-0 rounded-2xl border border-border-subtle bg-surface-elevated/80 p-4 sm:p-5">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <div className="min-w-0">
                   <h3 className="text-sm font-semibold text-text">
                     {copy.analytics.curveTitle}
                   </h3>
@@ -300,7 +300,7 @@ function AnalyticsModalContent({
                   {copy.analytics.curveEmpty}
                 </p>
               ) : curve.kind === "single" ? (
-                <div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-white/10 bg-bg/40 p-5 text-center">
+                <div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-border-subtle bg-bg/40 p-5 text-center">
                   <span className="text-xs text-muted">
                     {copy.analytics.curveSinglePoint}: {curve.point.date}
                   </span>
@@ -392,7 +392,7 @@ function AnalyticsModalContent({
             </section>
 
             {/* 4. Habit Ranking */}
-            <section className="rounded-2xl border border-white/10 bg-surface-elevated/80 p-5">
+            <section className="min-w-0 rounded-2xl border border-border-subtle bg-surface-elevated/80 p-4 sm:p-5">
               <h3 className="text-sm font-semibold text-text">
                 {copy.analytics.rankingTitle}
               </h3>
@@ -419,7 +419,7 @@ function AnalyticsModalContent({
                             </strong>
                           </span>
                         </div>
-                        <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-white/10">
+                        <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-hover-surface">
                           <div
                             className={`h-full rounded-full ${barColor}`}
                             style={{ width: `${Math.min(100, item.ratePct)}%` }}
@@ -488,7 +488,7 @@ export function AnalyticsModal(props: AnalyticsModalProps) {
         open={props.open}
         onClose={props.onClose}
         overview={props.overview}
-        locale={props.locale ?? "de"}
+        locale={props.locale ?? "en"}
         isLoading={props.isLoading ?? false}
         errorMessage={props.errorMessage ?? null}
         onRetry={props.onRetry}

@@ -17,6 +17,8 @@ import {
   useLocation,
   useNavigate,
 } from "react-router";
+import { DesktopOnlyNotice } from "./components/ui/DesktopOnlyNotice.js";
+import { ThemeSwitcher } from "./components/ui/ThemeSwitcher.js";
 import {
   AdminInvitesPage,
   LoginPage,
@@ -48,6 +50,11 @@ import {
   resolveActiveTabIndex,
   type TabTransitionDir,
 } from "./lib/shell-nav.js";
+import { useTheme } from "./lib/theme.js";
+import {
+  isMobileDesktopOnlyPath,
+  useIsMobileViewport,
+} from "./lib/viewport.js";
 
 const PRIMARY_NAV_ROUTES = [
   { to: "/today", tabKey: "today" },
@@ -66,10 +73,12 @@ export function AuthenticatedShell({
   initialPreferencesOpen = false,
   initialAnalyticsOpen = false,
   initialSystemMenuOpen = false,
+  initialMobile,
 }: {
   initialPreferencesOpen?: boolean | undefined;
   initialAnalyticsOpen?: boolean | undefined;
   initialSystemMenuOpen?: boolean | undefined;
+  initialMobile?: boolean | undefined;
 }) {
   const { data: user } = useAuthMe();
   const { data: announcementBanner } = useAnnouncementBanner();
@@ -88,8 +97,18 @@ export function AuthenticatedShell({
   const pendingSystemMenuFocusRef = useRef<"first" | "last" | null>(null);
   const prevPathnameRef = useRef(location.pathname);
 
-  const locale: Locale = user?.locale ?? "de";
+  const locale: Locale = user?.locale ?? "en";
   const copy = getBaseCopy(locale);
+  const isMobile = useIsMobileViewport(initialMobile);
+  const { preference: themePref, setTheme } = useTheme();
+  const showDesktopOnlyNotice =
+    isMobile && isMobileDesktopOnlyPath(location.pathname);
+
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = locale;
+    }
+  }, [locale]);
 
   const activeTabIndex = resolveActiveTabIndex(
     location.pathname,
@@ -395,183 +414,210 @@ export function AuthenticatedShell({
         : "tab-stage";
 
   return (
-    <div className="mx-auto max-w-6xl">
-      <header className="relative z-30 mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
-        <div className="flex items-center gap-3">
-          <img src="/logo.svg" alt="Consistency Council" className="h-8 w-8" />
-          <h1 className="text-base font-bold tracking-wider">
-            CONSISTENCY COUNCIL
+    <div className="mx-auto w-full min-w-0 max-w-6xl">
+      <header className="relative z-30 mb-5 flex items-center justify-between gap-2 border-b border-border-subtle pb-3.5 sm:mb-6 sm:flex-wrap sm:gap-4 sm:pb-4">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
+          <img
+            src="/logo.svg"
+            alt="Consistency Council"
+            className="h-7 w-7 shrink-0 sm:h-8 sm:w-8"
+          />
+          <h1 className="truncate text-sm font-bold tracking-wider sm:text-base">
+            <span className="sm:hidden">Council</span>
+            <span className="hidden sm:inline">CONSISTENCY COUNCIL</span>
           </h1>
+          {isMobile && (
+            <span className="shrink-0 rounded-md border border-accent/40 bg-accent/15 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-accent uppercase sm:px-2">
+              {copy.mobile.loggingModeBadge}
+            </span>
+          )}
         </div>
 
-        <nav
-          ref={navRef}
-          onPointerDown={handleNavPointerDown}
-          onClickCapture={(e) => {
-            if (suppressNextClickRef.current) {
-              e.preventDefault();
-              e.stopPropagation();
-              suppressNextClickRef.current = false;
-            }
-          }}
-          className="glass-surface liquid-nav flex flex-wrap gap-1 rounded-xl p-1"
-        >
-          {activePill && (
-            <div
-              aria-hidden="true"
-              className={`nav-pill ${dragPill ? "is-dragging" : ""}`}
-              style={{
-                left: `${activePill.left}px`,
-                top: `${activePill.top}px`,
-                width: `${activePill.width}px`,
-                height: `${activePill.height}px`,
-              }}
-            />
-          )}
-          {PRIMARY_NAV_ROUTES.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              draggable={false}
-              ref={(el) => {
-                tabLinkRefs.current[item.tabKey] = el;
-              }}
-              className={({ isActive }) =>
-                `liquid-nav-item rounded-lg px-3.5 py-1.5 text-sm font-semibold transition ${
-                  isActive
-                    ? activePill
-                      ? "text-white"
-                      : "bg-white/15 text-white"
-                    : "text-[#7d8b9e] hover:text-white"
-                }`
+        {!isMobile && (
+          <nav
+            ref={navRef}
+            onPointerDown={handleNavPointerDown}
+            onClickCapture={(e) => {
+              if (suppressNextClickRef.current) {
+                e.preventDefault();
+                e.stopPropagation();
+                suppressNextClickRef.current = false;
               }
-            >
-              {copy.tabs[item.tabKey]}
-            </NavLink>
-          ))}
-        </nav>
-
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <div ref={systemMenuWrapRef} className="relative">
-            <button
-              ref={systemMenuBtnRef}
-              type="button"
-              aria-haspopup="menu"
-              aria-expanded={systemMenuOpen}
-              aria-controls={systemMenuId}
-              aria-current={isSecondaryRouteActive ? "page" : undefined}
-              data-active={isSecondaryRouteActive ? "true" : "false"}
-              title={copy.nav.systemPlanMenu}
-              onClick={() => setSystemMenuOpen((prev) => !prev)}
-              onKeyDown={(e) => {
-                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                  e.preventDefault();
-                  const target = e.key === "ArrowUp" ? "last" : "first";
-                  if (!systemMenuOpen) {
-                    pendingSystemMenuFocusRef.current = target;
-                    setSystemMenuOpen(true);
-                  } else {
-                    focusSystemMenuItem(target);
-                  }
-                }
-              }}
-              className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 font-medium transition ${
-                isSecondaryRouteActive
-                  ? "border-[#38bdf8] bg-[#38bdf8]/15 text-[#38bdf8]"
-                  : "border-white/10 bg-[#11161d] text-[#9aa8ba] hover:border-white/25 hover:text-white"
-              }`}
-            >
-              <span>{copy.nav.systemPlan}</span>
-              <span
-                aria-hidden="true"
-                className={`text-[10px] transition-transform ${
-                  systemMenuOpen ? "rotate-180" : ""
-                }`}
-              >
-                ▾
-              </span>
-            </button>
-
-            {systemMenuOpen && (
+            }}
+            className="glass-surface liquid-nav flex flex-wrap gap-1 rounded-xl p-1"
+          >
+            {activePill && (
               <div
-                id={systemMenuId}
-                role="menu"
-                aria-label={copy.nav.systemPlanMenu}
+                aria-hidden="true"
+                className={`nav-pill ${dragPill ? "is-dragging" : ""}`}
+                style={{
+                  left: `${activePill.left}px`,
+                  top: `${activePill.top}px`,
+                  width: `${activePill.width}px`,
+                  height: `${activePill.height}px`,
+                }}
+              />
+            )}
+            {PRIMARY_NAV_ROUTES.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                draggable={false}
+                ref={(el) => {
+                  tabLinkRefs.current[item.tabKey] = el;
+                }}
+                className={({ isActive }) =>
+                  `liquid-nav-item rounded-lg px-3.5 py-1.5 text-sm font-semibold transition ${
+                    isActive
+                      ? activePill
+                        ? "text-text"
+                        : "bg-hover-surface text-text"
+                      : "text-muted hover:text-text"
+                  }`
+                }
+              >
+                {copy.tabs[item.tabKey]}
+              </NavLink>
+            ))}
+          </nav>
+        )}
+
+        <div className="flex shrink-0 items-center gap-1.5 text-xs sm:flex-wrap sm:gap-2">
+          {!isMobile && (
+            <div ref={systemMenuWrapRef} className="relative">
+              <button
+                ref={systemMenuBtnRef}
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={systemMenuOpen}
+                aria-controls={systemMenuId}
+                aria-current={isSecondaryRouteActive ? "page" : undefined}
+                data-active={isSecondaryRouteActive ? "true" : "false"}
+                title={copy.nav.systemPlanMenu}
+                onClick={() => setSystemMenuOpen((prev) => !prev)}
                 onKeyDown={(e) => {
-                  const items = Array.from(
-                    e.currentTarget.querySelectorAll<HTMLElement>(
-                      '[role="menuitem"]',
-                    ),
-                  );
-                  if (items.length === 0) return;
-                  const currentIdx =
-                    document.activeElement instanceof HTMLElement
-                      ? items.indexOf(document.activeElement)
-                      : -1;
-                  if (e.key === "ArrowDown") {
+                  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                     e.preventDefault();
-                    const nextIdx =
-                      currentIdx >= 0 ? (currentIdx + 1) % items.length : 0;
-                    items[nextIdx]?.focus();
-                  } else if (e.key === "ArrowUp") {
-                    e.preventDefault();
-                    const prevIdx =
-                      currentIdx >= 0
-                        ? (currentIdx - 1 + items.length) % items.length
-                        : items.length - 1;
-                    items[prevIdx]?.focus();
-                  } else if (e.key === "Home") {
-                    e.preventDefault();
-                    items[0]?.focus();
-                  } else if (e.key === "End") {
-                    e.preventDefault();
-                    items[items.length - 1]?.focus();
+                    const target = e.key === "ArrowUp" ? "last" : "first";
+                    if (!systemMenuOpen) {
+                      pendingSystemMenuFocusRef.current = target;
+                      setSystemMenuOpen(true);
+                    } else {
+                      focusSystemMenuItem(target);
+                    }
                   }
                 }}
-                className="system-menu left-0 grid gap-0.5 sm:left-auto sm:right-0"
+                className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 font-medium transition ${
+                  isSecondaryRouteActive
+                    ? "border-accent bg-accent/15 text-accent"
+                    : "border-border-subtle bg-surface text-muted hover:border-border-hover hover:text-text"
+                }`}
               >
-                {SECONDARY_NAV_ROUTES.map((item) => (
-                  <NavLink
-                    key={item.to}
-                    to={item.to}
-                    role="menuitem"
-                    onClick={() => setSystemMenuOpen(false)}
-                    className={({ isActive }) =>
-                      `flex w-full items-center rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
-                        isActive
-                          ? "bg-[#38bdf8]/15 font-semibold text-[#38bdf8]"
-                          : "text-[#eef2f6] hover:bg-white/10"
-                      }`
+                <span>{copy.nav.systemPlan}</span>
+                <span
+                  aria-hidden="true"
+                  className={`text-[10px] transition-transform ${
+                    systemMenuOpen ? "rotate-180" : ""
+                  }`}
+                >
+                  ▾
+                </span>
+              </button>
+
+              {systemMenuOpen && (
+                <div
+                  id={systemMenuId}
+                  role="menu"
+                  aria-label={copy.nav.systemPlanMenu}
+                  onKeyDown={(e) => {
+                    const items = Array.from(
+                      e.currentTarget.querySelectorAll<HTMLElement>(
+                        '[role="menuitem"]',
+                      ),
+                    );
+                    if (items.length === 0) return;
+                    const currentIdx =
+                      document.activeElement instanceof HTMLElement
+                        ? items.indexOf(document.activeElement)
+                        : -1;
+                    if (e.key === "ArrowDown") {
+                      e.preventDefault();
+                      const nextIdx =
+                        currentIdx >= 0 ? (currentIdx + 1) % items.length : 0;
+                      items[nextIdx]?.focus();
+                    } else if (e.key === "ArrowUp") {
+                      e.preventDefault();
+                      const prevIdx =
+                        currentIdx >= 0
+                          ? (currentIdx - 1 + items.length) % items.length
+                          : items.length - 1;
+                      items[prevIdx]?.focus();
+                    } else if (e.key === "Home") {
+                      e.preventDefault();
+                      items[0]?.focus();
+                    } else if (e.key === "End") {
+                      e.preventDefault();
+                      items[items.length - 1]?.focus();
                     }
-                  >
-                    {copy.tabs[item.tabKey]}
-                  </NavLink>
-                ))}
-              </div>
-            )}
-          </div>
+                  }}
+                  className="system-menu left-0 grid gap-0.5 sm:left-auto sm:right-0"
+                >
+                  {SECONDARY_NAV_ROUTES.map((item) => (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      role="menuitem"
+                      onClick={() => setSystemMenuOpen(false)}
+                      className={({ isActive }) =>
+                        `flex w-full items-center rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
+                          isActive
+                            ? "bg-accent/15 font-semibold text-accent"
+                            : "text-text hover:bg-hover-surface"
+                        }`
+                      }
+                    >
+                      {copy.tabs[item.tabKey]}
+                    </NavLink>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          <ThemeSwitcher
+            variant="cycle"
+            preference={themePref}
+            onChange={setTheme}
+            labels={copy.theme}
+          />
+
           {user && (
             <button
               type="button"
               onClick={() => setPreferencesOpen(true)}
               aria-label={copy.nav.editPreferences}
               title={copy.nav.editPreferences}
-              className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/10 bg-[#11161d] px-3 py-1.5 font-medium text-[#eef2f6] transition hover:border-[#38bdf8]/50 hover:text-white"
+              className="flex min-h-9 min-w-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 font-medium text-text transition hover:border-accent/50 sm:min-w-0 sm:px-3"
             >
-              <span>{user.displayName}</span>
-              <span className="text-[#7d8b9e]" aria-hidden="true">
+              <span className="hidden max-w-[140px] truncate sm:inline sm:max-w-none">
+                {user.displayName}
+              </span>
+              <span
+                className="text-sm text-muted sm:text-xs"
+                aria-hidden="true"
+              >
                 ⚙
               </span>
             </button>
           )}
-          {user?.role === "admin" && (
+          {!isMobile && user?.role === "admin" && (
             <NavLink
               to="/admin"
               className={({ isActive }) =>
                 `rounded-lg border px-3 py-1.5 font-medium transition ${
                   isActive || location.pathname.startsWith("/admin")
-                    ? "border-[#38bdf8] bg-[#38bdf8]/15 text-[#38bdf8]"
-                    : "border-white/10 bg-[#11161d] text-[#eef2f6] hover:border-[#38bdf8]/50"
+                    ? "border-accent bg-accent/15 text-accent"
+                    : "border-border-subtle bg-surface text-text hover:border-accent/50"
                 }`
               }
             >
@@ -582,7 +628,7 @@ export function AuthenticatedShell({
             type="button"
             onClick={() => void handleLogout()}
             disabled={logout.isPending}
-            className="cursor-pointer rounded-lg border border-white/10 bg-[#11161d] px-3 py-1.5 font-medium text-[#7d8b9e] transition hover:border-white/25 hover:text-white"
+            className="min-h-9 shrink-0 cursor-pointer whitespace-nowrap rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 font-medium text-muted transition hover:border-border-hover hover:text-text sm:px-3"
           >
             {copy.nav.logout}
           </button>
@@ -592,23 +638,29 @@ export function AuthenticatedShell({
       {announcementBanner && dismissedBanner !== announcementBanner && (
         <div
           role="status"
-          className="mb-5 flex items-center justify-between gap-3 rounded-xl border border-[#38bdf8]/40 bg-[#38bdf8]/12 px-4 py-2.5 text-xs text-[#bae6fd]"
+          className="mb-5 flex min-w-0 items-center justify-between gap-3 rounded-xl border border-accent/40 bg-accent/12 px-4 py-2.5 text-xs text-accent-fg"
         >
-          <span>{announcementBanner}</span>
+          <span className="min-w-0 flex-1 break-words">
+            {announcementBanner}
+          </span>
           <button
             type="button"
             aria-label="Close announcement"
             onClick={() => setDismissedBanner(announcementBanner)}
-            className="cursor-pointer rounded-md px-1.5 py-0.5 text-[#7d8b9e] hover:bg-white/10 hover:text-white"
+            className="shrink-0 cursor-pointer rounded-md px-1.5 py-0.5 text-muted hover:bg-hover-surface hover:text-text"
           >
             ✕
           </button>
         </div>
       )}
 
-      <main className="overflow-x-clip pb-24">
-        <div key={location.pathname} className={stageClass}>
-          <Outlet />
+      <main className="w-full min-w-0 overflow-x-clip pb-28 sm:pb-24">
+        <div key={location.pathname} className={`w-full min-w-0 ${stageClass}`}>
+          {showDesktopOnlyNotice ? (
+            <DesktopOnlyNotice locale={locale} />
+          ) : (
+            <Outlet />
+          )}
         </div>
       </main>
 
@@ -617,7 +669,7 @@ export function AuthenticatedShell({
       <button
         type="button"
         onClick={() => setAnalyticsOpen(true)}
-        className="fab-analytics fixed right-6 bottom-6 z-40 flex cursor-pointer items-center gap-2 rounded-full border border-[#38bdf8]/40 bg-[#161d26]/95 px-4 py-2.5 text-xs font-semibold text-[#38bdf8] hover:border-[#38bdf8] hover:bg-[#38bdf8]/15"
+        className="fab-analytics fixed z-40 flex cursor-pointer items-center gap-2 rounded-full border border-accent/40 px-4 py-2.5 text-xs font-semibold text-accent hover:border-accent hover:bg-accent/15"
       >
         <svg
           aria-hidden="true"
@@ -638,6 +690,9 @@ export function AuthenticatedShell({
       <PreferencesModal
         open={preferencesOpen}
         onClose={() => setPreferencesOpen(false)}
+        onOpenAdmin={
+          user?.role === "admin" ? () => navigate("/admin") : undefined
+        }
       />
     </div>
   );
@@ -645,7 +700,7 @@ export function AuthenticatedShell({
 
 export function AppRoutes() {
   return (
-    <div className="min-h-screen bg-[#090c10] px-4 py-6 text-[#eef2f6] sm:px-8">
+    <div className="safe-app-shell min-h-screen w-full overflow-x-clip bg-bg text-text">
       <Routes>
         <Route element={<RedirectIfAuthenticated />}>
           <Route path="/login" element={<LoginPage />} />

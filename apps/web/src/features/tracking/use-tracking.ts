@@ -1,6 +1,7 @@
 import {
   type ExportBundleResponse,
   type GetDailyResponse,
+  type GetWeeklyReviewReportResponse,
   type GetWeeklyTelemetryResponse,
   type ImportBundleBody,
   type ImportBundleResponse,
@@ -40,6 +41,8 @@ export const TRACKING_QUERY_KEYS = {
   weeklyTelemetry: (weekId: IsoWeekId) =>
     ["tracking", "telemetry", weekId] as const,
   weeklyReviews: ["tracking", "reviews"] as const,
+  weeklyReviewReport: (weekId: IsoWeekId) =>
+    ["tracking", "reviews", "report", weekId] as const,
   patches: ["tracking", "patches"] as const,
 };
 
@@ -92,6 +95,22 @@ export function useWeeklyReviews() {
     queryKey: TRACKING_QUERY_KEYS.weeklyReviews,
     queryFn: () =>
       apiRequest<ListWeeklyReviewsResponse>(TRACKING_ROUTES.weeklyReviews),
+  });
+}
+
+export function fetchWeeklyReviewReport(
+  weekId: IsoWeekId,
+): Promise<GetWeeklyReviewReportResponse> {
+  return apiRequest<GetWeeklyReviewReportResponse>(
+    TRACKING_ROUTES.weeklyReviewReport(weekId),
+  );
+}
+
+export function useWeeklyReviewReport(weekId: IsoWeekId, enabled = true) {
+  return useQuery<GetWeeklyReviewReportResponse>({
+    queryKey: TRACKING_QUERY_KEYS.weeklyReviewReport(weekId),
+    queryFn: () => fetchWeeklyReviewReport(weekId),
+    enabled,
   });
 }
 

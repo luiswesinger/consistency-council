@@ -99,8 +99,8 @@ describe("AUTH_I18N dictionary parity", () => {
     }
   });
 
-  it("getAuthCopy defaults to de and resolves all supported locales", () => {
-    expect(getAuthCopy()).toEqual(AUTH_I18N.de);
+  it("getAuthCopy defaults to en and resolves all supported locales", () => {
+    expect(getAuthCopy()).toEqual(AUTH_I18N.en);
     for (const locale of LocaleSchema.options satisfies readonly Locale[]) {
       expect(getAuthCopy(locale)).toEqual(AUTH_I18N[locale]);
     }
@@ -502,19 +502,20 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
 
       expect(html).toContain('aria-current="page"');
       expect(html).toContain('data-active="true"');
-      expect(html).toContain("border-[#38bdf8]");
+      expect(html).toContain("border-accent");
       const navMatch = html.match(/<nav\b[^>]*>[\s\S]*?<\/nav>/);
       const navHtml = navMatch?.[0] ?? "";
       expect(navHtml).not.toContain("nav-pill");
     }
   });
 
-  it("renders PreferencesModal inline inside AuthenticatedShell when initialPreferencesOpen is true", () => {
+  it("renders PreferencesModal inline inside AuthenticatedShell with ThemeSwitcher and Admin System shortcut", () => {
     const queryClient = makeTestQueryClient();
     queryClient.setQueryData(
       AUTH_QUERY_KEYS.me,
       makeUser({
         locale: "en",
+        role: "admin",
         displayName: "Elena",
         timezone: "Europe/Madrid",
       }),
@@ -552,7 +553,97 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
     expect(html).toContain('role="dialog"');
     expect(html).toContain('aria-modal="true"');
     expect(html).toContain(AUTH_I18N.en.preferences.title);
+    expect(html).toContain(AUTH_I18N.en.preferences.themeLabel);
+    expect(html).toContain('data-theme-toggle="segmented"');
+    expect(html).toContain(AUTH_I18N.en.preferences.openAdminSystem);
     expect(html).toContain("Europe/Madrid");
+  });
+
+  it("focuses mobile shell on daily logging + analytics and gates desktop-only routes", () => {
+    const queryClient = makeTestQueryClient();
+    queryClient.setQueryData(
+      AUTH_QUERY_KEYS.me,
+      makeUser({ locale: "en", role: "admin", displayName: "Mia Mobile" }),
+    );
+
+    const mobileTodayHtml = decodeBasicHtmlEntities(
+      renderToStaticMarkup(
+        createElement(
+          QueryClientProvider,
+          { client: queryClient },
+          createElement(
+            MemoryRouter,
+            { initialEntries: ["/today"] },
+            createElement(
+              Routes,
+              null,
+              createElement(
+                Route,
+                {
+                  element: createElement(AuthenticatedShell, {
+                    initialMobile: true,
+                  }),
+                },
+                createElement(Route, {
+                  path: "/today",
+                  element: createElement("div", null, "today-mobile-stub"),
+                }),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(mobileTodayHtml).toContain(BASE_I18N.en.mobile.loggingModeBadge);
+    expect(mobileTodayHtml).toContain("today-mobile-stub");
+    expect(mobileTodayHtml).not.toContain('role="menu"');
+    expect(mobileTodayHtml).not.toContain(BASE_I18N.en.nav.systemPlan);
+    expect(mobileTodayHtml).not.toContain("liquid-nav");
+    expect(mobileTodayHtml).toContain("fab-analytics");
+    expect(mobileTodayHtml).toContain('data-theme-toggle="cycle"');
+
+    for (const desktopRoute of [
+      "/review",
+      "/week",
+      "/coherence",
+      "/okrs",
+    ] as const) {
+      const gatedHtml = decodeBasicHtmlEntities(
+        renderToStaticMarkup(
+          createElement(
+            QueryClientProvider,
+            { client: queryClient },
+            createElement(
+              MemoryRouter,
+              { initialEntries: [desktopRoute] },
+              createElement(
+                Routes,
+                null,
+                createElement(
+                  Route,
+                  {
+                    element: createElement(AuthenticatedShell, {
+                      initialMobile: true,
+                    }),
+                  },
+                  createElement(Route, {
+                    path: desktopRoute,
+                    element: createElement("div", null, "desktop-view-hidden"),
+                  }),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(gatedHtml).toContain('data-mobile-desktop-only="true"');
+      expect(gatedHtml).toContain(BASE_I18N.en.mobile.desktopOnlyTitle);
+      expect(gatedHtml).toContain(BASE_I18N.en.mobile.backToLogging);
+      expect(gatedHtml).toContain('href="/today"');
+      expect(gatedHtml).not.toContain("desktop-view-hidden");
+    }
   });
 
   it("renders exactly one global Analytics FAB on /okrs and opens AnalyticsModal when initialAnalyticsOpen is true", () => {
@@ -785,6 +876,7 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
       );
       expect(loginHtml).toContain(copy.login.title);
       expect(loginHtml).toContain(copy.login.registerLink);
+      expect(loginHtml).toContain('data-theme-toggle="cycle"');
       expect(loginHtml).toContain("DE");
       expect(loginHtml).toContain("EN");
       expect(loginHtml).toContain("ES");
@@ -804,6 +896,7 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
       );
       expect(registerHtml).toContain(copy.register.title);
       expect(registerHtml).toContain(copy.register.submit);
+      expect(registerHtml).toContain('data-theme-toggle="cycle"');
       expect(registerHtml).toContain("samplecode12345678");
 
       const resetHtml = decodeBasicHtmlEntities(
@@ -821,6 +914,7 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
       );
       expect(resetHtml).toContain(copy.reset.title);
       expect(resetHtml).toContain(copy.reset.submit);
+      expect(resetHtml).toContain('data-theme-toggle="cycle"');
       expect(resetHtml).toContain("resettoken12345678");
     }
   });

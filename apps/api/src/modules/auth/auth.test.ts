@@ -649,6 +649,8 @@ describe("Auth sessions, invites, password resets & access control", () => {
         }),
       });
       expect(regRes.status).toBe(201);
+      const regBody = (await regRes.json()) as { user: { locale: string } };
+      expect(regBody.user.locale).toBe("en");
       const ninaCookie = extractSessionCookie(regRes);
 
       // 2. Non-admin gets 403 on all new admin endpoints
@@ -702,7 +704,16 @@ describe("Auth sessions, invites, password resets & access control", () => {
       expect(overview.invites.active).toBe(1);
       expect(overview.system.nodeVersion).toMatch(/^v\d+/);
 
-      // 4. Runtime settings: announcement banner + registration kill-switch + maxAccounts
+      // 4. Runtime settings default to English & support banner + registration kill-switch + maxAccounts
+      const getSettingsRes = await app.request("/api/admin/settings", {
+        headers: { Cookie: adminCookie },
+      });
+      expect(getSettingsRes.status).toBe(200);
+      const initialSettings = (await getSettingsRes.json()) as {
+        settings: { defaultLocale: string };
+      };
+      expect(initialSettings.settings.defaultLocale).toBe("en");
+
       const patchSettingsRes = await app.request("/api/admin/settings", {
         method: "PATCH",
         headers: {

@@ -1,7 +1,10 @@
 import type { Locale } from "@coherence/contracts";
 import { type FormEvent, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
+import { ThemeSwitcher } from "../../components/ui/ThemeSwitcher.js";
 import { ApiClientError } from "../../lib/api-client.js";
+import { getBaseCopy } from "../../lib/i18n.js";
+import { useTheme } from "../../lib/theme.js";
 import { useAuthI18n } from "./auth-i18n.js";
 import { GuestLocaleSwitcher } from "./GuestLocaleSwitcher.js";
 import { useLogin } from "./use-auth.js";
@@ -29,6 +32,8 @@ export function LoginPage({
   const location = useLocation();
   const loginMutation = useLogin();
   const { locale, copy, setGuestLocale } = useAuthI18n(explicitLocale);
+  const { preference: themePref, setTheme } = useTheme();
+  const baseCopy = getBaseCopy(locale);
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -56,9 +61,9 @@ export function LoginPage({
   }
 
   return (
-    <div className="mx-auto mt-10 max-w-md">
-      <section className="glass-surface rounded-2xl p-6 sm:p-8">
-        <div className="mb-6 flex items-start justify-between gap-3">
+    <div className="mx-auto mt-6 w-full min-w-0 max-w-md sm:mt-10">
+      <section className="glass-surface rounded-2xl p-5 sm:p-8">
+        <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <img
               src="/logo.svg"
@@ -66,27 +71,35 @@ export function LoginPage({
               className="h-9 w-9"
             />
             <div>
-              <h2 className="text-lg font-bold text-[#eef2f6]">
+              <h2 className="text-lg font-bold text-text">
                 {copy.login.title}
               </h2>
-              <p className="text-xs text-[#7d8b9e]">{copy.login.subtitle}</p>
+              <p className="text-xs text-muted">{copy.login.subtitle}</p>
             </div>
           </div>
-          <GuestLocaleSwitcher
-            locale={locale}
-            ariaLabel={copy.common.languageLabel}
-            onChange={setGuestLocale}
-          />
+          <div className="flex items-center gap-1.5">
+            <ThemeSwitcher
+              preference={themePref}
+              onChange={setTheme}
+              labels={baseCopy.theme}
+              variant="cycle"
+            />
+            <GuestLocaleSwitcher
+              locale={locale}
+              ariaLabel={copy.common.languageLabel}
+              onChange={setGuestLocale}
+            />
+          </div>
         </div>
 
         {errorMsg && (
-          <div className="mb-4 rounded-xl border border-[#ef4444]/60 bg-[#ef4444]/15 px-3.5 py-2.5 text-sm text-[#fecaca]">
+          <div className="mb-4 rounded-xl border border-bad/60 bg-bad/15 px-3.5 py-2.5 text-sm text-bad-fg">
             {errorMsg}
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="grid gap-4">
-          <label className="grid gap-1.5 text-xs font-medium text-[#7d8b9e]">
+        <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-4">
+          <label className="grid min-w-0 grid-cols-1 gap-1.5 text-xs font-medium text-muted">
             {copy.login.usernameLabel}
             <input
               type="text"
@@ -95,11 +108,11 @@ export function LoginPage({
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder={copy.login.usernamePlaceholder}
-              className="rounded-xl border border-white/10 bg-[#161d26] px-3.5 py-2.5 text-sm text-[#eef2f6] outline-none transition focus:border-[#38bdf8]"
+              className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3.5 py-2.5 text-sm text-text outline-none transition focus:border-accent"
             />
           </label>
 
-          <label className="grid gap-1.5 text-xs font-medium text-[#7d8b9e]">
+          <label className="grid min-w-0 grid-cols-1 gap-1.5 text-xs font-medium text-muted">
             {copy.login.passwordLabel}
             <input
               type="password"
@@ -108,14 +121,14 @@ export function LoginPage({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder={copy.login.passwordPlaceholder}
-              className="rounded-xl border border-white/10 bg-[#161d26] px-3.5 py-2.5 text-sm text-[#eef2f6] outline-none transition focus:border-[#38bdf8]"
+              className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3.5 py-2.5 text-sm text-text outline-none transition focus:border-accent"
             />
           </label>
 
           <button
             type="submit"
             disabled={loginMutation.isPending}
-            className="mt-1 cursor-pointer rounded-xl bg-[#38bdf8] px-4 py-2.5 text-sm font-semibold text-[#071018] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
+            className="mt-1 min-h-11 cursor-pointer rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-accent-ink transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {loginMutation.isPending
               ? copy.login.submitting
@@ -123,11 +136,11 @@ export function LoginPage({
           </button>
         </form>
 
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-4 text-xs text-[#7d8b9e]">
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-4 text-xs text-muted">
           <span>{copy.login.invitePrompt}</span>
           <Link
             to="/register"
-            className="font-medium text-[#38bdf8] hover:underline"
+            className="font-medium text-accent hover:underline"
           >
             {copy.login.registerLink}
           </Link>

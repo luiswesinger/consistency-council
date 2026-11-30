@@ -14,7 +14,6 @@ import {
   areReviewDiagnosticsValid,
   buildDuplicateBlockDraft,
   buildTodayDraftKey,
-  buildWeekdayPopoverLogPayload,
   CAL_END_MIN,
   CAL_START_MIN,
   compareKrId,
@@ -22,7 +21,6 @@ import {
   computeMveSharePct,
   computeNowLineTopPx,
   computePatchEmpiricalDelta,
-  computePopoverViewportShiftPx,
   computeResizedEndMin,
   computeScheduleAdvisories,
   computeWeeklyReviewStepStatuses,
@@ -40,9 +38,9 @@ import {
   nextAvailableId,
   nextAvailableKrId,
   PX_PER_HOUR,
+  parseDurationDraft,
   parseImportJsonText,
   resolveBlockDayStatus,
-  resolveDayPopoverAlignment,
   resolveHabitEditableNote,
   resolveLocalMinutesOfDay,
   resolveLocalTodayIso,
@@ -358,6 +356,7 @@ describe("tracking-helpers", () => {
                 systemPatch: "Put walking shoes by the door.",
               },
             ],
+            skippedHabits: [],
             reflectionNote: "",
             recoveryCompleted: true,
           },
@@ -440,7 +439,7 @@ describe("tracking-helpers", () => {
     });
   });
 
-  describe("today draft key isolation", () => {
+  describe("today draft key isolation & duration draft parsing", () => {
     it("isolates draft keys across dates and habits", () => {
       const monKey = buildTodayDraftKey("2026-03-09", "HAB-01");
       const tueKey = buildTodayDraftKey("2026-03-10", "HAB-01");
@@ -448,6 +447,18 @@ describe("tracking-helpers", () => {
       expect(monKey).toBe("2026-03-09:HAB-01");
       expect(monKey).not.toBe(tueKey);
       expect(monKey).not.toBe(otherHabitKey);
+    });
+
+    it("parses, clamps, clears, and falls back duration drafts safely", () => {
+      expect(parseDurationDraft("45", 30)).toBe(45);
+      expect(parseDurationDraft(" 120 ", 30)).toBe(120);
+      expect(parseDurationDraft("-10", 30)).toBe(0);
+      expect(parseDurationDraft("999", 30)).toBe(720);
+      expect(parseDurationDraft("", 30)).toBeNull();
+      expect(parseDurationDraft("   ", 30)).toBeNull();
+      expect(parseDurationDraft(undefined, 30)).toBe(30);
+      expect(parseDurationDraft("abc", 30)).toBe(30);
+      expect(parseDurationDraft(undefined, null)).toBeNull();
     });
   });
 
@@ -715,8 +726,8 @@ describe("tracking-helpers", () => {
       }
     });
 
-    it("getTrackingCopy defaults to de and resolves all locales", () => {
-      expect(getTrackingCopy()).toEqual(TRACKING_DICT.de);
+    it("getTrackingCopy defaults to en and resolves all locales", () => {
+      expect(getTrackingCopy()).toEqual(TRACKING_DICT.en);
       for (const locale of LocaleSchema.options satisfies readonly Locale[]) {
         expect(getTrackingCopy(locale)).toEqual(TRACKING_DICT[locale]);
       }
@@ -724,24 +735,6 @@ describe("tracking-helpers", () => {
   });
 
   describe("M3 R2-web & R4 Today helpers", () => {
-    const baseHabit: HabitDailyItem = {
-      id: "HAB-01",
-      name: "Deep Work",
-      parent_kr: "KR 1.1",
-      trigger: "08:00",
-      action: "Focus block",
-      duration_min: 45,
-      mve: "15m",
-      weekly_target_days: 5,
-      friction_design: "Phone away",
-      todayStatus: "FULL",
-      todayDurationMin: 45,
-      todayNote: "",
-      todayIsAutoMissed: false,
-      streak: 3,
-      weekDays: ["FULL", null, "MVE", null, null, null, null],
-    };
-
     it("resolveHabitEditableNote clears auto-missed and legacy auto-missed notes while preserving manual notes", () => {
       expect(
         resolveHabitEditableNote({
@@ -778,114 +771,6 @@ describe("tracking-helpers", () => {
           todayStatus: null,
         }),
       ).toBe("");
-    });
-
-    it("resolveDayPopoverAlignment aligns Mon-Thu left and Fri-Sun right", () => {
-      expect(resolveDayPopoverAlignment(0)).toBe("left");
-      expect(resolveDayPopoverAlignment(3)).toBe("left");
-      expect(resolveDayPopoverAlignment(4)).toBe("right");
-      expect(resolveDayPopoverAlignment(6)).toBe("right");
-    });
-
-    it("computePopoverViewportShiftPx clamps left overflow, right overflow, wide popovers, and returns 0 when in bounds", () => {
-      // Left overflow on 390px mobile (e.g. -104.6 -> shift right by 112.6 to land at margin 8)
-      expect(computePopoverViewportShiftPx(-104.6, 61, 390, 8)).toBeCloseTo(
-        112.6,
-        5,
-      );
-      // Right overflow on 390px mobile (e.g. right=450 -> shift left by -68 to land at 382)
-      expect(computePopoverViewportShiftPx(290, 450, 390, 8)).toBe(-68);
-      // Popover wider than (viewportWidth - 2 * marginPx): pins left edge at marginPx
-      expect(computePopoverViewportShiftPx(-20, 380, 390, 8)).toBe(28);
-      // Already within bounds -> 0
-      expect(computePopoverViewportShiftPx(40, 210, 390, 8)).toBe(0);
-      expect(computePopoverViewportShiftPx(8, 382, 390, 8)).toBe(0);
-    });
-
-    it("buildWeekdayPopoverLogPayload omits note for other weekdays and handles durationMin accurately", () => {
-      const unloggedDay = buildWeekdayPopoverLogPayload({
-        habit: baseHabit,
-        dayIndex: 1,
-        targetDate: "2026-03-10",
-        selectedDate: "2026-03-11",
-        status: "FULL",
-      });
-      expect(unloggedDay).toEqual({
-        logDate: "2026-03-10",
-        habitId: "HAB-01",
-        status: "FULL",
-        durationMin: 45,
-      });
-      expect("note" in unloggedDay).toBe(false);
-
-      const existingLoggedDay = buildWeekdayPopoverLogPayload({
-        habit: baseHabit,
-        dayIndex: 2,
-        targetDate: "2026-03-11",
-        selectedDate: "2026-03-12",
-        status: "FULL",
-      });
-      expect(existingLoggedDay).toEqual({
-        logDate: "2026-03-11",
-        habitId: "HAB-01",
-        status: "FULL",
-      });
-      expect("note" in existingLoggedDay).toBe(false);
-      expect("durationMin" in existingLoggedDay).toBe(false);
-
-      const missedOtherDay = buildWeekdayPopoverLogPayload({
-        habit: baseHabit,
-        dayIndex: 0,
-        targetDate: "2026-03-09",
-        selectedDate: "2026-03-11",
-        status: "MISSED",
-      });
-      expect(missedOtherDay).toEqual({
-        logDate: "2026-03-09",
-        habitId: "HAB-01",
-        status: "MISSED",
-        durationMin: null,
-      });
-      expect("note" in missedOtherDay).toBe(false);
-
-      const sameSelectedAutoMissed = buildWeekdayPopoverLogPayload({
-        habit: {
-          ...baseHabit,
-          todayStatus: "MISSED",
-          todayDurationMin: null,
-          todayNote: "auto-missed",
-          todayIsAutoMissed: true,
-        },
-        dayIndex: 2,
-        targetDate: "2026-03-11",
-        selectedDate: "2026-03-11",
-        status: "MVE",
-      });
-      expect(sameSelectedAutoMissed).toEqual({
-        logDate: "2026-03-11",
-        habitId: "HAB-01",
-        status: "MVE",
-        note: "",
-        durationMin: 45,
-      });
-
-      const missedOtherDayOverrideToFull = buildWeekdayPopoverLogPayload({
-        habit: {
-          ...baseHabit,
-          weekDays: ["MISSED", "MISSED", null, null, null, null, null],
-        },
-        dayIndex: 1,
-        targetDate: "2026-03-10",
-        selectedDate: "2026-03-11",
-        status: "FULL",
-      });
-      expect(missedOtherDayOverrideToFull).toEqual({
-        logDate: "2026-03-10",
-        habitId: "HAB-01",
-        status: "FULL",
-        durationMin: 45,
-      });
-      expect("note" in missedOtherDayOverrideToFull).toBe(false);
     });
 
     it("handles Monday yesterday cross-week shift and human date formatting", () => {
@@ -1039,6 +924,83 @@ describe("tracking-helpers", () => {
         3, 2,
       ]);
       expect(getWeekPatches(patches, "2026-W12")).toEqual([]);
+    });
+
+    it("counts skipped < 70% habits as resolved in review diagnostics validation", () => {
+      const lowRates = [
+        {
+          habitId: "HAB-01",
+          name: "Deep Work",
+          parentKr: "KR 1.1",
+          completedCount: 1,
+          fullCount: 1,
+          mveCount: 0,
+          targetDays: 5,
+          ratePct: 20,
+          needsDebug: true,
+        },
+        {
+          habitId: "HAB-02",
+          name: "Run",
+          parentKr: "KR 2.1",
+          completedCount: 1,
+          fullCount: 1,
+          mveCount: 0,
+          targetDays: 4,
+          ratePct: 25,
+          needsDebug: true,
+        },
+      ];
+
+      expect(
+        countValidReviewDiagnostics(
+          lowRates,
+          {
+            "HAB-01": {
+              rootCause: "FRICTION",
+              systemPatch: "Prep desk the evening before.",
+            },
+          },
+          {},
+        ),
+      ).toBe(1);
+      expect(
+        areReviewDiagnosticsValid(
+          lowRates,
+          {
+            "HAB-01": {
+              rootCause: "FRICTION",
+              systemPatch: "Prep desk the evening before.",
+            },
+          },
+          {},
+        ),
+      ).toBe(false);
+
+      expect(
+        countValidReviewDiagnostics(
+          lowRates,
+          {
+            "HAB-01": {
+              rootCause: "FRICTION",
+              systemPatch: "Prep desk the evening before.",
+            },
+          },
+          { "HAB-02": { skipped: true, reason: "Ankle recovery" } },
+        ),
+      ).toBe(2);
+      expect(
+        areReviewDiagnosticsValid(
+          lowRates,
+          {
+            "HAB-01": {
+              rootCause: "FRICTION",
+              systemPatch: "Prep desk the evening before.",
+            },
+          },
+          { "HAB-02": { skipped: true, reason: "Ankle recovery" } },
+        ),
+      ).toBe(true);
     });
   });
 });

@@ -101,6 +101,10 @@ export interface TrackingRepository {
     userId: string,
     submission: WeeklyReviewSubmission,
   ): Promise<void>;
+  getWeeklyReview(
+    userId: string,
+    weekId: IsoWeekId,
+  ): Promise<WeeklyReviewRecord | null>;
   listWeeklyReviews(userId: string): Promise<WeeklyReviewRecord[]>;
   listPatches(userId: string): Promise<SystemPatchItem[]>;
   updatePatchStatus(
@@ -695,6 +699,31 @@ export class DrizzleTrackingRepository implements TrackingRepository {
         }
       }
     });
+  }
+
+  public async getWeeklyReview(
+    userId: string,
+    weekId: IsoWeekId,
+  ): Promise<WeeklyReviewRecord | null> {
+    const row = this.db
+      .select()
+      .from(weeklyReviews)
+      .where(
+        and(eq(weeklyReviews.userId, userId), eq(weeklyReviews.weekId, weekId)),
+      )
+      .get();
+
+    if (!row) {
+      return null;
+    }
+
+    const parsed: unknown = JSON.parse(row.payloadJson);
+    const payload = WeeklyReviewSubmissionSchema.parse(parsed);
+    return {
+      weekId: row.weekId,
+      submittedAt: row.submittedAt,
+      payload,
+    };
   }
 
   public async listWeeklyReviews(

@@ -1,11 +1,15 @@
 import {
   type DiagnosticPatch,
+  type GetWeeklyReviewReportResponse,
   type IsoWeekId,
   type PatchStatus,
   PatchStatusSchema,
   type RootCause,
   RootCauseSchema,
+  type SkippedHabitReview,
+  type WeeklyReviewRecord,
 } from "@coherence/contracts";
+import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { ApiClientError } from "../../lib/api-client.js";
 import { useAuthMe } from "../auth/index.js";
@@ -22,26 +26,77 @@ import {
   resolveLocalTodayIso,
   resolveNextReviewStep,
   resolvePrevReviewStep,
+  type SkippedHabitDraft,
   shiftIsoWeekId,
   sortPatchesDescending,
   type WeeklyReviewStep,
 } from "./tracking-helpers.js";
 import { useTrackingI18n } from "./tracking-i18n.js";
 import {
+  fetchWeeklyReviewReport,
+  TRACKING_QUERY_KEYS,
   usePatches,
   useSubmitWeeklyReview,
   useUpdatePatchStatus,
+  useWeeklyReviewReport,
   useWeeklyReviews,
   useWeeklyTelemetry,
 } from "./use-tracking.js";
+import {
+  copyTextToClipboard,
+  formatWeeklyReviewMessage,
+  printWeeklyReportPdf,
+} from "./weekly-report.js";
 
 export interface WeeklyReviewViewProps {
   initialStep?: WeeklyReviewStep | undefined;
+  initialReportsOpen?: boolean | undefined;
 }
 
-export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
+function buildInitialReviewDrafts(savedReview?: WeeklyReviewRecord): {
+  diags: Record<string, { rootCause: RootCause; systemPatch: string }>;
+  skipped: Record<string, SkippedHabitDraft>;
+  reflectionNote: string;
+  recoveryCompleted: boolean;
+} {
+  const diags: Record<string, { rootCause: RootCause; systemPatch: string }> =
+    {};
+  const skipped: Record<string, SkippedHabitDraft> = {};
+  if (savedReview) {
+    for (const d of savedReview.payload.diagnostics) {
+      diags[d.habitId] = {
+        rootCause: d.rootCause,
+        systemPatch: d.systemPatch,
+      };
+    }
+    for (const s of savedReview.payload.skippedHabits) {
+      skipped[s.habitId] = {
+        skipped: true,
+        reason: s.reason,
+      };
+    }
+    return {
+      diags,
+      skipped,
+      reflectionNote: savedReview.payload.reflectionNote,
+      recoveryCompleted: savedReview.payload.recoveryCompleted,
+    };
+  }
+  return {
+    diags,
+    skipped,
+    reflectionNote: "",
+    recoveryCompleted: true,
+  };
+}
+
+export function WeeklyReviewView({
+  initialStep = 1,
+  initialReportsOpen = false,
+}: WeeklyReviewViewProps) {
+  const queryClient = useQueryClient();
   const { data: user } = useAuthMe();
-  const { t } = useTrackingI18n();
+  const { t, locale } = useTrackingI18n();
   const localTodayIso = useMemo(
     () => resolveLocalTodayIso(user?.timezone),
     [user?.timezone],
@@ -73,14 +128,43 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
 
   const [diagDrafts, setDiagDrafts] = useState<
     Record<string, { rootCause: RootCause; systemPatch: string }>
-  >({});
-  const [reflectionNote, setReflectionNote] = useState("");
-  const [recoveryCompleted, setRecoveryCompleted] = useState(true);
-  const [hydratedKey, setHydratedKey] = useState<string | null>(null);
+  >(() => buildInitialReviewDrafts(savedReview).diags);
+  const [skippedDrafts, setSkippedDrafts] = useState<
+    Record<string, SkippedHabitDraft>
+  >(() => buildInitialReviewDrafts(savedReview).skipped);
+  const [reflectionNote, setReflectionNote] = useState(
+    () => buildInitialReviewDrafts(savedReview).reflectionNote,
+  );
+  const [recoveryCompleted, setRecoveryCompleted] = useState(
+    () => buildInitialReviewDrafts(savedReview).recoveryCompleted,
+  );
+  const [hydratedKey, setHydratedKey] = useState<string | null>(() =>
+    reviewsQuery.isLoading
+      ? null
+      : `${selectedWeekId}:${savedReview?.submittedAt ?? "none"}`,
+  );
   const [statusMsg, setStatusMsg] = useState<{
     kind: "ok" | "err";
     text: string;
   } | null>(null);
+
+  const [reportsOpen, setReportsOpen] = useState(initialReportsOpen);
+  const [previewArchiveWeekId, setPreviewArchiveWeekId] =
+    useState<IsoWeekId | null>(null);
+  const [copiedWeekId, setCopiedWeekId] = useState<IsoWeekId | null>(null);
+  const [busyReportAction, setBusyReportAction] = useState<{
+    weekId: IsoWeekId;
+    action: "copy" | "pdf";
+  } | null>(null);
+
+  const selectedReportQuery = useWeeklyReviewReport(
+    selectedWeekId,
+    activeStep === 4 && Boolean(savedReview),
+  );
+  const archiveReportQuery = useWeeklyReviewReport(
+    previewArchiveWeekId ?? selectedWeekId,
+    reportsOpen && previewArchiveWeekId !== null,
+  );
 
   useEffect(() => {
     if (prevWeekIdRef.current !== selectedWeekId) {
@@ -96,30 +180,17 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
     if (reviewsQuery.isLoading) return;
     if (hydratedKey === targetHydrationKey) return;
 
-    const nextDiags: Record<
-      string,
-      { rootCause: RootCause; systemPatch: string }
-    > = {};
-    if (savedReview) {
-      for (const d of savedReview.payload.diagnostics) {
-        nextDiags[d.habitId] = {
-          rootCause: d.rootCause,
-          systemPatch: d.systemPatch,
-        };
-      }
-      setReflectionNote(savedReview.payload.reflectionNote);
-      setRecoveryCompleted(savedReview.payload.recoveryCompleted);
-    } else {
-      setReflectionNote("");
-      setRecoveryCompleted(true);
-    }
-    setDiagDrafts(nextDiags);
+    const next = buildInitialReviewDrafts(savedReview);
+    setReflectionNote(next.reflectionNote);
+    setRecoveryCompleted(next.recoveryCompleted);
+    setDiagDrafts(next.diags);
+    setSkippedDrafts(next.skipped);
     setHydratedKey(targetHydrationKey);
   }, [reviewsQuery.isLoading, hydratedKey, targetHydrationKey, savedReview]);
 
   if (telemetryQuery.isLoading || reviewsQuery.isLoading) {
     return (
-      <div className="glass-surface rounded-2xl p-6 text-sm text-[#7d8b9e]">
+      <div className="glass-surface rounded-2xl p-6 text-sm text-muted">
         {t.common.loading}
       </div>
     );
@@ -131,10 +202,10 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
   ) {
     return (
       <div className="glass-surface rounded-2xl p-6">
-        <h2 className="text-base font-bold text-[#eef2f6]">
+        <h2 className="text-base font-bold text-text">
           {t.common.noSpecTitle}
         </h2>
-        <p className="mt-1 text-sm text-[#7d8b9e]">{t.common.noSpecDesc}</p>
+        <p className="mt-1 text-sm text-muted">{t.common.noSpecDesc}</p>
       </div>
     );
   }
@@ -143,7 +214,7 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
     telemetryQuery.error ?? reviewsQuery.error ?? patchesQuery.error;
   if (queryError || !telemetry) {
     return (
-      <div className="rounded-2xl border border-[#ef4444]/50 bg-[#ef4444]/15 p-6 text-sm text-[#fecaca]">
+      <div className="rounded-2xl border border-bad/50 bg-bad/15 p-6 text-sm text-bad-fg">
         {formatApiError(queryError, t.common.errorLoad)}
       </div>
     );
@@ -153,11 +224,17 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
   const validDiagCount = countValidReviewDiagnostics(
     habitsNeedingDebug,
     diagDrafts,
+    skippedDrafts,
   );
   const allDiagnosticsValid = areReviewDiagnosticsValid(
     habitsNeedingDebug,
     diagDrafts,
+    skippedDrafts,
   );
+  const skippedBelow70Count = habitsNeedingDebug.filter(
+    (h) => skippedDrafts[h.habitId]?.skipped,
+  ).length;
+  const diagnosedBelow70Count = habitsNeedingDebug.length - skippedBelow70Count;
 
   const stepStatuses = computeWeeklyReviewStepStatuses({
     activeStep,
@@ -178,25 +255,92 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
     habitNameMap.set(hr.habitId, hr.name);
   }
 
+  async function loadWeekReport(weekId: IsoWeekId) {
+    return queryClient.fetchQuery({
+      queryKey: TRACKING_QUERY_KEYS.weeklyReviewReport(weekId),
+      queryFn: () => fetchWeeklyReviewReport(weekId),
+    });
+  }
+
+  async function handleCopyReportMessage(
+    weekId: IsoWeekId,
+    preloaded?: GetWeeklyReviewReportResponse,
+  ) {
+    setStatusMsg(null);
+    setBusyReportAction({ weekId, action: "copy" });
+    try {
+      const report = preloaded ?? (await loadWeekReport(weekId));
+      const text = formatWeeklyReviewMessage(report, locale);
+      const copied = await copyTextToClipboard(text);
+      if (copied) {
+        setCopiedWeekId(weekId);
+        window.setTimeout(() => {
+          setCopiedWeekId((prev) => (prev === weekId ? null : prev));
+        }, 2000);
+      } else {
+        setStatusMsg({ kind: "err", text: t.review.reportCopyFailed });
+      }
+    } catch (err) {
+      setStatusMsg({
+        kind: "err",
+        text: formatApiError(err, t.common.errorLoad),
+      });
+    } finally {
+      setBusyReportAction(null);
+    }
+  }
+
+  async function handlePrintReportPdf(
+    weekId: IsoWeekId,
+    preloaded?: GetWeeklyReviewReportResponse,
+  ) {
+    setStatusMsg(null);
+    setBusyReportAction({ weekId, action: "pdf" });
+    try {
+      const report = preloaded ?? (await loadWeekReport(weekId));
+      const ok = printWeeklyReportPdf(report, locale, user?.displayName);
+      if (!ok) {
+        setStatusMsg({ kind: "err", text: t.review.reportPrintFailed });
+      }
+    } catch (err) {
+      setStatusMsg({
+        kind: "err",
+        text: formatApiError(err, t.common.errorLoad),
+      });
+    } finally {
+      setBusyReportAction(null);
+    }
+  }
+
   async function handleSubmitReview(e: FormEvent) {
     e.preventDefault();
     if (!telemetry || !allDiagnosticsValid) return;
     setStatusMsg(null);
 
-    const diagnostics: DiagnosticPatch[] = habitsNeedingDebug.map((h) => {
-      const draft = diagDrafts[h.habitId];
-      return {
+    const skippedHabits: SkippedHabitReview[] = habitsNeedingDebug
+      .filter((h) => skippedDrafts[h.habitId]?.skipped)
+      .map((h) => ({
         habitId: h.habitId,
-        rootCause: draft?.rootCause ?? "FRICTION",
-        systemPatch: draft?.systemPatch.trim() ?? "",
-      };
-    });
+        reason: (skippedDrafts[h.habitId]?.reason ?? "").trim(),
+      }));
+
+    const diagnostics: DiagnosticPatch[] = habitsNeedingDebug
+      .filter((h) => !skippedDrafts[h.habitId]?.skipped)
+      .map((h) => {
+        const draft = diagDrafts[h.habitId];
+        return {
+          habitId: h.habitId,
+          rootCause: draft?.rootCause ?? "FRICTION",
+          systemPatch: draft?.systemPatch.trim() ?? "",
+        };
+      });
 
     try {
       await submitReviewMutation.mutateAsync({
         weekId: selectedWeekId,
         habitRates: telemetry.habitRates,
         diagnostics,
+        skippedHabits,
         reflectionNote: reflectionNote.trim(),
         recoveryCompleted,
       });
@@ -230,6 +374,9 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
 
   const sortedPatches = sortPatchesDescending(patches);
   const weekPatches = getWeekPatches(patches, selectedWeekId);
+  const sortedReviews = [...reviews].sort((a, b) =>
+    b.weekId.localeCompare(a.weekId),
+  );
 
   const wizardSteps: ReadonlyArray<{
     step: WeeklyReviewStep;
@@ -266,10 +413,8 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
       {/* Header & Week Selector */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-bold text-[#eef2f6]">
-            {t.review.title}
-          </h2>
-          <p className="font-mono text-xs text-[#7d8b9e]">
+          <h2 className="text-base font-bold text-text">{t.review.title}</h2>
+          <p className="font-mono text-xs text-muted">
             {telemetry.weekId} · {telemetry.startDate} – {telemetry.endDate} ·{" "}
             {t.kpi.weeklyRate}: {telemetry.averageRatePct}%
           </p>
@@ -280,18 +425,18 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
             type="button"
             aria-label={t.review.prevWeek}
             onClick={() => setManualWeekId(shiftIsoWeekId(selectedWeekId, -1))}
-            className="cursor-pointer rounded-xl border border-white/10 bg-[#161d26] px-3 py-1.5 text-xs font-semibold text-[#eef2f6] hover:border-[#38bdf8]"
+            className="cursor-pointer rounded-xl border border-border-subtle bg-surface-elevated px-3 py-1.5 text-xs font-semibold text-text hover:border-accent"
           >
             ←
           </button>
-          <span className="rounded-xl border border-white/10 bg-[#11161d] px-3.5 py-1.5 font-mono text-xs font-bold text-[#38bdf8]">
+          <span className="rounded-xl border border-border-subtle bg-surface px-3.5 py-1.5 font-mono text-xs font-bold text-accent">
             {selectedWeekId}
           </span>
           <button
             type="button"
             aria-label={t.review.nextWeek}
             onClick={() => setManualWeekId(shiftIsoWeekId(selectedWeekId, 1))}
-            className="cursor-pointer rounded-xl border border-white/10 bg-[#161d26] px-3 py-1.5 text-xs font-semibold text-[#eef2f6] hover:border-[#38bdf8]"
+            className="cursor-pointer rounded-xl border border-border-subtle bg-surface-elevated px-3 py-1.5 text-xs font-semibold text-text hover:border-accent"
           >
             →
           </button>
@@ -299,13 +444,192 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
             <button
               type="button"
               onClick={() => setManualWeekId(null)}
-              className="cursor-pointer rounded-xl border border-[#38bdf8]/40 bg-[#38bdf8]/12 px-3 py-1.5 text-xs font-semibold text-[#38bdf8] hover:bg-[#38bdf8]/20"
+              className="cursor-pointer rounded-xl border border-accent/40 bg-accent/12 px-3 py-1.5 text-xs font-semibold text-accent hover:bg-accent/20"
             >
               {t.review.currentWeek}
             </button>
           )}
         </div>
       </div>
+
+      {/* Collapsible Weekly Reports Archive Menu */}
+      <section
+        data-reports-archive="true"
+        className="glass-surface grid min-w-0 rounded-2xl"
+      >
+        <button
+          type="button"
+          aria-expanded={reportsOpen}
+          onClick={() => setReportsOpen((prev) => !prev)}
+          className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition hover:bg-hover-surface"
+        >
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-bold text-text">
+                {t.review.reportsArchiveTitle}
+              </span>
+              <span className="rounded-md border border-border-subtle bg-surface-elevated px-2 py-0.5 font-mono text-[11px] font-semibold text-accent">
+                {sortedReviews.length}
+              </span>
+            </div>
+            <p className="mt-0.5 text-xs text-muted">
+              {t.review.reportsArchiveSubtitle}
+            </p>
+          </div>
+          <span
+            aria-hidden="true"
+            className={`text-sm text-muted transition-transform ${
+              reportsOpen ? "rotate-180" : ""
+            }`}
+          >
+            ▾
+          </span>
+        </button>
+
+        {reportsOpen && (
+          <div className="grid gap-3 border-t border-border-subtle px-4 py-3.5">
+            {sortedReviews.length === 0 ? (
+              <p className="text-xs text-muted">
+                {t.review.reportsArchiveEmpty}
+              </p>
+            ) : (
+              sortedReviews.map((rev) => {
+                const rates = rev.payload.habitRates;
+                const avgPct =
+                  rates.length > 0
+                    ? Math.round(
+                        (rates.reduce((sum, r) => sum + r.ratePct, 0) /
+                          rates.length +
+                          Number.EPSILON) *
+                          10,
+                      ) / 10
+                    : 0;
+                const skippedCount = rev.payload.skippedHabits.length;
+                const isExpanded = previewArchiveWeekId === rev.weekId;
+                const isCopying =
+                  busyReportAction?.weekId === rev.weekId &&
+                  busyReportAction.action === "copy";
+                const isPdfing =
+                  busyReportAction?.weekId === rev.weekId &&
+                  busyReportAction.action === "pdf";
+                const isCopied = copiedWeekId === rev.weekId;
+
+                return (
+                  <div
+                    key={rev.weekId}
+                    className="grid gap-2.5 rounded-xl border border-border-subtle bg-surface-elevated/65 p-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs font-bold text-accent">
+                          {rev.weekId}
+                        </span>
+                        <span
+                          className={`rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold ${
+                            avgPct >= 70
+                              ? "border-ok/40 bg-ok/15 text-ok-fg"
+                              : "border-warn/40 bg-warn/15 text-warn-fg"
+                          }`}
+                        >
+                          {avgPct}%
+                        </span>
+                        {skippedCount > 0 && (
+                          <span className="rounded-md border border-border-subtle bg-surface px-2 py-0.5 text-[11px] text-muted">
+                            {skippedCount} {t.review.skippedCountLabel}
+                          </span>
+                        )}
+                        <span className="font-mono text-[10px] text-muted">
+                          {rev.submittedAt.slice(0, 10)}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPreviewArchiveWeekId((prev) =>
+                              prev === rev.weekId ? null : rev.weekId,
+                            )
+                          }
+                          className="cursor-pointer rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11px] font-semibold text-text hover:border-accent"
+                        >
+                          {isExpanded
+                            ? t.review.hideReportBtn
+                            : t.review.viewReportBtn}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isCopying}
+                          onClick={() =>
+                            void handleCopyReportMessage(
+                              rev.weekId,
+                              isExpanded ? archiveReportQuery.data : undefined,
+                            )
+                          }
+                          className="cursor-pointer rounded-lg border border-accent/40 bg-accent/15 px-2.5 py-1 text-[11px] font-semibold text-accent hover:bg-accent/25 disabled:opacity-50"
+                        >
+                          {isCopied
+                            ? `✓ ${t.review.copiedMessageBtn}`
+                            : t.review.copyMessageBtn}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isPdfing}
+                          onClick={() =>
+                            void handlePrintReportPdf(
+                              rev.weekId,
+                              isExpanded ? archiveReportQuery.data : undefined,
+                            )
+                          }
+                          className="cursor-pointer rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11px] font-semibold text-text hover:border-accent disabled:opacity-50"
+                        >
+                          PDF
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setManualWeekId(
+                              rev.weekId === currentWeek ? null : rev.weekId,
+                            );
+                            setActiveStep(4);
+                          }}
+                          className="cursor-pointer rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11px] text-muted hover:text-text"
+                        >
+                          {t.review.openWeekBtn}
+                        </button>
+                      </div>
+                    </div>
+
+                    {isExpanded && (
+                      <div className="rounded-xl border border-border-subtle bg-bg/75 p-3">
+                        {archiveReportQuery.isLoading ? (
+                          <p className="text-xs text-muted">
+                            {t.review.loadingReport}
+                          </p>
+                        ) : archiveReportQuery.error ? (
+                          <p className="text-xs text-bad-fg">
+                            {formatApiError(
+                              archiveReportQuery.error,
+                              t.common.errorLoad,
+                            )}
+                          </p>
+                        ) : archiveReportQuery.data ? (
+                          <pre className="max-h-[300px] overflow-y-auto whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-text select-all">
+                            {formatWeeklyReviewMessage(
+                              archiveReportQuery.data,
+                              locale,
+                            )}
+                          </pre>
+                        ) : null}
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
+      </section>
 
       {/* 4-Step Wizard Stepper */}
       <nav
@@ -325,12 +649,12 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
               onClick={() => setActiveStep(step)}
               className={`flex min-w-0 cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-xs font-semibold transition ${
                 isActive
-                  ? "border-[#38bdf8] bg-[#38bdf8]/18 text-[#eef2f6] shadow-[0_0_0_1px_rgba(56,189,248,0.25)]"
+                  ? "border-accent bg-accent/18 text-text ring-1 ring-accent/25"
                   : status === "attention"
-                    ? "border-[#f59e0b]/45 bg-[#f59e0b]/10 text-[#fde68a] hover:border-[#f59e0b]"
+                    ? "border-warn/45 bg-warn/10 text-warn-fg hover:border-warn"
                     : status === "done"
-                      ? "border-[#22c55e]/35 bg-[#22c55e]/10 text-[#d1fae5] hover:border-[#22c55e]/60"
-                      : "border-white/10 bg-[#161d26]/70 text-[#7d8b9e] hover:border-white/25 hover:text-[#eef2f6]"
+                      ? "border-ok/35 bg-ok/10 text-ok-fg hover:border-ok/60"
+                      : "border-border-subtle bg-surface-elevated/70 text-muted hover:border-border-hover hover:text-text"
               }`}
             >
               <span className="flex min-w-0 items-center gap-2">
@@ -338,12 +662,12 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
                   aria-hidden="true"
                   className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-bold ${
                     isActive
-                      ? "bg-[#38bdf8] text-[#071018]"
+                      ? "bg-accent text-accent-ink"
                       : status === "attention"
-                        ? "bg-[#f59e0b]/30 text-[#fde68a]"
+                        ? "bg-warn/30 text-warn-fg"
                         : status === "done"
-                          ? "bg-[#22c55e]/25 text-[#86efac]"
-                          : "bg-white/10 text-[#7d8b9e]"
+                          ? "bg-ok/25 text-ok-fg"
+                          : "bg-hover-surface text-muted"
                   }`}
                 >
                   {status === "done"
@@ -369,8 +693,8 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
           role={statusMsg.kind === "err" ? "alert" : "status"}
           className={`rounded-xl border px-4 py-3 text-xs ${
             statusMsg.kind === "ok"
-              ? "border-[#22c55e]/50 bg-[#22c55e]/15 text-[#86efac]"
-              : "border-[#ef4444]/60 bg-[#ef4444]/15 text-[#fecaca]"
+              ? "border-ok/50 bg-ok/15 text-ok-fg"
+              : "border-bad/60 bg-bad/15 text-bad-fg"
           }`}
         >
           {statusMsg.text}
@@ -382,21 +706,19 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
         <section className="grid min-w-0 gap-5">
           <div className="grid min-w-0 gap-3 sm:grid-cols-3">
             <div className="glass-surface rounded-2xl p-4">
-              <div className="text-xs font-medium text-[#7d8b9e]">
+              <div className="text-xs font-medium text-muted">
                 {t.kpi.weeklyRate}
               </div>
               <div className="mt-1 flex items-baseline justify-between gap-2">
                 <span
                   className={`text-2xl font-bold tabular-nums ${
-                    telemetry.averageRatePct >= 70
-                      ? "text-[#22c55e]"
-                      : "text-[#f59e0b]"
+                    telemetry.averageRatePct >= 70 ? "text-ok" : "text-warn"
                   }`}
                 >
                   {telemetry.averageRatePct}%
                 </span>
                 {overallMveShare !== null && (
-                  <span className="font-mono text-[11px] text-[#7d8b9e]">
+                  <span className="font-mono text-[11px] text-muted">
                     {t.kpi.fullLabel} {100 - overallMveShare}% ·{" "}
                     {t.kpi.mveShareLabel} {overallMveShare}%
                   </span>
@@ -405,15 +727,13 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
             </div>
 
             <div className="glass-surface rounded-2xl p-4">
-              <div className="text-xs font-medium text-[#7d8b9e]">
+              <div className="text-xs font-medium text-muted">
                 {t.review.habitsBelow70Label}
               </div>
               <div className="mt-1 flex items-baseline justify-between gap-2">
                 <span
                   className={`text-2xl font-bold tabular-nums ${
-                    habitsNeedingDebug.length === 0
-                      ? "text-[#22c55e]"
-                      : "text-[#ef4444]"
+                    habitsNeedingDebug.length === 0 ? "text-ok" : "text-bad"
                   }`}
                 >
                   {habitsNeedingDebug.length} / {telemetry.habitRates.length}
@@ -421,8 +741,8 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
                 <span
                   className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
                     savedReview
-                      ? "bg-[#22c55e]/15 text-[#86efac]"
-                      : "bg-white/8 text-[#7d8b9e]"
+                      ? "bg-ok/15 text-ok-fg"
+                      : "bg-hover-surface text-muted"
                   }`}
                 >
                   {savedReview
@@ -433,21 +753,19 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
             </div>
 
             <div className="glass-surface rounded-2xl p-4">
-              <div className="text-xs font-medium text-[#7d8b9e]">
+              <div className="text-xs font-medium text-muted">
                 {t.review.antiGoalBreachesLabel}
               </div>
               <div className="mt-1 flex items-baseline justify-between gap-2">
                 <span
                   className={`text-2xl font-bold tabular-nums ${
-                    telemetry.antiGoalBreaches === 0
-                      ? "text-[#22c55e]"
-                      : "text-[#ef4444]"
+                    telemetry.antiGoalBreaches === 0 ? "text-ok" : "text-bad"
                   }`}
                 >
                   {telemetry.antiGoalBreaches}
                 </span>
                 {telemetry.primaryInvariant && (
-                  <span className="truncate font-mono text-[11px] text-[#7d8b9e]">
+                  <span className="truncate font-mono text-[11px] text-muted">
                     {telemetry.primaryInvariant.label}:{" "}
                     {telemetry.primaryInvariant.completedCount}/
                     {telemetry.primaryInvariant.targetWeekly}
@@ -467,36 +785,36 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
               return (
                 <div
                   key={hr.habitId}
-                  className="grid min-w-0 gap-2 rounded-xl border border-white/8 bg-[#161d26]/65 p-3.5"
+                  className="grid min-w-0 gap-2 rounded-xl border border-border-subtle bg-surface-elevated/65 p-3.5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-baseline gap-2">
-                        <span className="text-sm font-semibold text-[#eef2f6]">
+                        <span className="text-sm font-semibold text-text">
                           {hr.name}
                         </span>
-                        <span className="font-mono text-[11px] text-[#7d8b9e]/70">
+                        <span className="font-mono text-[11px] text-muted/70">
                           {hr.habitId} · {hr.parentKr}
                         </span>
                       </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs text-[#7d8b9e] tabular-nums">
+                      <span className="font-mono text-xs text-muted tabular-nums">
                         {hr.completedCount} / {hr.targetDays}
                       </span>
-                      <span className="rounded border border-white/10 bg-[#090c10]/60 px-2 py-0.5 font-mono text-[11px] text-[#eef2f6]">
+                      <span className="rounded border border-border-subtle bg-bg/60 px-2 py-0.5 font-mono text-[11px] text-text">
                         {t.kpi.fullLabel}: {hr.fullCount} ·{" "}
                         {t.kpi.mveShareLabel}: {hr.mveCount}
                       </span>
                       {highMve && (
-                        <span className="rounded border border-[#f59e0b]/40 bg-[#f59e0b]/15 px-2 py-0.5 text-[11px] text-[#fde68a]">
+                        <span className="rounded border border-warn/40 bg-warn/15 px-2 py-0.5 text-[11px] text-warn-fg">
                           {t.review.mveHighWarn} ({mveShare}%)
                         </span>
                       )}
                       <span
                         className={`min-w-[48px] text-right font-mono text-sm font-bold tabular-nums ${
-                          hr.ratePct >= 70 ? "text-[#22c55e]" : "text-[#ef4444]"
+                          hr.ratePct >= 70 ? "text-ok" : "text-bad"
                         }`}
                       >
                         {hr.ratePct}%
@@ -504,10 +822,10 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
                     </div>
                   </div>
 
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-hover-surface">
                     <div
                       className={`h-full rounded-full transition-all ${
-                        hr.ratePct >= 70 ? "bg-[#22c55e]" : "bg-[#ef4444]"
+                        hr.ratePct >= 70 ? "bg-ok" : "bg-bad"
                       }`}
                       style={{ width: `${barPct}%` }}
                     />
@@ -525,7 +843,7 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
                   resolveNextReviewStep(1, habitsNeedingDebug.length),
                 )
               }
-              className="cursor-pointer rounded-xl bg-[#38bdf8] px-5 py-2.5 text-xs font-semibold text-[#071018] transition hover:brightness-110"
+              className="cursor-pointer rounded-xl bg-accent px-5 py-2.5 text-xs font-semibold text-accent-ink transition hover:brightness-110"
             >
               {t.review.nextStepBtn}
             </button>
@@ -537,11 +855,11 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
       {activeStep === 2 && (
         <section className="glass-surface grid min-w-0 gap-5 rounded-2xl p-5">
           {habitsNeedingDebug.length === 0 ? (
-            <div className="rounded-xl border border-[#22c55e]/35 bg-[#22c55e]/10 p-5">
-              <h3 className="text-sm font-bold text-[#86efac]">
+            <div className="rounded-xl border border-ok/35 bg-ok/10 p-5">
+              <h3 className="text-sm font-bold text-ok-fg">
                 {t.review.allAbove70Title}
               </h3>
-              <p className="mt-1 text-xs text-[#d1fae5]">
+              <p className="mt-1 text-xs text-ok-fg">
                 {t.review.allAbove70Desc}
               </p>
             </div>
@@ -549,18 +867,18 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
             <div className="grid min-w-0 gap-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-bold text-[#f59e0b]">
+                  <h3 className="text-sm font-bold text-warn">
                     {t.review.diagnosticsTitle}
                   </h3>
-                  <p className="mt-0.5 text-xs text-[#7d8b9e]">
+                  <p className="mt-0.5 text-xs text-muted">
                     {t.review.diagnosticsRequiredHint}
                   </p>
                 </div>
                 <span
                   className={`rounded-lg border px-2.5 py-1 font-mono text-xs font-bold tabular-nums ${
                     allDiagnosticsValid
-                      ? "border-[#22c55e]/45 bg-[#22c55e]/15 text-[#86efac]"
-                      : "border-[#f59e0b]/45 bg-[#f59e0b]/15 text-[#fde68a]"
+                      ? "border-ok/45 bg-ok/15 text-ok-fg"
+                      : "border-warn/45 bg-warn/15 text-warn-fg"
                   }`}
                 >
                   {validDiagCount} / {habitsNeedingDebug.length}
@@ -569,93 +887,158 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
 
               <div className="grid min-w-0 gap-3">
                 {habitsNeedingDebug.map((hr) => {
+                  const isSkipped = Boolean(skippedDrafts[hr.habitId]?.skipped);
+                  const skipReason = skippedDrafts[hr.habitId]?.reason ?? "";
                   const draft: { rootCause: RootCause; systemPatch: string } =
                     diagDrafts[hr.habitId] ?? {
                       rootCause: "FRICTION",
                       systemPatch: "",
                     };
                   const trimmedLen = draft.systemPatch.trim().length;
-                  const tooShort = trimmedLen < 5;
+                  const tooShort = !isSkipped && trimmedLen < 5;
 
                   return (
                     <div
                       key={hr.habitId}
-                      className="grid min-w-0 gap-3 rounded-xl border border-[#ef4444]/35 bg-[#161d26]/80 p-4 sm:grid-cols-3"
+                      className={`grid min-w-0 gap-3 rounded-xl border p-4 sm:grid-cols-3 ${
+                        isSkipped
+                          ? "border-border-subtle bg-surface/65 opacity-90"
+                          : "border-bad/35 bg-surface-elevated/80"
+                      }`}
                     >
-                      <div className="flex items-center justify-between gap-2 sm:col-span-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-3">
                         <div className="flex flex-wrap items-baseline gap-2">
-                          <span className="text-sm font-bold text-[#eef2f6]">
+                          <span className="text-sm font-bold text-text">
                             {hr.name}
                           </span>
-                          <span className="font-mono text-[11px] text-[#7d8b9e]/70">
+                          <span className="font-mono text-[11px] text-muted/70">
                             {hr.habitId} · {hr.parentKr}
                           </span>
+                          {isSkipped && (
+                            <span className="rounded border border-border-subtle bg-surface-elevated px-2 py-0.5 font-mono text-[10px] font-bold text-muted">
+                              {t.review.skippedBadge}
+                            </span>
+                          )}
                         </div>
-                        <span className="font-mono text-xs font-bold text-[#ef4444] tabular-nums">
-                          {hr.ratePct}%
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`font-mono text-xs font-bold tabular-nums ${
+                              isSkipped ? "text-muted" : "text-bad"
+                            }`}
+                          >
+                            {hr.ratePct}%
+                          </span>
+                          <button
+                            type="button"
+                            data-skip-habit={hr.habitId}
+                            aria-pressed={isSkipped}
+                            onClick={() =>
+                              setSkippedDrafts((prev) => ({
+                                ...prev,
+                                [hr.habitId]: {
+                                  skipped: !prev[hr.habitId]?.skipped,
+                                  reason: prev[hr.habitId]?.reason ?? "",
+                                },
+                              }))
+                            }
+                            className={`cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                              isSkipped
+                                ? "border-accent/45 bg-accent/15 text-accent hover:bg-accent/25"
+                                : "border-border-subtle bg-surface text-muted hover:border-border-hover hover:text-text"
+                            }`}
+                          >
+                            {isSkipped
+                              ? t.review.unskipHabitBtn
+                              : t.review.skipHabitBtn}
+                          </button>
+                        </div>
                       </div>
 
-                      <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
-                        {t.review.rootCauseLabel}
-                        <select
-                          value={draft.rootCause}
-                          onChange={(e) => {
-                            const rootCause = RootCauseSchema.parse(
-                              e.target.value,
-                            );
-                            setDiagDrafts((prev) => ({
-                              ...prev,
-                              [hr.habitId]: {
-                                rootCause,
-                                systemPatch:
-                                  prev[hr.habitId]?.systemPatch ?? "",
-                              },
-                            }));
-                          }}
-                          className="rounded-lg border border-white/10 bg-[#090c10] px-2.5 py-2 text-xs text-[#eef2f6] outline-none focus:border-[#38bdf8]"
-                        >
-                          {RootCauseSchema.options.map((rc) => (
-                            <option key={rc} value={rc}>
-                              {t.review.rootCauses[rc]}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
+                      {isSkipped ? (
+                        <label className="grid min-w-0 gap-1 text-xs text-muted sm:col-span-3">
+                          {t.review.skipReasonLabel}
+                          <input
+                            type="text"
+                            maxLength={300}
+                            value={skipReason}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setSkippedDrafts((prev) => ({
+                                ...prev,
+                                [hr.habitId]: {
+                                  skipped: true,
+                                  reason: val,
+                                },
+                              }));
+                            }}
+                            placeholder={t.review.skipReasonPlaceholder}
+                            className="rounded-lg border border-border-subtle bg-bg px-3 py-2 text-xs text-text outline-none focus:border-accent"
+                          />
+                        </label>
+                      ) : (
+                        <>
+                          <label className="grid min-w-0 gap-1 text-xs text-muted">
+                            {t.review.rootCauseLabel}
+                            <select
+                              value={draft.rootCause}
+                              onChange={(e) => {
+                                const rootCause = RootCauseSchema.parse(
+                                  e.target.value,
+                                );
+                                setDiagDrafts((prev) => ({
+                                  ...prev,
+                                  [hr.habitId]: {
+                                    rootCause,
+                                    systemPatch:
+                                      prev[hr.habitId]?.systemPatch ?? "",
+                                  },
+                                }));
+                              }}
+                              className="rounded-lg border border-border-subtle bg-bg px-2.5 py-2 text-xs text-text outline-none focus:border-accent"
+                            >
+                              {RootCauseSchema.options.map((rc) => (
+                                <option key={rc} value={rc}>
+                                  {t.review.rootCauses[rc]}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
 
-                      <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e] sm:col-span-2">
-                        <span className="flex items-center justify-between gap-2">
-                          <span>{t.review.systemPatchLabel}</span>
-                          <span className="font-mono text-[10px] text-[#7d8b9e]/75 tabular-nums">
-                            {trimmedLen}/500
-                          </span>
-                        </span>
-                        <input
-                          type="text"
-                          required
-                          minLength={5}
-                          maxLength={500}
-                          value={draft.systemPatch}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setDiagDrafts((prev) => ({
-                              ...prev,
-                              [hr.habitId]: {
-                                rootCause:
-                                  prev[hr.habitId]?.rootCause ?? "FRICTION",
-                                systemPatch: val,
-                              },
-                            }));
-                          }}
-                          placeholder={t.review.systemPatchPlaceholder}
-                          className="rounded-lg border border-white/10 bg-[#090c10] px-3 py-2 text-xs text-[#eef2f6] outline-none focus:border-[#38bdf8]"
-                        />
-                        {tooShort && (
-                          <span className="text-[11px] text-[#fca5a5]">
-                            {t.review.systemPatchMinLen}
-                          </span>
-                        )}
-                      </label>
+                          <label className="grid min-w-0 gap-1 text-xs text-muted sm:col-span-2">
+                            <span className="flex items-center justify-between gap-2">
+                              <span>{t.review.systemPatchLabel}</span>
+                              <span className="font-mono text-[10px] text-muted/75 tabular-nums">
+                                {trimmedLen}/500
+                              </span>
+                            </span>
+                            <input
+                              type="text"
+                              required
+                              minLength={5}
+                              maxLength={500}
+                              value={draft.systemPatch}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setDiagDrafts((prev) => ({
+                                  ...prev,
+                                  [hr.habitId]: {
+                                    rootCause:
+                                      prev[hr.habitId]?.rootCause ?? "FRICTION",
+                                    systemPatch: val,
+                                  },
+                                }));
+                              }}
+                              placeholder={t.review.systemPatchPlaceholder}
+                              className="rounded-lg border border-border-subtle bg-bg px-3 py-2 text-xs text-text outline-none focus:border-accent"
+                            />
+                            {tooShort && (
+                              <span className="text-[11px] text-bad-fg">
+                                {t.review.systemPatchMinLen}
+                              </span>
+                            )}
+                          </label>
+                        </>
+                      )}
                     </div>
                   );
                 })}
@@ -671,7 +1054,7 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
                   resolvePrevReviewStep(2, habitsNeedingDebug.length),
                 )
               }
-              className="cursor-pointer rounded-xl border border-white/10 bg-[#161d26] px-4 py-2.5 text-xs font-semibold text-[#eef2f6] transition hover:border-white/25"
+              className="cursor-pointer rounded-xl border border-border-subtle bg-surface-elevated px-4 py-2.5 text-xs font-semibold text-text transition hover:border-border-hover"
             >
               {t.review.prevStepBtn}
             </button>
@@ -682,7 +1065,7 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
                   resolveNextReviewStep(2, habitsNeedingDebug.length),
                 )
               }
-              className="cursor-pointer rounded-xl bg-[#38bdf8] px-5 py-2.5 text-xs font-semibold text-[#071018] transition hover:brightness-110"
+              className="cursor-pointer rounded-xl bg-accent px-5 py-2.5 text-xs font-semibold text-accent-ink transition hover:brightness-110"
             >
               {t.review.nextStepBtn}
             </button>
@@ -696,7 +1079,7 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
           onSubmit={(e) => void handleSubmitReview(e)}
           className="glass-surface grid min-w-0 gap-5 rounded-2xl p-5"
         >
-          <label className="grid min-w-0 gap-1.5 text-xs font-semibold text-[#eef2f6]">
+          <label className="grid min-w-0 gap-1.5 text-xs font-semibold text-text">
             {t.review.reflectionLabel}
             <textarea
               rows={3}
@@ -704,15 +1087,15 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
               value={reflectionNote}
               onChange={(e) => setReflectionNote(e.target.value)}
               placeholder={t.review.reflectionPlaceholder}
-              className="rounded-xl border border-white/10 bg-[#090c10] p-3 text-sm font-normal text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+              className="rounded-xl border border-border-subtle bg-bg p-3 text-sm font-normal text-text outline-none focus:border-accent"
             />
           </label>
 
           <label
-            className={`group flex cursor-pointer items-center justify-between gap-4 rounded-xl border p-3.5 transition-all has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#38bdf8]/60 ${
+            className={`group flex cursor-pointer items-center justify-between gap-4 rounded-xl border p-3.5 transition-all has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/60 ${
               recoveryCompleted
-                ? "border-[#22c55e]/45 bg-[#22c55e]/10 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
-                : "border-white/10 bg-[#090c10]/60 hover:border-white/20"
+                ? "border-ok/45 bg-ok/10"
+                : "border-border-subtle bg-bg/60 hover:border-border-hover"
             }`}
           >
             <input
@@ -726,8 +1109,8 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
                 aria-hidden="true"
                 className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border transition-all ${
                   recoveryCompleted
-                    ? "border-[#22c55e] bg-[#22c55e]/25 text-[#86efac]"
-                    : "border-white/15 bg-[#161d26] text-transparent"
+                    ? "border-ok bg-ok/25 text-ok-fg"
+                    : "border-border-subtle bg-surface-elevated text-transparent"
                 }`}
               >
                 <svg
@@ -744,10 +1127,10 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
                 </svg>
               </span>
               <div className="min-w-0">
-                <div className="text-xs font-semibold text-[#eef2f6]">
+                <div className="text-xs font-semibold text-text">
                   {t.review.recoveryLabel}
                 </div>
-                <div className="mt-0.5 text-[11px] text-[#7d8b9e]">
+                <div className="mt-0.5 text-[11px] text-muted">
                   {recoveryCompleted
                     ? t.review.recoveryDoneHint
                     : t.review.recoveryPendingHint}
@@ -758,42 +1141,48 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
               aria-hidden="true"
               className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border p-0.5 transition-colors ${
                 recoveryCompleted
-                  ? "border-[#22c55e]/60 bg-[#22c55e]/30"
-                  : "border-white/15 bg-[#161d26]"
+                  ? "border-ok/60 bg-ok/30"
+                  : "border-border-subtle bg-surface-elevated"
               }`}
             >
               <span
                 className={`h-4 w-4 rounded-full transition-transform ${
                   recoveryCompleted
-                    ? "translate-x-5 bg-[#86efac]"
-                    : "translate-x-0 bg-[#7d8b9e]"
+                    ? "translate-x-5 bg-ok-fg"
+                    : "translate-x-0 bg-muted"
                 }`}
               />
             </span>
           </label>
 
           {/* Compact Pre-Save Summary */}
-          <div className="grid min-w-0 gap-2 rounded-xl border border-white/10 bg-[#161d26]/65 p-3.5 text-xs">
-            <div className="font-semibold text-[#eef2f6]">
+          <div className="grid min-w-0 gap-2 rounded-xl border border-border-subtle bg-surface-elevated/65 p-3.5 text-xs">
+            <div className="font-semibold text-text">
               {t.review.preSaveSummaryTitle}
             </div>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[#7d8b9e]">
-              <span className="font-mono text-[#38bdf8]">{selectedWeekId}</span>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted">
+              <span className="font-mono text-accent">{selectedWeekId}</span>
               <span>
                 {t.kpi.weeklyRate}:{" "}
-                <strong className="text-[#eef2f6]">
+                <strong className="text-text">
                   {telemetry.averageRatePct}%
                 </strong>
               </span>
               <span>
                 {t.review.habitsBelow70Label}:{" "}
-                <strong className="text-[#eef2f6]">
+                <strong className="text-text">
                   {validDiagCount} / {habitsNeedingDebug.length}
                 </strong>
+                {skippedBelow70Count > 0 && (
+                  <span className="ml-1.5 text-[11px] text-muted">
+                    ({t.review.diagnosedCountLabel}: {diagnosedBelow70Count} ·{" "}
+                    {t.review.skippedCountLabel}: {skippedBelow70Count})
+                  </span>
+                )}
               </span>
               <span>
                 {t.review.recapRecoveryTitle}:{" "}
-                <strong className="text-[#eef2f6]">
+                <strong className="text-text">
                   {recoveryCompleted
                     ? t.review.recoveryDoneHint
                     : t.review.recoveryPendingHint}
@@ -803,12 +1192,12 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
           </div>
 
           {!allDiagnosticsValid && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f59e0b]/45 bg-[#f59e0b]/12 px-4 py-3 text-xs text-[#fde68a]">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warn/45 bg-warn/12 px-4 py-3 text-xs text-warn-fg">
               <span>{t.review.diagnosticsMissingWarning}</span>
               <button
                 type="button"
                 onClick={() => setActiveStep(2)}
-                className="cursor-pointer rounded-lg border border-[#f59e0b]/50 bg-[#f59e0b]/20 px-3 py-1 font-semibold text-[#fde68a] transition hover:bg-[#f59e0b]/30"
+                className="cursor-pointer rounded-lg border border-warn/50 bg-warn/20 px-3 py-1 font-semibold text-warn-fg transition hover:bg-warn/30"
               >
                 {t.review.jumpToDiagnosticsBtn}
               </button>
@@ -823,14 +1212,14 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
                   resolvePrevReviewStep(3, habitsNeedingDebug.length),
                 )
               }
-              className="cursor-pointer rounded-xl border border-white/10 bg-[#161d26] px-4 py-2.5 text-xs font-semibold text-[#eef2f6] transition hover:border-white/25"
+              className="cursor-pointer rounded-xl border border-border-subtle bg-surface-elevated px-4 py-2.5 text-xs font-semibold text-text transition hover:border-border-hover"
             >
               {t.review.prevStepBtn}
             </button>
             <button
               type="submit"
               disabled={submitReviewMutation.isPending || !allDiagnosticsValid}
-              className="cursor-pointer rounded-xl bg-[#38bdf8] px-5 py-2.5 text-xs font-semibold text-[#071018] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+              className="cursor-pointer rounded-xl bg-accent px-5 py-2.5 text-xs font-semibold text-accent-ink transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {submitReviewMutation.isPending
                 ? t.common.saving
@@ -847,15 +1236,15 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
           <section className="glass-surface grid min-w-0 gap-4 rounded-2xl p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="text-sm font-bold text-[#eef2f6]">
+                <h3 className="text-sm font-bold text-text">
                   {t.review.recapTitle} · {selectedWeekId}
                 </h3>
               </div>
               <span
                 className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${
                   savedReview
-                    ? "border-[#22c55e]/45 bg-[#22c55e]/15 text-[#86efac]"
-                    : "border-white/10 bg-[#161d26] text-[#7d8b9e]"
+                    ? "border-ok/45 bg-ok/15 text-ok-fg"
+                    : "border-border-subtle bg-surface-elevated text-muted"
                 }`}
               >
                 {savedReview
@@ -867,29 +1256,27 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
             {savedReview ? (
               <div className="grid min-w-0 gap-4">
                 <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-                  <div className="rounded-xl border border-white/8 bg-[#161d26]/65 p-3.5">
-                    <div className="text-xs font-medium text-[#7d8b9e]">
+                  <div className="rounded-xl border border-border-subtle bg-surface-elevated/65 p-3.5">
+                    <div className="text-xs font-medium text-muted">
                       {t.kpi.weeklyRate}
                     </div>
                     <div
                       className={`mt-1 text-xl font-bold tabular-nums ${
-                        telemetry.averageRatePct >= 70
-                          ? "text-[#22c55e]"
-                          : "text-[#f59e0b]"
+                        telemetry.averageRatePct >= 70 ? "text-ok" : "text-warn"
                       }`}
                     >
                       {telemetry.averageRatePct}%
                     </div>
                   </div>
-                  <div className="rounded-xl border border-white/8 bg-[#161d26]/65 p-3.5">
-                    <div className="text-xs font-medium text-[#7d8b9e]">
+                  <div className="rounded-xl border border-border-subtle bg-surface-elevated/65 p-3.5">
+                    <div className="text-xs font-medium text-muted">
                       {t.review.recapRecoveryTitle}
                     </div>
                     <div
                       className={`mt-1 text-xs font-semibold ${
                         savedReview.payload.recoveryCompleted
-                          ? "text-[#86efac]"
-                          : "text-[#fde68a]"
+                          ? "text-ok-fg"
+                          : "text-warn-fg"
                       }`}
                     >
                       {savedReview.payload.recoveryCompleted
@@ -899,47 +1286,80 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-white/8 bg-[#161d26]/65 p-3.5">
-                  <div className="text-xs font-semibold text-[#7d8b9e]">
+                <div className="rounded-xl border border-border-subtle bg-surface-elevated/65 p-3.5">
+                  <div className="text-xs font-semibold text-muted">
                     {t.review.reflectionLabel}
                   </div>
-                  <p className="mt-1 text-sm text-[#eef2f6]">
+                  <p className="mt-1 text-sm text-text">
                     {savedReview.payload.reflectionNote.trim() || (
-                      <span className="text-[#7d8b9e]">
+                      <span className="text-muted">
                         {t.review.noReflectionHint}
                       </span>
                     )}
                   </p>
                 </div>
 
+                {savedReview.payload.skippedHabits.length > 0 && (
+                  <div className="grid min-w-0 gap-2">
+                    <div className="text-xs font-semibold text-muted">
+                      {t.review.skippedHabitsTitle}
+                    </div>
+                    <div className="grid min-w-0 gap-2">
+                      {savedReview.payload.skippedHabits.map((sk) => (
+                        <div
+                          key={sk.habitId}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface-elevated/65 px-3.5 py-2.5 text-xs"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <span className="font-semibold text-text">
+                              {habitNameMap.get(sk.habitId) ?? sk.habitId}
+                            </span>
+                            <span className="ml-2 font-mono text-[10px] text-muted/65">
+                              {sk.habitId}
+                            </span>
+                            {sk.reason.trim() && (
+                              <p className="mt-0.5 text-muted">
+                                {sk.reason.trim()}
+                              </p>
+                            )}
+                          </div>
+                          <span className="rounded border border-border-subtle bg-bg px-2 py-0.5 font-mono text-[10px] font-bold text-muted">
+                            {t.review.skippedBadge}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {weekPatches.length > 0 && (
                   <div className="grid min-w-0 gap-2">
-                    <div className="text-xs font-semibold text-[#7d8b9e]">
+                    <div className="text-xs font-semibold text-muted">
                       {t.review.weekPatchesTitle}
                     </div>
                     <div className="grid min-w-0 gap-2">
                       {weekPatches.map((wp) => (
                         <div
                           key={wp.id}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/8 bg-[#161d26]/65 px-3.5 py-2.5 text-xs"
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface-elevated/65 px-3.5 py-2.5 text-xs"
                         >
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-baseline gap-2">
-                              <span className="font-semibold text-[#eef2f6]">
+                              <span className="font-semibold text-text">
                                 {habitNameMap.get(wp.habitId) ?? wp.habitId}
                               </span>
-                              <span className="font-mono text-[10px] text-[#7d8b9e]/65">
+                              <span className="font-mono text-[10px] text-muted/65">
                                 {wp.habitId}
                               </span>
-                              <span className="text-[#7d8b9e]">
+                              <span className="text-muted">
                                 · {t.review.rootCauses[wp.rootCause]}
                               </span>
                             </div>
-                            <p className="mt-0.5 text-[#eef2f6]/90">
+                            <p className="mt-0.5 text-text/90">
                               {wp.systemPatch}
                             </p>
                           </div>
-                          <span className="rounded border border-white/10 bg-[#090c10] px-2 py-0.5 font-mono text-[11px] text-[#38bdf8]">
+                          <span className="rounded border border-border-subtle bg-bg px-2 py-0.5 font-mono text-[11px] text-accent">
                             {t.review.patchStatuses[wp.status]}
                           </span>
                         </div>
@@ -949,12 +1369,12 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
                 )}
               </div>
             ) : (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#161d26]/65 p-4 text-xs text-[#7d8b9e]">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface-elevated/65 p-4 text-xs text-muted">
                 <span>{t.review.recapNotSavedDesc}</span>
                 <button
                   type="button"
                   onClick={() => setActiveStep(3)}
-                  className="cursor-pointer rounded-lg border border-[#38bdf8]/40 bg-[#38bdf8]/15 px-3 py-1.5 font-semibold text-[#38bdf8] transition hover:bg-[#38bdf8]/25"
+                  className="cursor-pointer rounded-lg border border-accent/40 bg-accent/15 px-3 py-1.5 font-semibold text-accent transition hover:bg-accent/25"
                 >
                   {t.review.jumpToWrapUpBtn}
                 </button>
@@ -962,15 +1382,80 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
             )}
           </section>
 
+          {/* Copyable ChatGPT-style Weekly Report & PDF Export Card */}
+          {savedReview && (
+            <section
+              data-weekly-report-message="true"
+              className="glass-surface grid min-w-0 gap-3.5 rounded-2xl p-5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-text">
+                  {t.review.reportMessageTitle}
+                </h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={
+                      busyReportAction?.weekId === selectedWeekId &&
+                      busyReportAction.action === "copy"
+                    }
+                    onClick={() =>
+                      void handleCopyReportMessage(
+                        selectedWeekId,
+                        selectedReportQuery.data,
+                      )
+                    }
+                    className="cursor-pointer rounded-xl border border-accent/45 bg-accent/15 px-3 py-1.5 text-xs font-semibold text-accent transition hover:bg-accent/25 disabled:opacity-50"
+                  >
+                    {copiedWeekId === selectedWeekId
+                      ? `✓ ${t.review.copiedMessageBtn}`
+                      : t.review.copyMessageBtn}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={
+                      busyReportAction?.weekId === selectedWeekId &&
+                      busyReportAction.action === "pdf"
+                    }
+                    onClick={() =>
+                      void handlePrintReportPdf(
+                        selectedWeekId,
+                        selectedReportQuery.data,
+                      )
+                    }
+                    className="cursor-pointer rounded-xl bg-accent px-3.5 py-1.5 text-xs font-semibold text-accent-ink transition hover:brightness-110 disabled:opacity-50"
+                  >
+                    {t.review.exportPdfBtn}
+                  </button>
+                </div>
+              </div>
+
+              {selectedReportQuery.isLoading ? (
+                <p className="text-xs text-muted">{t.review.loadingReport}</p>
+              ) : selectedReportQuery.error ? (
+                <p className="text-xs text-bad-fg">
+                  {formatApiError(
+                    selectedReportQuery.error,
+                    t.common.errorLoad,
+                  )}
+                </p>
+              ) : selectedReportQuery.data ? (
+                <pre className="max-h-[420px] overflow-y-auto whitespace-pre-wrap rounded-xl border border-border-subtle bg-bg/75 p-4 font-mono text-xs leading-relaxed text-text select-all">
+                  {formatWeeklyReviewMessage(selectedReportQuery.data, locale)}
+                </pre>
+              ) : null}
+            </section>
+          )}
+
           {/* Patch Lifecycle Table */}
           <section className="glass-surface min-w-0 rounded-2xl p-5">
-            <h3 className="mb-3 text-sm font-bold text-[#eef2f6]">
+            <h3 className="mb-3 text-sm font-bold text-text">
               {t.review.patchLogTitle}
             </h3>
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-xs">
                 <thead>
-                  <tr className="border-b border-white/10 uppercase text-[#7d8b9e]">
+                  <tr className="border-b border-border-subtle uppercase text-muted">
                     <th className="py-2 pr-3">{t.review.weekCol}</th>
                     <th className="py-2 pr-3">{t.review.habitCol}</th>
                     <th className="py-2 pr-3">{t.review.causeCol}</th>
@@ -984,7 +1469,7 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
                     <tr>
                       <td
                         colSpan={6}
-                        className="px-2 py-4 text-center text-xs text-[#7d8b9e]"
+                        className="px-2 py-4 text-center text-xs text-muted"
                       >
                         {t.review.noPatches}
                       </td>
@@ -998,30 +1483,33 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
                       );
                       const resolvedName = habitNameMap.get(patch.habitId);
                       return (
-                        <tr key={patch.id} className="border-b border-white/6">
-                          <td className="py-2.5 pr-3 font-mono text-[#7d8b9e]">
+                        <tr
+                          key={patch.id}
+                          className="border-b border-border-subtle"
+                        >
+                          <td className="py-2.5 pr-3 font-mono text-muted">
                             {patch.weekId}
                           </td>
                           <td className="py-2.5 pr-3">
                             {resolvedName ? (
                               <div className="grid min-w-0">
-                                <span className="font-semibold text-[#eef2f6]">
+                                <span className="font-semibold text-text">
                                   {resolvedName}
                                 </span>
-                                <span className="font-mono text-[10px] text-[#7d8b9e]/65">
+                                <span className="font-mono text-[10px] text-muted/65">
                                   {patch.habitId}
                                 </span>
                               </div>
                             ) : (
-                              <span className="font-mono font-semibold text-[#38bdf8]">
+                              <span className="font-mono font-semibold text-accent">
                                 {patch.habitId}
                               </span>
                             )}
                           </td>
-                          <td className="py-2.5 pr-3 text-[#eef2f6]">
+                          <td className="py-2.5 pr-3 text-text">
                             {t.review.rootCauses[patch.rootCause]}
                           </td>
-                          <td className="py-2.5 pr-3 text-[#eef2f6]">
+                          <td className="py-2.5 pr-3 text-text">
                             {patch.systemPatch}
                           </td>
                           <td className="py-2.5 pr-3 font-mono">
@@ -1031,8 +1519,8 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
                               <span
                                 className={
                                   delta.deltaPct >= 0
-                                    ? "text-[#86efac]"
-                                    : "text-[#fca5a5]"
+                                    ? "text-ok-fg"
+                                    : "text-bad-fg"
                                 }
                               >
                                 {patch.weekId}: {delta.baselineRatePct}% →{" "}
@@ -1041,7 +1529,7 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
                                 {delta.deltaPct}%)
                               </span>
                             ) : (
-                              <span className="text-[#7d8b9e]">
+                              <span className="text-muted">
                                 {delta.nextWeekId}: {t.review.pendingNextWeek}
                               </span>
                             )}
@@ -1057,7 +1545,7 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
                                 );
                                 void handleUpdatePatchStatus(patch.id, status);
                               }}
-                              className="rounded-lg border border-white/15 bg-[#161d26] px-2.5 py-1 font-mono text-xs text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+                              className="rounded-lg border border-border-subtle bg-surface-elevated px-2.5 py-1 font-mono text-xs text-text outline-none focus:border-accent"
                             >
                               {PatchStatusSchema.options.map((st) => (
                                 <option key={st} value={st}>
@@ -1079,14 +1567,14 @@ export function WeeklyReviewView({ initialStep = 1 }: WeeklyReviewViewProps) {
             <button
               type="button"
               onClick={() => setActiveStep(3)}
-              className="cursor-pointer rounded-xl border border-white/10 bg-[#161d26] px-4 py-2.5 text-xs font-semibold text-[#eef2f6] transition hover:border-white/25"
+              className="cursor-pointer rounded-xl border border-border-subtle bg-surface-elevated px-4 py-2.5 text-xs font-semibold text-text transition hover:border-border-hover"
             >
               {t.review.prevStepBtn}
             </button>
             <button
               type="button"
               onClick={() => setActiveStep(3)}
-              className="cursor-pointer rounded-xl border border-[#38bdf8]/40 bg-[#38bdf8]/12 px-4 py-2.5 text-xs font-semibold text-[#38bdf8] transition hover:bg-[#38bdf8]/20"
+              className="cursor-pointer rounded-xl border border-accent/40 bg-accent/12 px-4 py-2.5 text-xs font-semibold text-accent transition hover:bg-accent/20"
             >
               {t.review.editReviewBtn}
             </button>

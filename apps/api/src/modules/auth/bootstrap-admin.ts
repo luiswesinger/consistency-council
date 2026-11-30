@@ -1,4 +1,8 @@
-import { PasswordSchema, UsernameSchema } from "@coherence/contracts";
+import {
+  LocaleSchema,
+  PasswordSchema,
+  UsernameSchema,
+} from "@coherence/contracts";
 import { z } from "zod";
 import { loadEnv } from "../../config/env.js";
 import { createDbClient, runMigrations } from "../../db/client.js";
@@ -26,6 +30,7 @@ async function main(): Promise<void> {
   const rawDisplayName = cli["display-name"] ?? process.env.ADMIN_DISPLAY_NAME;
   const rawPassword = cli.password ?? process.env.ADMIN_PASSWORD;
   const rawEmail = cli.email ?? process.env.ADMIN_EMAIL;
+  const rawLocale = cli.locale ?? process.env.ADMIN_LOCALE ?? "en";
 
   const username = UsernameSchema.parse(rawUsername);
   const displayName = z.string().trim().min(2).max(60).parse(rawDisplayName);
@@ -33,6 +38,7 @@ async function main(): Promise<void> {
   const email = rawEmail
     ? z.email().trim().toLowerCase().parse(rawEmail)
     : null;
+  const locale = LocaleSchema.parse(rawLocale);
 
   const env = loadEnv();
   const { sqlite, db } = createDbClient(env.DATABASE_PATH);
@@ -54,7 +60,7 @@ async function main(): Promise<void> {
       passwordHash,
       role: "admin",
       timezone: "Europe/Berlin",
-      locale: "de",
+      locale,
     });
 
     console.info(

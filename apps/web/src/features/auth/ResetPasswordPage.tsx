@@ -1,7 +1,10 @@
 import type { Locale } from "@coherence/contracts";
 import { type FormEvent, useState } from "react";
 import { Link, useSearchParams } from "react-router";
+import { ThemeSwitcher } from "../../components/ui/ThemeSwitcher.js";
 import { ApiClientError } from "../../lib/api-client.js";
+import { getBaseCopy } from "../../lib/i18n.js";
+import { useTheme } from "../../lib/theme.js";
 import { useAuthI18n } from "./auth-i18n.js";
 import { GuestLocaleSwitcher } from "./GuestLocaleSwitcher.js";
 import { useConfirmPasswordReset } from "./use-auth.js";
@@ -14,6 +17,8 @@ export function ResetPasswordPage({
   const [searchParams] = useSearchParams();
   const confirmReset = useConfirmPasswordReset();
   const { locale, copy, setGuestLocale } = useAuthI18n(explicitLocale);
+  const { preference: themePref, setTheme } = useTheme();
+  const baseCopy = getBaseCopy(locale);
 
   const [token, setToken] = useState(() => searchParams.get("token") ?? "");
   const [newPassword, setNewPassword] = useState("");
@@ -52,28 +57,34 @@ export function ResetPasswordPage({
   return (
     <div className="mx-auto mt-10 max-w-md">
       <section className="glass-surface rounded-2xl p-6 sm:p-8">
-        <div className="mb-5 flex items-start justify-between gap-3">
+        <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-lg font-bold text-[#eef2f6]">
-              {copy.reset.title}
-            </h2>
-            <p className="mt-1 text-xs text-[#7d8b9e]">{copy.reset.subtitle}</p>
+            <h2 className="text-lg font-bold text-text">{copy.reset.title}</h2>
+            <p className="mt-1 text-xs text-muted">{copy.reset.subtitle}</p>
           </div>
-          <GuestLocaleSwitcher
-            locale={locale}
-            ariaLabel={copy.common.languageLabel}
-            onChange={setGuestLocale}
-          />
+          <div className="flex items-center gap-1.5">
+            <ThemeSwitcher
+              preference={themePref}
+              onChange={setTheme}
+              labels={baseCopy.theme}
+              variant="cycle"
+            />
+            <GuestLocaleSwitcher
+              locale={locale}
+              ariaLabel={copy.common.languageLabel}
+              onChange={setGuestLocale}
+            />
+          </div>
         </div>
 
         {done ? (
           <div className="grid gap-4">
-            <div className="rounded-xl border border-[#22c55e]/50 bg-[#22c55e]/15 px-3.5 py-3 text-sm text-[#bbf7d0]">
+            <div className="rounded-xl border border-ok/50 bg-ok/15 px-3.5 py-3 text-sm text-ok-fg">
               {copy.reset.successMessage}
             </div>
             <Link
               to="/login"
-              className="rounded-xl bg-[#38bdf8] px-4 py-2.5 text-center text-sm font-semibold text-[#071018] transition hover:brightness-110"
+              className="min-h-11 rounded-xl bg-accent px-4 py-2.5 text-center text-sm font-semibold text-accent-ink transition hover:brightness-110"
             >
               {copy.reset.loginNow}
             </Link>
@@ -81,13 +92,13 @@ export function ResetPasswordPage({
         ) : (
           <>
             {errorMsg && (
-              <div className="mb-4 rounded-xl border border-[#ef4444]/60 bg-[#ef4444]/15 px-3.5 py-2.5 text-sm text-[#fecaca]">
+              <div className="mb-4 rounded-xl border border-bad/60 bg-bad/15 px-3.5 py-2.5 text-sm text-bad-fg">
                 {errorMsg}
               </div>
             )}
 
             <form onSubmit={handleSubmit} className="grid gap-3.5">
-              <label className="grid gap-1 text-xs font-medium text-[#7d8b9e]">
+              <label className="grid gap-1 text-xs font-medium text-muted">
                 {copy.reset.tokenLabel}
                 <input
                   type="text"
@@ -95,11 +106,11 @@ export function ResetPasswordPage({
                   value={token}
                   onChange={(e) => setToken(e.target.value)}
                   placeholder={copy.reset.tokenPlaceholder}
-                  className="rounded-xl border border-white/10 bg-[#161d26] px-3.5 py-2 font-mono text-xs text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+                  className="rounded-xl border border-border-subtle bg-surface-elevated px-3.5 py-2 font-mono text-xs text-text outline-none focus:border-accent"
                 />
               </label>
 
-              <label className="grid gap-1 text-xs font-medium text-[#7d8b9e]">
+              <label className="grid gap-1 text-xs font-medium text-muted">
                 {copy.reset.newPasswordLabel}
                 <input
                   type="password"
@@ -108,11 +119,11 @@ export function ResetPasswordPage({
                   minLength={12}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  className="rounded-xl border border-white/10 bg-[#161d26] px-3.5 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+                  className="rounded-xl border border-border-subtle bg-surface-elevated px-3.5 py-2 text-sm text-text outline-none focus:border-accent"
                 />
               </label>
 
-              <label className="grid gap-1 text-xs font-medium text-[#7d8b9e]">
+              <label className="grid gap-1 text-xs font-medium text-muted">
                 {copy.reset.confirmPasswordLabel}
                 <input
                   type="password"
@@ -121,14 +132,14 @@ export function ResetPasswordPage({
                   minLength={12}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="rounded-xl border border-white/10 bg-[#161d26] px-3.5 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+                  className="rounded-xl border border-border-subtle bg-surface-elevated px-3.5 py-2 text-sm text-text outline-none focus:border-accent"
                 />
               </label>
 
               <button
                 type="submit"
                 disabled={confirmReset.isPending}
-                className="mt-1 cursor-pointer rounded-xl bg-[#38bdf8] px-4 py-2.5 text-sm font-semibold text-[#071018] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
+                className="mt-1 min-h-11 cursor-pointer rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-accent-ink transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {confirmReset.isPending
                   ? copy.reset.submitting

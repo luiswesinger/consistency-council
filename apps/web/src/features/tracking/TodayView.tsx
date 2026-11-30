@@ -10,7 +10,6 @@ import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -24,17 +23,15 @@ import {
 } from "./TrackingModals.js";
 import {
   buildTodayDraftKey,
-  buildWeekdayPopoverLogPayload,
   compareKrId,
   computeMveSharePct,
-  computePopoverViewportShiftPx,
   findHabitDependencies,
   formatApiError,
   formatHumanIsoDate,
   getIsoWeekDates,
   nextAvailableId,
+  parseDurationDraft,
   parseIsoDateParts,
-  resolveDayPopoverAlignment,
   resolveHabitEditableNote,
   resolveLocalTodayIso,
   shiftIsoDate,
@@ -50,27 +47,24 @@ import {
   useSpec,
 } from "./use-tracking.js";
 
-const useIsomorphicLayoutEffect =
-  typeof window !== "undefined" ? useLayoutEffect : useEffect;
-
 function priorityColor(priority: number): string {
-  if (priority === 1) return "border-l-[#38bdf8]";
-  if (priority === 2) return "border-l-[#a78bfa]";
-  if (priority === 3) return "border-l-[#22c55e]";
-  return "border-l-[#38bdf8]";
+  if (priority === 1) return "border-l-accent";
+  if (priority === 2) return "border-l-purple";
+  if (priority === 3) return "border-l-ok";
+  return "border-l-accent";
 }
 
 function dotTone(status: ExecutionStatus | null | undefined): string {
   if (status === "FULL") {
-    return "border-[#22c55e]/60 bg-[#22c55e]/25 text-[#86efac]";
+    return "border-ok/60 bg-ok/25 text-ok-fg";
   }
   if (status === "MVE") {
-    return "border-[#f59e0b]/60 bg-[#f59e0b]/25 text-[#fde68a]";
+    return "border-warn/60 bg-warn/25 text-warn-fg";
   }
   if (status === "MISSED") {
-    return "border-[#ef4444]/60 bg-[#ef4444]/25 text-[#fca5a5]";
+    return "border-bad/60 bg-bad/25 text-bad-fg";
   }
-  return "border-white/10 bg-[#161d26] text-[#7d8b9e]";
+  return "border-border-subtle bg-surface-elevated text-muted";
 }
 
 export interface AntiGoalLiquidSwitchProps {
@@ -79,6 +73,7 @@ export interface AntiGoalLiquidSwitchProps {
   cleanLabel: string;
   breachLabel: string;
   ariaLabel: string;
+  className?: string | undefined;
   onToggle: (nextBreached: boolean) => void;
 }
 
@@ -88,6 +83,7 @@ export function AntiGoalLiquidSwitch({
   cleanLabel,
   breachLabel,
   ariaLabel,
+  className,
   onToggle,
 }: AntiGoalLiquidSwitchProps) {
   const [dragPct, setDragPct] = useState<number | null>(null);
@@ -182,7 +178,7 @@ export function AntiGoalLiquidSwitch({
           if (!breached) onToggle(true);
         }
       }}
-      className="liquid-switch"
+      className={className ? `liquid-switch ${className}` : "liquid-switch"}
     >
       <span
         aria-hidden="true"
@@ -193,14 +189,14 @@ export function AntiGoalLiquidSwitch({
       />
       <span
         className={`relative z-10 px-2.5 text-center text-xs font-semibold transition-colors ${
-          !showBreachTone ? "text-[#86efac]" : "text-[#7d8b9e]"
+          !showBreachTone ? "text-ok-fg" : "text-muted"
         }`}
       >
         {cleanLabel}
       </span>
       <span
         className={`relative z-10 px-2.5 text-center text-xs font-semibold transition-colors ${
-          showBreachTone ? "text-[#fca5a5]" : "text-[#7d8b9e]"
+          showBreachTone ? "text-bad-fg" : "text-muted"
         }`}
       >
         {breachLabel}
@@ -211,13 +207,11 @@ export function AntiGoalLiquidSwitch({
 
 export interface TodayViewProps {
   initialDate?: IsoDate | undefined;
-  initialWeekdayPopover?: { habitId: string; dayIndex: number } | undefined;
   initialExpandedNoteHabitId?: string | undefined;
 }
 
 export function TodayView({
   initialDate,
-  initialWeekdayPopover,
   initialExpandedNoteHabitId,
 }: TodayViewProps) {
   const { data: user } = useAuthMe();
@@ -237,24 +231,6 @@ export function TodayView({
   const [swipeDir, setSwipeDir] = useState<"next" | "prev" | null>(null);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const openMenuWrapRef = useRef<HTMLDivElement | null>(null);
-  const [openDayPopover, setOpenDayPopover] = useState<{
-    habitId: string;
-    dayIndex: number;
-  } | null>(() => initialWeekdayPopover ?? null);
-  const openDayPopoverWrapRef = useRef<HTMLDivElement | null>(null);
-  const openDayTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const popoverDialogRef = useRef<HTMLDivElement | null>(null);
-  const activePopoverKey = openDayPopover
-    ? `${openDayPopover.habitId}:${openDayPopover.dayIndex}`
-    : "";
-  const [popoverShiftState, setPopoverShiftState] = useState<{
-    key: string;
-    shiftPx: number;
-  }>({ key: "", shiftPx: 0 });
-  const popoverShiftPx =
-    activePopoverKey !== "" && popoverShiftState.key === activePopoverKey
-      ? popoverShiftState.shiftPx
-      : 0;
 
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [expandedDetails, setExpandedDetails] = useState<
@@ -275,6 +251,12 @@ export function TodayView({
   const [durationDrafts, setDurationDrafts] = useState<Record<string, string>>(
     {},
   );
+  const [antiGoalNoteDrafts, setAntiGoalNoteDrafts] = useState<
+    Record<string, string>
+  >({});
+  const [savedAntiGoalNoteKey, setSavedAntiGoalNoteKey] = useState<
+    string | null
+  >(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [modalError, setModalError] = useState<string | null>(null);
 
@@ -320,92 +302,10 @@ export function TodayView({
     };
   }, [openMenuId]);
 
-  useEffect(() => {
-    if (openDayPopover === null || typeof document === "undefined") {
-      return;
-    }
-    let tabTimer: number | null = null;
-    function handleOutsidePointerDown(e: PointerEvent) {
-      if (
-        e.target instanceof Node &&
-        openDayPopoverWrapRef.current &&
-        !openDayPopoverWrapRef.current.contains(e.target)
-      ) {
-        setOpenDayPopover(null);
-      }
-    }
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        setOpenDayPopover(null);
-        openDayTriggerRef.current?.focus();
-      } else if (e.key === "Tab") {
-        tabTimer = window.setTimeout(() => {
-          const active = document.activeElement;
-          if (
-            active instanceof Node &&
-            openDayPopoverWrapRef.current &&
-            !openDayPopoverWrapRef.current.contains(active)
-          ) {
-            setOpenDayPopover(null);
-          }
-        }, 0);
-      }
-    }
-    function handleFocusIn(e: FocusEvent) {
-      if (
-        e.target instanceof Node &&
-        openDayPopoverWrapRef.current &&
-        !openDayPopoverWrapRef.current.contains(e.target)
-      ) {
-        setOpenDayPopover(null);
-      }
-    }
-    document.addEventListener("pointerdown", handleOutsidePointerDown);
-    document.addEventListener("focusin", handleFocusIn);
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      if (tabTimer !== null) {
-        window.clearTimeout(tabTimer);
-      }
-      document.removeEventListener("pointerdown", handleOutsidePointerDown);
-      document.removeEventListener("focusin", handleFocusIn);
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [openDayPopover]);
-
-  useIsomorphicLayoutEffect(() => {
-    if (!activePopoverKey || typeof window === "undefined") {
-      return;
-    }
-    function recomputeShift() {
-      const el = popoverDialogRef.current;
-      if (!el) return;
-      const prevTransform = el.style.transform;
-      el.style.transform = "";
-      const rect = el.getBoundingClientRect();
-      el.style.transform = prevTransform;
-      const nextShift = Math.round(
-        computePopoverViewportShiftPx(
-          rect.left,
-          rect.right,
-          window.innerWidth,
-          8,
-        ),
-      );
-      setPopoverShiftState((prev) =>
-        prev.key === activePopoverKey && prev.shiftPx === nextShift
-          ? prev
-          : { key: activePopoverKey, shiftPx: nextShift },
-      );
-    }
-    recomputeShift();
-    window.addEventListener("resize", recomputeShift);
-    return () => {
-      window.removeEventListener("resize", recomputeShift);
-    };
-  }, [activePopoverKey]);
-
   function selectDateWithDirection(nextDate: IsoDate, resetToToday = false) {
+    if (nextDate > localTodayIso) {
+      return;
+    }
     const dir =
       nextDate > selectedDate
         ? "next"
@@ -415,7 +315,6 @@ export function TodayView({
     setSwipeDir(dir);
     setManualDate(resetToToday || nextDate === localTodayIso ? null : nextDate);
     setOpenMenuId(null);
-    setOpenDayPopover(null);
   }
 
   const spec = specQuery.data?.spec;
@@ -460,7 +359,7 @@ export function TodayView({
 
   if (dailyQuery.isLoading || specQuery.isLoading) {
     return (
-      <div className="glass-surface rounded-2xl p-6 text-sm text-[#7d8b9e]">
+      <div className="glass-surface rounded-2xl p-6 text-sm text-muted">
         {t.common.loading}
       </div>
     );
@@ -475,17 +374,17 @@ export function TodayView({
   if (isMissingSpec) {
     return (
       <div className="glass-surface rounded-2xl p-6">
-        <h2 className="text-base font-bold text-[#eef2f6]">
+        <h2 className="text-base font-bold text-text">
           {t.common.noSpecTitle}
         </h2>
-        <p className="mt-1 text-sm text-[#7d8b9e]">{t.common.noSpecDesc}</p>
+        <p className="mt-1 text-sm text-muted">{t.common.noSpecDesc}</p>
       </div>
     );
   }
 
   if (dailyQuery.error || specQuery.error || !daily || !spec) {
     return (
-      <div className="rounded-2xl border border-[#ef4444]/50 bg-[#ef4444]/15 p-6 text-sm text-[#fecaca]">
+      <div className="rounded-2xl border border-bad/50 bg-bad/15 p-6 text-sm text-bad-fg">
         {formatApiError(
           dailyQuery.error ?? specQuery.error,
           t.common.errorLoad,
@@ -507,13 +406,20 @@ export function TodayView({
     explicitNote?: string,
   ): Promise<boolean> {
     setErrorBanner(null);
-    const note = explicitNote ?? resolveHabitEditableNote(habit);
+    const draftKey = buildTodayDraftKey(selectedDate, habit.id);
+    const wasDrawerOpen = Boolean(expandedNotes[draftKey]);
+    const hadTypedDraftNote = (noteDrafts[draftKey]?.trim().length ?? 0) > 0;
+    const note =
+      explicitNote ?? noteDrafts[draftKey] ?? resolveHabitEditableNote(habit);
+    const fallbackDuration = habit.todayDurationMin ?? habit.duration_min;
     const durationMin =
       explicitDuration !== undefined
         ? explicitDuration
         : status === "MISSED"
           ? null
-          : (habit.todayDurationMin ?? habit.duration_min);
+          : wasDrawerOpen && durationDrafts[draftKey] !== undefined
+            ? parseDurationDraft(durationDrafts[draftKey], fallbackDuration)
+            : fallbackDuration;
 
     try {
       await logDailyMutation.mutateAsync({
@@ -523,6 +429,9 @@ export function TodayView({
         note,
         ...(durationMin !== undefined ? { durationMin } : {}),
       });
+      if (wasDrawerOpen && explicitNote === undefined && hadTypedDraftNote) {
+        setExpandedNotes((prev) => ({ ...prev, [draftKey]: false }));
+      }
       return true;
     } catch (err) {
       setErrorBanner(formatApiError(err, t.common.errorLoad));
@@ -530,45 +439,13 @@ export function TodayView({
     }
   }
 
-  async function handlePopoverLogHabit(
-    habit: HabitDailyItem,
-    dayIndex: number,
-    targetDate: IsoDate,
-    status: ExecutionStatus,
-  ) {
-    setErrorBanner(null);
-    setOpenDayPopover(null);
-    try {
-      await logDailyMutation.mutateAsync(
-        buildWeekdayPopoverLogPayload({
-          habit,
-          dayIndex,
-          targetDate,
-          selectedDate,
-          status,
-        }),
-      );
-    } catch (err) {
-      setErrorBanner(formatApiError(err, t.common.errorLoad));
-    }
-  }
-
   async function handleSaveNoteDuration(habit: HabitDailyItem) {
     const draftKey = buildTodayDraftKey(selectedDate, habit.id);
     const note = noteDrafts[draftKey] ?? resolveHabitEditableNote(habit);
-    const rawDuration = durationDrafts[draftKey];
-    let parsedDuration: number | null = habit.todayDurationMin;
-    if (rawDuration !== undefined) {
-      const trimmed = rawDuration.trim();
-      if (trimmed === "") {
-        parsedDuration = null;
-      } else {
-        const n = Number.parseInt(trimmed, 10);
-        if (!Number.isNaN(n)) {
-          parsedDuration = Math.max(0, Math.min(720, n));
-        }
-      }
-    }
+    const parsedDuration = parseDurationDraft(
+      durationDrafts[draftKey],
+      habit.todayDurationMin,
+    );
     const statusToSave = habit.todayStatus ?? "FULL";
     const ok = await handleLogHabit(habit, statusToSave, parsedDuration, note);
     if (ok) {
@@ -576,15 +453,36 @@ export function TodayView({
     }
   }
 
-  async function handleLogAntiGoal(antiGoalId: string, breached: boolean) {
+  async function handleLogAntiGoal(
+    antiGoalId: string,
+    breached: boolean,
+    explicitNote?: string,
+  ) {
     setErrorBanner(null);
+    const agDraftKey = buildTodayDraftKey(selectedDate, antiGoalId);
+    const existingAg = daily?.antiGoals.find((a) => a.id === antiGoalId);
+    const noteToSave = breached
+      ? (
+          explicitNote ??
+          antiGoalNoteDrafts[agDraftKey] ??
+          existingAg?.todayNote ??
+          ""
+        ).trim()
+      : "";
+
     try {
       await logAntiGoalMutation.mutateAsync({
         logDate: selectedDate,
         antiGoalId,
         breached,
-        note: "",
+        note: noteToSave,
       });
+      if (!breached) {
+        setAntiGoalNoteDrafts((prev) => ({ ...prev, [agDraftKey]: "" }));
+        setSavedAntiGoalNoteKey(null);
+      } else if (explicitNote !== undefined) {
+        setSavedAntiGoalNoteKey(agDraftKey);
+      }
     } catch (err) {
       setErrorBanner(formatApiError(err, t.common.errorLoad));
     }
@@ -683,9 +581,9 @@ export function TodayView({
       : activeDateHuman;
 
   return (
-    <div className="grid gap-6">
+    <div className="grid w-full min-w-0 grid-cols-1 gap-4 sm:gap-6">
       {errorBanner && (
-        <div className="rounded-xl border border-[#ef4444]/60 bg-[#ef4444]/15 px-4 py-3 text-sm text-[#fecaca]">
+        <div className="rounded-xl border border-bad/60 bg-bad/15 px-4 py-3 text-sm text-bad-fg">
           {errorBanner}
         </div>
       )}
@@ -693,80 +591,74 @@ export function TodayView({
       {/* Top 7-Day Quick Bar */}
       <section
         aria-label={t.today.quickBarLabel}
-        className="glass-surface relative flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5"
+        className="glass-surface relative flex w-full min-w-0 flex-col gap-2 rounded-2xl p-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-3.5 sm:py-2.5"
       >
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="grid w-full min-w-0 grid-cols-7 gap-1 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-1">
+          {weekDates.map((iso, idx) => {
+            const dayCode = WEEKDAY_CODES[idx] ?? `DAY-${idx}`;
+            const dayLabel = dayLabels[idx] ?? dayCode;
+            const fullDayName = fullDayNames[idx] ?? dayLabel;
+            const dayNum = parseIsoDateParts(iso).day;
+            const isSelected = iso === selectedDate;
+            const isToday = iso === localTodayIso;
+            const isYesterday = iso === yesterdayIso;
+            const isFuture = iso > localTodayIso;
+
+            return (
+              <button
+                key={iso}
+                type="button"
+                disabled={isFuture}
+                aria-pressed={isSelected}
+                aria-label={`${fullDayName} (${iso})${isToday ? ` · ${t.today.todayShort}` : isYesterday ? ` · ${t.today.yesterdayShort}` : ""}`}
+                onClick={() => selectDateWithDirection(iso, isToday)}
+                className={`relative flex min-h-11 w-full min-w-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border px-0.5 py-1 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 sm:inline-flex sm:min-h-0 sm:w-auto sm:flex-row sm:gap-1 sm:px-2 sm:py-1 ${
+                  isSelected
+                    ? "border-accent bg-accent/20 text-accent-fg"
+                    : isToday
+                      ? "border-accent/40 bg-surface-elevated text-text hover:border-accent"
+                      : "border-border-subtle bg-surface-elevated text-muted hover:border-border-hover hover:text-text"
+                }`}
+              >
+                <span className="text-[10px] leading-none opacity-80 sm:text-xs sm:opacity-100">
+                  {dayLabel}
+                </span>
+                <span className="text-xs font-bold leading-none sm:font-semibold">
+                  {dayNum}
+                  <span className="hidden sm:inline">.</span>
+                </span>
+                {(isToday || isYesterday) && (
+                  <span
+                    aria-hidden="true"
+                    className={`absolute top-1 right-1 h-1.5 w-1.5 rounded-full sm:static ${
+                      isToday ? "bg-accent" : "bg-warn/80"
+                    }`}
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="grid w-full min-w-0 grid-cols-[auto_1fr_1fr_auto_auto] items-center gap-1.5 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-1.5">
           <button
             type="button"
             aria-label={t.today.prevDay}
             onClick={() =>
               selectDateWithDirection(shiftIsoDate(selectedDate, -1))
             }
-            className="cursor-pointer rounded-lg border border-white/10 bg-[#161d26] px-2.5 py-1.5 text-xs font-semibold text-[#eef2f6] transition hover:border-[#38bdf8]"
+            className="min-h-9 shrink-0 cursor-pointer rounded-lg border border-border-subtle bg-surface-elevated px-2.5 py-1.5 text-xs font-semibold text-text transition hover:border-accent sm:min-h-0"
           >
             ←
           </button>
-
-          <div className="flex flex-wrap items-center gap-1">
-            {weekDates.map((iso, idx) => {
-              const dayCode = WEEKDAY_CODES[idx] ?? `DAY-${idx}`;
-              const dayLabel = dayLabels[idx] ?? dayCode;
-              const fullDayName = fullDayNames[idx] ?? dayLabel;
-              const dayNum = parseIsoDateParts(iso).day;
-              const isSelected = iso === selectedDate;
-              const isToday = iso === localTodayIso;
-              const isYesterday = iso === yesterdayIso;
-
-              return (
-                <button
-                  key={iso}
-                  type="button"
-                  aria-pressed={isSelected}
-                  aria-label={`${fullDayName} (${iso})${isToday ? ` · ${t.today.todayShort}` : isYesterday ? ` · ${t.today.yesterdayShort}` : ""}`}
-                  onClick={() => selectDateWithDirection(iso)}
-                  className={`relative inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold transition ${
-                    isSelected
-                      ? "border-[#38bdf8] bg-[#38bdf8]/20 text-[#bae6fd]"
-                      : isToday
-                        ? "border-[#38bdf8]/40 bg-[#161d26] text-[#eef2f6] hover:border-[#38bdf8]"
-                        : "border-white/10 bg-[#161d26] text-[#7d8b9e] hover:border-white/25 hover:text-[#eef2f6]"
-                  }`}
-                >
-                  {dayLabel} {dayNum}.
-                  {(isToday || isYesterday) && (
-                    <span
-                      aria-hidden="true"
-                      className={`h-1.5 w-1.5 rounded-full ${
-                        isToday ? "bg-[#38bdf8]" : "bg-[#f59e0b]/80"
-                      }`}
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-
-          <button
-            type="button"
-            aria-label={t.today.nextDay}
-            onClick={() =>
-              selectDateWithDirection(shiftIsoDate(selectedDate, 1))
-            }
-            className="cursor-pointer rounded-lg border border-white/10 bg-[#161d26] px-2.5 py-1.5 text-xs font-semibold text-[#eef2f6] transition hover:border-[#38bdf8]"
-          >
-            →
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             aria-pressed={isYesterdaySelected}
             onClick={() => selectDateWithDirection(yesterdayIso)}
-            className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+            className={`min-h-9 w-full truncate cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition sm:min-h-0 sm:w-auto ${
               isYesterdaySelected
-                ? "border-[#f59e0b]/70 bg-[#f59e0b]/20 text-[#fde68a]"
-                : "border-white/10 bg-[#161d26] text-[#eef2f6] hover:border-[#f59e0b]/50"
+                ? "border-warn/70 bg-warn/20 text-warn-fg"
+                : "border-border-subtle bg-surface-elevated text-text hover:border-warn/50"
             }`}
           >
             {t.today.yesterdayBtn}
@@ -775,13 +667,24 @@ export function TodayView({
             type="button"
             aria-pressed={isTodaySelected}
             onClick={() => selectDateWithDirection(localTodayIso, true)}
-            className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+            className={`min-h-9 w-full truncate cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition sm:min-h-0 sm:w-auto ${
               isTodaySelected
-                ? "border-[#38bdf8] bg-[#38bdf8]/20 text-[#bae6fd]"
-                : "border-[#38bdf8]/40 bg-[#38bdf8]/12 text-[#38bdf8] hover:bg-[#38bdf8]/20"
+                ? "border-accent bg-accent/20 text-accent-fg"
+                : "border-accent/40 bg-accent/12 text-accent hover:bg-accent/20"
             }`}
           >
             {t.common.todayBtn}
+          </button>
+          <button
+            type="button"
+            disabled={selectedDate >= localTodayIso}
+            aria-label={t.today.nextDay}
+            onClick={() =>
+              selectDateWithDirection(shiftIsoDate(selectedDate, 1))
+            }
+            className="min-h-9 shrink-0 cursor-pointer rounded-lg border border-border-subtle bg-surface-elevated px-2.5 py-1.5 text-xs font-semibold text-text transition hover:border-accent disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-0"
+          >
+            →
           </button>
           <button
             ref={calendarBtnRef}
@@ -790,7 +693,7 @@ export function TodayView({
             aria-haspopup="dialog"
             aria-expanded={calendarOpen}
             onClick={() => setCalendarOpen((v) => !v)}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/10 bg-[#161d26] px-2.5 py-1.5 text-xs font-semibold text-[#eef2f6] transition hover:border-[#38bdf8]"
+            className="inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border-subtle bg-surface-elevated px-2.5 py-1.5 text-xs font-semibold text-text transition hover:border-accent sm:min-h-0"
           >
             <svg
               aria-hidden="true"
@@ -798,14 +701,14 @@ export function TodayView({
               fill="none"
               stroke="currentColor"
               strokeWidth="1.5"
-              className="h-3.5 w-3.5 text-[#7d8b9e]"
+              className="h-3.5 w-3.5 text-muted"
             >
               <rect x="2" y="3" width="12" height="11" rx="2" />
               <line x1="2" y1="6.5" x2="14" y2="6.5" />
               <line x1="5" y1="1.5" x2="5" y2="4" />
               <line x1="11" y1="1.5" x2="11" y2="4" />
             </svg>
-            <span>{t.today.openCalendar}</span>
+            <span className="hidden sm:inline">{t.today.openCalendar}</span>
           </button>
         </div>
 
@@ -813,6 +716,7 @@ export function TodayView({
           open={calendarOpen}
           selectedDate={selectedDate}
           todayIso={localTodayIso}
+          maxDate={localTodayIso}
           localeTag={localeTag}
           highlightedWeekDates={weekDates}
           anchorRef={calendarBtnRef}
@@ -822,23 +726,21 @@ export function TodayView({
       </section>
 
       {/* KPI Strip */}
-      <section className="grid gap-3 sm:grid-cols-3">
-        <div className="glass-surface rounded-2xl p-4">
-          <div className="text-xs font-medium text-[#7d8b9e]">
+      <section className="grid w-full min-w-0 grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
+        <div className="glass-surface col-span-2 min-w-0 rounded-2xl p-3.5 sm:col-span-1 sm:p-4">
+          <div className="text-xs font-medium leading-snug text-muted break-words">
             {t.kpi.weeklyRate} ({summary.weekId})
           </div>
-          <div className="mt-1 flex items-baseline justify-between gap-2">
+          <div className="mt-1 flex flex-wrap items-baseline justify-between gap-2">
             <span
-              className={`text-2xl font-bold ${
-                summary.averageRatePct >= 70
-                  ? "text-[#22c55e]"
-                  : "text-[#f59e0b]"
+              className={`text-xl font-bold sm:text-2xl ${
+                summary.averageRatePct >= 70 ? "text-ok" : "text-warn"
               }`}
             >
               {summary.averageRatePct}%
             </span>
             {mveSharePct !== null && (
-              <span className="rounded-md border border-white/10 bg-[#161d26] px-2 py-0.5 text-[11px] text-[#7d8b9e]">
+              <span className="rounded-md border border-border-subtle bg-surface-elevated px-2 py-0.5 text-[11px] text-muted">
                 {t.kpi.fullLabel} {100 - mveSharePct}% · {t.kpi.mveShareLabel}{" "}
                 {mveSharePct}%
               </span>
@@ -846,8 +748,8 @@ export function TodayView({
           </div>
         </div>
 
-        <div className="glass-surface rounded-2xl p-4">
-          <div className="text-xs font-medium text-[#7d8b9e]">
+        <div className="glass-surface min-w-0 rounded-2xl p-3.5 sm:p-4">
+          <div className="text-xs font-medium leading-snug text-muted break-words">
             {summary.primaryInvariant
               ? `${summary.primaryInvariant.label} (${t.kpi.invariantMinPrefix} ${summary.primaryInvariant.minWeekly})`
               : t.kpi.primaryInvariant}
@@ -855,31 +757,29 @@ export function TodayView({
           <div className="mt-1">
             {summary.primaryInvariant ? (
               <span
-                className={`text-2xl font-bold ${
-                  summary.primaryInvariant.invariantOk
-                    ? "text-[#22c55e]"
-                    : "text-[#ef4444]"
+                className={`text-xl font-bold sm:text-2xl ${
+                  summary.primaryInvariant.invariantOk ? "text-ok" : "text-bad"
                 }`}
               >
                 {summary.primaryInvariant.completedCount} /{" "}
                 {summary.primaryInvariant.targetWeekly}
               </span>
             ) : (
-              <span className="text-sm font-medium text-[#7d8b9e]">
+              <span className="text-sm font-medium text-muted">
                 {t.common.notConfigured}
               </span>
             )}
           </div>
         </div>
 
-        <div className="glass-surface rounded-2xl p-4">
-          <div className="text-xs font-medium text-[#7d8b9e]">
+        <div className="glass-surface min-w-0 rounded-2xl p-3.5 sm:p-4">
+          <div className="text-xs font-medium leading-snug text-muted break-words">
             {t.kpi.openPatches}
           </div>
           <div className="mt-1">
             <span
-              className={`text-2xl font-bold ${
-                openPatchesCount === 0 ? "text-[#22c55e]" : "text-[#f59e0b]"
+              className={`text-xl font-bold sm:text-2xl ${
+                openPatchesCount === 0 ? "text-ok" : "text-warn"
               }`}
             >
               {openPatchesCount}
@@ -890,7 +790,7 @@ export function TodayView({
 
       <div
         key={selectedDate}
-        className={`grid gap-6 ${
+        className={`grid w-full min-w-0 grid-cols-1 gap-5 sm:gap-6 ${
           swipeDir === "next"
             ? "swipe-next"
             : swipeDir === "prev"
@@ -901,9 +801,9 @@ export function TodayView({
         {!isTodaySelected && (
           <div
             role="status"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#f59e0b]/45 bg-[#f59e0b]/12 px-4 py-3 text-xs text-[#fde68a]"
+            className="flex min-w-0 flex-col gap-2 rounded-2xl border border-warn/45 bg-warn/12 px-3.5 py-3 text-xs text-warn-fg sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-4"
           >
-            <span className="font-semibold">
+            <span className="min-w-0 break-words font-semibold">
               {selectedDate > localTodayIso
                 ? t.today.futureBannerPrefix
                 : t.today.retroactiveBannerPrefix}
@@ -912,7 +812,7 @@ export function TodayView({
             <button
               type="button"
               onClick={() => selectDateWithDirection(localTodayIso, true)}
-              className="cursor-pointer rounded-lg border border-[#38bdf8]/50 bg-[#38bdf8]/20 px-3 py-1 font-semibold text-[#bae6fd] transition hover:bg-[#38bdf8]/30"
+              className="w-full shrink-0 cursor-pointer rounded-lg border border-accent/50 bg-accent/20 px-3 py-1.5 font-semibold text-accent-fg transition hover:bg-accent/30 sm:w-auto sm:py-1"
             >
               {t.today.backToTodayBtn}
             </button>
@@ -920,18 +820,16 @@ export function TodayView({
         )}
 
         {/* Habits Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="flex flex-wrap items-baseline gap-2">
-              <h2 className="text-base font-bold text-[#eef2f6]">
-                {t.today.title}
-              </h2>
-              <span className="text-sm font-semibold text-[#38bdf8]">
+        <div className="flex items-start justify-between gap-2.5 sm:items-center">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <h2 className="text-base font-bold text-text">{t.today.title}</h2>
+              <span className="text-sm font-semibold text-accent">
                 {activeDateLead}
               </span>
             </div>
             <p
-              className={`font-mono text-xs text-[#7d8b9e] transition-opacity ${
+              className={`font-mono text-xs text-muted transition-opacity ${
                 dailyQuery.isFetching ? "opacity-60" : ""
               }`}
             >
@@ -941,7 +839,7 @@ export function TodayView({
           <button
             type="button"
             onClick={openAddHabitModal}
-            className="cursor-pointer rounded-xl bg-[#38bdf8] px-3.5 py-2 text-xs font-semibold text-[#071018] transition hover:brightness-110"
+            className="shrink-0 cursor-pointer whitespace-nowrap rounded-xl bg-accent px-3 py-2 text-xs font-semibold text-accent-ink transition hover:brightness-110 sm:px-3.5"
           >
             {t.today.addHabit}
           </button>
@@ -949,31 +847,33 @@ export function TodayView({
 
         {/* Priority-Grouped Habits */}
         {groupedHabits.length === 0 ? (
-          <div className="glass-surface rounded-2xl p-6 text-sm text-[#7d8b9e]">
+          <div className="glass-surface rounded-2xl p-6 text-sm text-muted">
             {t.today.noHabits}
           </div>
         ) : (
-          <div className="grid gap-5">
+          <div className="grid min-w-0 grid-cols-1 gap-5">
             {groupedHabits.map(({ objective, items }) => (
-              <section key={objective.id} className="grid gap-3">
-                <div className="flex items-center gap-2">
-                  <span className="rounded-md border border-white/10 bg-[#161d26] px-2 py-0.5 font-mono text-[11px] font-bold text-[#38bdf8]">
+              <section
+                key={objective.id}
+                className="grid min-w-0 grid-cols-1 gap-3"
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="shrink-0 rounded-md border border-border-subtle bg-surface-elevated px-2 py-0.5 font-mono text-[11px] font-bold text-accent">
                     {t.today.priorityPrefix}
                     {objective.priority}
                   </span>
-                  <h3 className="text-sm font-semibold text-[#eef2f6]">
+                  <h3 className="min-w-0 break-words text-sm font-semibold text-text">
                     {objective.title}
                   </h3>
                 </div>
 
-                <div className="grid gap-3">
+                <div className="grid min-w-0 grid-cols-1 gap-3">
                   {items.map((habit) => {
                     const draftKey = buildTodayDraftKey(selectedDate, habit.id);
                     const showDetails = Boolean(expandedDetails[habit.id]);
                     const showNoteEditor = Boolean(expandedNotes[draftKey]);
                     const isMenuOpen = openMenuId === habit.id;
-                    const hasOpenPopover =
-                      isMenuOpen || openDayPopover?.habitId === habit.id;
+                    const hasOpenPopover = isMenuOpen;
                     const editableNote = resolveHabitEditableNote(habit);
                     const hasNoteOrDuration =
                       editableNote.trim().length > 0 ||
@@ -985,36 +885,82 @@ export function TodayView({
                     return (
                       <article
                         key={habit.id}
-                        className={`glass-surface relative rounded-2xl border-l-4 p-4 ${priorityColor(objective.priority)} ${
+                        className={`glass-surface relative w-full min-w-0 rounded-2xl border-l-4 p-3.5 sm:p-4 ${priorityColor(objective.priority)} ${
                           hasOpenPopover ? "z-50" : ""
                         }`}
                       >
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <h4 className="text-[15px] font-bold text-[#eef2f6]">
-                                {habit.name}
-                              </h4>
+                        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-2 sm:flex sm:flex-wrap sm:items-start sm:justify-between sm:gap-3">
+                          <div className="min-w-0 sm:flex-1">
+                            <h4 className="break-words text-[15px] font-bold leading-snug text-text">
+                              {habit.name}
+                            </h4>
+                            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
                               {habit.streak > 0 && (
-                                <span className="rounded-md border border-[#22c55e]/40 bg-[#22c55e]/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#86efac]">
+                                <span className="rounded-md border border-ok/40 bg-ok/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-ok-fg">
                                   {habit.streak} {t.today.streakDays}
                                 </span>
                               )}
-                              <span className="text-xs text-[#7d8b9e]">
+                              <span className="text-xs text-muted">
                                 {habit.weekly_target_days}
                                 {t.today.targetPerWeek}
                               </span>
-                              <span className="border-0 font-mono text-[11px] text-[#7d8b9e]/65">
+                              <span className="border-0 font-mono text-[11px] text-muted/65">
                                 {habit.parent_kr}
                               </span>
-                              <span className="font-mono text-[10px] text-[#7d8b9e]/75 opacity-65">
+                              <span className="font-mono text-[10px] text-muted/75 opacity-65">
                                 {habit.id}
                               </span>
                             </div>
                           </div>
 
+                          <div
+                            ref={isMenuOpen ? openMenuWrapRef : null}
+                            className="kebab-wrap col-start-2 row-start-1 justify-self-end sm:order-3"
+                          >
+                            <button
+                              type="button"
+                              aria-label={t.today.habitOptions}
+                              aria-haspopup="menu"
+                              aria-expanded={isMenuOpen}
+                              onClick={() => {
+                                setOpenMenuId((prev) =>
+                                  prev === habit.id ? null : habit.id,
+                                );
+                              }}
+                              className="kebab-btn"
+                            >
+                              ⋮
+                            </button>
+                            {isMenuOpen && (
+                              <div className="kebab-menu" role="menu">
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    openEditHabitModal(habit);
+                                  }}
+                                >
+                                  {t.common.edit}
+                                </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className="danger"
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    setModalError(null);
+                                    setDeleteTarget(habit);
+                                  }}
+                                >
+                                  {t.common.delete}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+
                           {/* Controls */}
-                          <div className="flex flex-wrap items-center gap-1.5">
+                          <div className="col-span-2 flex flex-wrap items-center gap-1.5 sm:order-2 sm:col-auto sm:ml-auto">
                             <button
                               type="button"
                               aria-expanded={showDetails}
@@ -1024,7 +970,7 @@ export function TodayView({
                                   [habit.id]: !prev[habit.id],
                                 }))
                               }
-                              className="cursor-pointer rounded-lg border-0 bg-transparent px-2 py-1 text-[11px] font-medium text-[#7d8b9e]/80 transition hover:bg-white/5 hover:text-[#eef2f6]"
+                              className="cursor-pointer rounded-lg border-0 bg-transparent px-2 py-1 text-[11px] font-medium text-muted/80 transition hover:bg-hover-surface hover:text-text"
                             >
                               {t.today.detailsToggle}
                             </button>
@@ -1044,6 +990,17 @@ export function TodayView({
                                         ? String(habit.todayDurationMin)
                                         : String(habit.duration_min),
                                   }));
+                                } else {
+                                  setNoteDrafts((prev) => {
+                                    const next = { ...prev };
+                                    delete next[draftKey];
+                                    return next;
+                                  });
+                                  setDurationDrafts((prev) => {
+                                    const next = { ...prev };
+                                    delete next[draftKey];
+                                    return next;
+                                  });
                                 }
                                 setExpandedNotes((prev) => ({
                                   ...prev,
@@ -1052,64 +1009,23 @@ export function TodayView({
                               }}
                               className={`cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] transition ${
                                 hasNoteOrDuration
-                                  ? "border-[#38bdf8]/40 bg-[#38bdf8]/12 text-[#bae6fd]"
-                                  : "border-white/10 bg-[#161d26] text-[#7d8b9e] hover:border-white/25 hover:text-white"
+                                  ? "border-accent/40 bg-accent/12 text-accent-fg"
+                                  : "border-border-subtle bg-surface-elevated text-muted hover:border-border-hover hover:text-text"
                               }`}
                             >
                               {t.today.noteDurationToggle}
                             </button>
 
-                            <div
-                              ref={isMenuOpen ? openMenuWrapRef : null}
-                              className="kebab-wrap"
-                            >
-                              <button
-                                type="button"
-                                aria-label={t.today.habitOptions}
-                                aria-haspopup="menu"
-                                aria-expanded={isMenuOpen}
-                                onClick={() => {
-                                  setOpenDayPopover(null);
-                                  setOpenMenuId((prev) =>
-                                    prev === habit.id ? null : habit.id,
-                                  );
-                                }}
-                                className="kebab-btn"
-                              >
-                                ⋮
-                              </button>
-                              {isMenuOpen && (
-                                <div className="kebab-menu" role="menu">
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    onClick={() => {
-                                      setOpenMenuId(null);
-                                      openEditHabitModal(habit);
-                                    }}
-                                  >
-                                    {t.common.edit}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    className="danger"
-                                    onClick={() => {
-                                      setOpenMenuId(null);
-                                      setModalError(null);
-                                      setDeleteTarget(habit);
-                                    }}
-                                  >
-                                    {t.common.delete}
-                                  </button>
-                                </div>
-                              )}
-                            </div>
+                            {habit.todayDurationMin !== null && (
+                              <span className="ml-auto font-mono text-xs text-muted sm:hidden">
+                                {habit.todayDurationMin}m
+                              </span>
+                            )}
                           </div>
                         </div>
 
-                        {/* 7-day interactive weekday popover strip (full-width row) */}
-                        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                        {/* 7-day retroactive day-jump strip (full-width row) */}
+                        <div className="mt-2.5 grid w-full min-w-0 grid-cols-7 gap-1 sm:flex sm:flex-wrap sm:items-center sm:gap-1.5">
                           {habit.weekDays.map((st, idx) => {
                             const dayCode = WEEKDAY_CODES[idx] ?? `DAY-${idx}`;
                             const dayLabel = dayLabels[idx] ?? dayCode;
@@ -1119,19 +1035,14 @@ export function TodayView({
                               return (
                                 <span
                                   key={dayCode}
-                                  className={`inline-flex h-6 min-w-7 items-center justify-center rounded-md border px-1 text-[10px] font-semibold ${dotTone(st)}`}
+                                  className={`inline-flex h-9 w-full min-w-0 sm:h-6 sm:w-auto sm:min-w-7 items-center justify-center rounded-md border px-1 text-[10px] font-semibold ${dotTone(st)}`}
                                 >
                                   {dayLabel}
                                 </span>
                               );
                             }
-                            const isThisDayPopoverOpen =
-                              openDayPopover?.habitId === habit.id &&
-                              openDayPopover.dayIndex === idx;
                             const isSelectedDay = dayDate === selectedDate;
-                            const isFutureDay =
-                              dayDate > localTodayIso && st === null;
-                            const align = resolveDayPopoverAlignment(idx);
+                            const isFutureDay = dayDate > localTodayIso;
                             const statusLabel =
                               st === "FULL"
                                 ? t.today.fullBtn
@@ -1142,141 +1053,58 @@ export function TodayView({
                                     : t.common.none;
 
                             return (
-                              <div
+                              <button
                                 key={dayCode}
-                                ref={
-                                  isThisDayPopoverOpen
-                                    ? openDayPopoverWrapRef
-                                    : null
-                                }
-                                className="relative"
-                              >
-                                <button
-                                  ref={
-                                    isThisDayPopoverOpen
-                                      ? openDayTriggerRef
-                                      : null
-                                  }
-                                  type="button"
-                                  disabled={habitActionDisabled}
-                                  aria-haspopup="dialog"
-                                  aria-expanded={isThisDayPopoverOpen}
-                                  aria-label={`${fullDayName} (${dayDate}) — ${statusLabel}`}
-                                  title={`${fullDayName} (${dayDate}): ${statusLabel}`}
-                                  onClick={() => {
-                                    setOpenMenuId(null);
-                                    setOpenDayPopover((prev) =>
-                                      prev?.habitId === habit.id &&
-                                      prev.dayIndex === idx
-                                        ? null
-                                        : {
-                                            habitId: habit.id,
-                                            dayIndex: idx,
-                                          },
+                                type="button"
+                                disabled={isFutureDay}
+                                aria-pressed={isSelectedDay}
+                                aria-label={`${fullDayName} (${dayDate}) — ${statusLabel}`}
+                                title={`${fullDayName} (${dayDate}): ${statusLabel}`}
+                                onClick={() => {
+                                  if (!isFutureDay) {
+                                    selectDateWithDirection(
+                                      dayDate,
+                                      dayDate === localTodayIso,
                                     );
-                                  }}
-                                  className={`inline-flex h-6 min-w-7 cursor-pointer items-center justify-center rounded-md border px-1 text-[10px] font-semibold transition hover:border-[#38bdf8]/70 disabled:cursor-not-allowed disabled:opacity-50 ${dotTone(st)} ${
-                                    isSelectedDay
-                                      ? "ring-1 ring-[#38bdf8] ring-offset-1 ring-offset-[#11161d]"
-                                      : isFutureDay
-                                        ? "opacity-75"
-                                        : ""
-                                  }`}
-                                >
-                                  {dayLabel}
-                                </button>
-                                {isThisDayPopoverOpen && (
-                                  <div
-                                    ref={popoverDialogRef}
-                                    role="dialog"
-                                    data-weekday-popover="true"
-                                    aria-label={`${t.today.selectWeekdayStatus}: ${fullDayName} (${dayDate})`}
-                                    style={
-                                      popoverShiftPx !== 0
-                                        ? {
-                                            transform: `translateX(${popoverShiftPx}px)`,
-                                          }
-                                        : undefined
-                                    }
-                                    className={`absolute top-[calc(100%+6px)] z-50 flex w-max items-center gap-1 rounded-xl border border-white/15 bg-[#141a23]/95 p-1.5 shadow-2xl backdrop-blur-xl ${
-                                      align === "right" ? "right-0" : "left-0"
-                                    }`}
-                                  >
-                                    {(
-                                      [
-                                        {
-                                          status: "FULL" as const,
-                                          label: t.today.fullBtn,
-                                          tone:
-                                            st === "FULL"
-                                              ? "border-[#22c55e] bg-[#22c55e]/25 text-[#86efac]"
-                                              : "border-white/10 bg-[#161d26] text-[#eef2f6] hover:border-[#22c55e]/60",
-                                        },
-                                        {
-                                          status: "MVE" as const,
-                                          label: t.today.mveBtn,
-                                          tone:
-                                            st === "MVE"
-                                              ? "border-[#f59e0b] bg-[#f59e0b]/25 text-[#fde68a]"
-                                              : "border-white/10 bg-[#161d26] text-[#eef2f6] hover:border-[#f59e0b]/60",
-                                        },
-                                        {
-                                          status: "MISSED" as const,
-                                          label: t.today.missedBtn,
-                                          tone:
-                                            st === "MISSED"
-                                              ? "border-[#ef4444] bg-[#ef4444]/25 text-[#fca5a5]"
-                                              : "border-white/10 bg-[#161d26] text-[#7d8b9e] hover:border-[#ef4444]/60 hover:text-white",
-                                        },
-                                      ] as const
-                                    ).map((opt) => (
-                                      <button
-                                        key={opt.status}
-                                        type="button"
-                                        disabled={habitActionDisabled}
-                                        aria-pressed={st === opt.status}
-                                        onClick={() =>
-                                          void handlePopoverLogHabit(
-                                            habit,
-                                            idx,
-                                            dayDate,
-                                            opt.status,
-                                          )
-                                        }
-                                        className={`cursor-pointer rounded-lg border px-2 py-1 text-[11px] font-semibold transition disabled:opacity-50 ${opt.tone}`}
-                                      >
-                                        {opt.label}
-                                      </button>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
+                                  }
+                                }}
+                                className={`inline-flex h-9 w-full min-w-0 sm:h-6 sm:w-auto sm:min-w-7 cursor-pointer items-center justify-center rounded-md border px-1 text-[10px] font-semibold transition hover:border-accent/70 disabled:cursor-not-allowed disabled:opacity-40 ${dotTone(st)} ${
+                                  isSelectedDay
+                                    ? "ring-1 ring-accent ring-offset-1 ring-offset-surface"
+                                    : ""
+                                }`}
+                              >
+                                {dayLabel}
+                              </button>
                             );
                           })}
                         </div>
 
                         {/* Execution status buttons */}
-                        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/8 pt-3">
+                        <div className="mt-3 grid w-full min-w-0 grid-cols-3 gap-1.5 border-t border-border-subtle pt-3 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
                           <button
                             type="button"
                             disabled={habitActionDisabled}
                             onClick={() => void handleLogHabit(habit, "FULL")}
-                            className={`cursor-pointer rounded-xl border px-3.5 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
+                            className={`flex min-h-11 w-full min-w-0 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border px-1.5 py-1.5 text-center text-xs font-semibold leading-tight transition disabled:opacity-50 sm:min-h-0 sm:w-auto sm:flex-row sm:gap-1 sm:px-3.5 ${
                               habit.todayStatus === "FULL"
-                                ? "border-[#22c55e] bg-[#22c55e]/20 text-[#86efac]"
-                                : "border-white/10 bg-[#161d26] text-[#eef2f6] hover:border-[#22c55e]/60"
+                                ? "border-ok bg-ok/20 text-ok-fg"
+                                : "border-border-subtle bg-surface-elevated text-text hover:border-ok/60"
                             }`}
                           >
-                            {t.today.fullBtn} ({habit.duration_min}m)
+                            <span>{t.today.fullBtn}</span>
+                            <span className="text-[10px] opacity-80 sm:text-xs sm:opacity-100">
+                              ({habit.duration_min}m)
+                            </span>
                           </button>
                           <button
                             type="button"
                             disabled={habitActionDisabled}
                             onClick={() => void handleLogHabit(habit, "MVE")}
-                            className={`cursor-pointer rounded-xl border px-3.5 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
+                            className={`flex min-h-11 w-full min-w-0 cursor-pointer items-center justify-center rounded-xl border px-1.5 py-1.5 text-center text-xs font-semibold leading-tight transition disabled:opacity-50 sm:min-h-0 sm:w-auto sm:px-3.5 ${
                               habit.todayStatus === "MVE"
-                                ? "border-[#f59e0b] bg-[#f59e0b]/20 text-[#fde68a]"
-                                : "border-white/10 bg-[#161d26] text-[#eef2f6] hover:border-[#f59e0b]/60"
+                                ? "border-warn bg-warn/20 text-warn-fg"
+                                : "border-border-subtle bg-surface-elevated text-text hover:border-warn/60"
                             }`}
                           >
                             {t.today.mveBtn}
@@ -1285,17 +1113,17 @@ export function TodayView({
                             type="button"
                             disabled={habitActionDisabled}
                             onClick={() => void handleLogHabit(habit, "MISSED")}
-                            className={`cursor-pointer rounded-xl border px-3.5 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
+                            className={`flex min-h-11 w-full min-w-0 cursor-pointer items-center justify-center rounded-xl border px-1.5 py-1.5 text-center text-xs font-semibold leading-tight transition disabled:opacity-50 sm:min-h-0 sm:w-auto sm:px-3.5 ${
                               habit.todayStatus === "MISSED"
-                                ? "border-[#ef4444] bg-[#ef4444]/20 text-[#fca5a5]"
-                                : "border-white/10 bg-[#161d26] text-[#7d8b9e] hover:border-[#ef4444]/60 hover:text-white"
+                                ? "border-bad bg-bad/20 text-bad-fg"
+                                : "border-border-subtle bg-surface-elevated text-muted hover:border-bad/60 hover:text-text"
                             }`}
                           >
                             {t.today.missedBtn}
                           </button>
 
                           {habit.todayDurationMin !== null && (
-                            <span className="ml-auto font-mono text-xs text-[#7d8b9e]">
+                            <span className="hidden font-mono text-xs text-muted sm:ml-auto sm:inline">
                               {habit.todayDurationMin}m
                             </span>
                           )}
@@ -1303,36 +1131,30 @@ export function TodayView({
 
                         {/* Expandable Trigger / Action / MVE / Friction drawer */}
                         {showDetails && (
-                          <div className="mt-3 grid gap-2 rounded-xl border border-white/10 bg-[#090c10]/60 p-3 text-xs sm:grid-cols-2">
-                            <div>
-                              <span className="font-semibold text-[#38bdf8]">
+                          <div className="mt-3 grid min-w-0 grid-cols-1 gap-2 rounded-xl border border-border-subtle bg-bg/60 p-3 text-xs sm:grid-cols-2">
+                            <div className="min-w-0 break-words">
+                              <span className="font-semibold text-accent">
                                 {t.today.trigger}:{" "}
                               </span>
-                              <span className="text-[#eef2f6]">
-                                {habit.trigger}
-                              </span>
+                              <span className="text-text">{habit.trigger}</span>
                             </div>
-                            <div>
-                              <span className="font-semibold text-[#22c55e]">
+                            <div className="min-w-0 break-words">
+                              <span className="font-semibold text-ok">
                                 {t.today.action}:{" "}
                               </span>
-                              <span className="text-[#eef2f6]">
-                                {habit.action}
-                              </span>
+                              <span className="text-text">{habit.action}</span>
                             </div>
-                            <div>
-                              <span className="font-semibold text-[#f59e0b]">
+                            <div className="min-w-0 break-words">
+                              <span className="font-semibold text-warn">
                                 {t.today.mve}:{" "}
                               </span>
-                              <span className="text-[#eef2f6]">
-                                {habit.mve}
-                              </span>
+                              <span className="text-text">{habit.mve}</span>
                             </div>
-                            <div>
-                              <span className="font-semibold text-[#a78bfa]">
+                            <div className="min-w-0 break-words">
+                              <span className="font-semibold text-purple">
                                 {t.today.friction}:{" "}
                               </span>
-                              <span className="text-[#eef2f6]">
+                              <span className="text-text">
                                 {habit.friction_design}
                               </span>
                             </div>
@@ -1390,10 +1212,10 @@ export function TodayView({
                             };
 
                             return (
-                              <div className="mt-3 grid gap-3.5 rounded-xl border border-white/10 bg-[#090c10]/65 p-3.5">
-                                <div className="grid gap-2">
+                              <div className="mt-3 grid min-w-0 grid-cols-1 gap-3.5 rounded-xl border border-border-subtle bg-bg/65 p-3.5">
+                                <div className="grid min-w-0 grid-cols-1 gap-2">
                                   <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <span className="text-xs font-medium text-[#7d8b9e]">
+                                    <span className="text-xs font-medium text-muted">
                                       {t.today.durationLabel}
                                     </span>
                                     <div className="flex items-center gap-1.5">
@@ -1401,18 +1223,18 @@ export function TodayView({
                                         type="button"
                                         aria-label="-5 min"
                                         onClick={() => setMin(currentMin - 5)}
-                                        className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-white/10 bg-[#161d26] text-xs font-bold text-[#eef2f6] transition hover:border-[#38bdf8] hover:text-[#38bdf8]"
+                                        className="flex h-8 w-8 sm:h-6 sm:w-6 cursor-pointer items-center justify-center rounded-md border border-border-subtle bg-surface-elevated text-xs font-bold text-text transition hover:border-accent hover:text-accent"
                                       >
                                         −
                                       </button>
-                                      <span className="min-w-[64px] rounded-md border border-[#38bdf8]/40 bg-[#38bdf8]/15 px-2 py-0.5 text-center font-mono text-xs font-bold text-[#bae6fd]">
+                                      <span className="min-w-[64px] rounded-md border border-accent/40 bg-accent/15 px-2 py-0.5 text-center font-mono text-xs font-bold text-accent-fg">
                                         {durationBadge}
                                       </span>
                                       <button
                                         type="button"
                                         aria-label="+5 min"
                                         onClick={() => setMin(currentMin + 5)}
-                                        className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md border border-white/10 bg-[#161d26] text-xs font-bold text-[#eef2f6] transition hover:border-[#38bdf8] hover:text-[#38bdf8]"
+                                        className="flex h-8 w-8 sm:h-6 sm:w-6 cursor-pointer items-center justify-center rounded-md border border-border-subtle bg-surface-elevated text-xs font-bold text-text transition hover:border-accent hover:text-accent"
                                       >
                                         +
                                       </button>
@@ -1449,8 +1271,8 @@ export function TodayView({
                                           onClick={() => setMin(val)}
                                           className={`cursor-pointer rounded-md border px-2 py-0.5 font-mono text-[11px] transition ${
                                             isSelected
-                                              ? "border-[#38bdf8] bg-[#38bdf8]/20 font-semibold text-[#bae6fd]"
-                                              : "border-white/10 bg-[#161d26] text-[#7d8b9e] hover:border-white/25 hover:text-[#eef2f6]"
+                                              ? "border-accent bg-accent/20 font-semibold text-accent-fg"
+                                              : "border-border-subtle bg-surface-elevated text-muted hover:border-border-hover hover:text-text"
                                           }`}
                                         >
                                           {val}m{isPlanned ? " ★" : ""}
@@ -1460,8 +1282,8 @@ export function TodayView({
                                   </div>
                                 </div>
 
-                                <div className="grid gap-2 sm:grid-cols-4">
-                                  <label className="grid gap-1 text-xs text-[#7d8b9e] sm:col-span-3">
+                                <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-4">
+                                  <label className="grid min-w-0 grid-cols-1 gap-1 text-xs text-muted sm:col-span-3">
                                     {t.today.noteLabel}
                                     <input
                                       type="text"
@@ -1476,7 +1298,7 @@ export function TodayView({
                                         }))
                                       }
                                       placeholder={t.today.notePlaceholder}
-                                      className="rounded-lg border border-white/10 bg-[#161d26] px-2.5 py-1.5 text-xs text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+                                      className="w-full min-w-0 rounded-lg border border-border-subtle bg-surface-elevated px-2.5 py-1.5 text-xs text-text outline-none focus:border-accent"
                                     />
                                   </label>
                                   <div className="flex items-end">
@@ -1486,7 +1308,7 @@ export function TodayView({
                                       onClick={() =>
                                         void handleSaveNoteDuration(habit)
                                       }
-                                      className="w-full cursor-pointer rounded-lg bg-[#38bdf8] px-3 py-1.5 text-xs font-semibold text-[#071018] hover:brightness-110 disabled:opacity-50"
+                                      className="w-full cursor-pointer rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:brightness-110 disabled:opacity-50"
                                     >
                                       {t.today.saveLog}
                                     </button>
@@ -1505,42 +1327,88 @@ export function TodayView({
         )}
 
         {/* Anti-Goals Card */}
-        <section className="glass-surface rounded-2xl p-5">
-          <h3 className="mb-3 text-sm font-bold text-[#eef2f6]">
+        <section className="glass-surface w-full min-w-0 rounded-2xl p-4 sm:p-5">
+          <h3 className="mb-3 text-sm font-bold text-text">
             {t.today.antiGoalsTitle}
           </h3>
-          <div className="grid gap-2.5">
-            {daily.antiGoals.map((ag) => (
-              <div
-                key={ag.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#161d26]/70 px-3.5 py-2.5"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-[#eef2f6]">
-                      {ag.target}
-                    </span>
-                    <span className="font-mono text-[10px] text-[#7d8b9e] opacity-60">
-                      {ag.id}
-                    </span>
+          <div className="grid min-w-0 grid-cols-1 gap-2.5">
+            {daily.antiGoals.map((ag) => {
+              const agDraftKey = buildTodayDraftKey(selectedDate, ag.id);
+              const agNoteVal = antiGoalNoteDrafts[agDraftKey] ?? ag.todayNote;
+              const isBreachSaved = savedAntiGoalNoteKey === agDraftKey;
+
+              return (
+                <div
+                  key={ag.id}
+                  className="grid min-w-0 grid-cols-1 gap-2.5 rounded-xl border border-border-subtle bg-surface-elevated/70 px-3 py-2.5 sm:px-3.5"
+                >
+                  <div className="flex min-w-0 flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="break-words text-sm font-semibold text-text">
+                          {ag.target}
+                        </span>
+                        <span className="font-mono text-[10px] text-muted opacity-60">
+                          {ag.id}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 break-words text-xs text-muted">
+                        {ag.rule}
+                      </p>
+                    </div>
+                    <AntiGoalLiquidSwitch
+                      breached={ag.breachedToday}
+                      disabled={
+                        logAntiGoalMutation.isPending ||
+                        dailyQuery.isPlaceholderData
+                      }
+                      cleanLabel={t.today.antiGoalClean}
+                      breachLabel={t.today.antiGoalBreach}
+                      ariaLabel={`${t.today.antiGoalSwitchLabel}: ${ag.target}`}
+                      className="w-full sm:w-auto"
+                      onToggle={(nextBreached) =>
+                        void handleLogAntiGoal(ag.id, nextBreached)
+                      }
+                    />
                   </div>
-                  <p className="text-xs text-[#7d8b9e]">{ag.rule}</p>
+
+                  {ag.breachedToday && (
+                    <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-bad/35 bg-bg/60 p-2 sm:flex-row sm:items-center">
+                      <input
+                        type="text"
+                        maxLength={500}
+                        aria-label={`${t.today.antiGoalNoteLabel}: ${ag.target}`}
+                        value={agNoteVal}
+                        onChange={(e) => {
+                          setSavedAntiGoalNoteKey(null);
+                          setAntiGoalNoteDrafts((prev) => ({
+                            ...prev,
+                            [agDraftKey]: e.target.value,
+                          }));
+                        }}
+                        placeholder={t.today.antiGoalNotePlaceholder}
+                        className="w-full min-w-0 rounded-lg border border-border-subtle bg-surface-elevated px-2.5 py-1.5 text-xs text-text outline-none focus:border-accent sm:flex-1"
+                      />
+                      <button
+                        type="button"
+                        disabled={
+                          logAntiGoalMutation.isPending ||
+                          dailyQuery.isPlaceholderData
+                        }
+                        onClick={() =>
+                          void handleLogAntiGoal(ag.id, true, agNoteVal)
+                        }
+                        className="min-h-9 w-full shrink-0 cursor-pointer rounded-lg border border-bad/45 bg-bad/20 px-3 py-1.5 text-xs font-semibold text-bad-fg transition hover:bg-bad/30 disabled:opacity-50 sm:min-h-0 sm:w-auto"
+                      >
+                        {isBreachSaved
+                          ? `✓ ${t.today.breachNoteSaved}`
+                          : t.today.saveBreachNote}
+                      </button>
+                    </div>
+                  )}
                 </div>
-                <AntiGoalLiquidSwitch
-                  breached={ag.breachedToday}
-                  disabled={
-                    logAntiGoalMutation.isPending ||
-                    dailyQuery.isPlaceholderData
-                  }
-                  cleanLabel={t.today.antiGoalClean}
-                  breachLabel={t.today.antiGoalBreach}
-                  ariaLabel={`${t.today.antiGoalSwitchLabel}: ${ag.target}`}
-                  onToggle={(nextBreached) =>
-                    void handleLogAntiGoal(ag.id, nextBreached)
-                  }
-                />
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       </div>

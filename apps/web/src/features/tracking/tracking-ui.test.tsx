@@ -1,6 +1,7 @@
 import {
   type AuthUser,
   type GetDailyResponse,
+  type GetWeeklyReviewReportResponse,
   type GetWeeklyTelemetryResponse,
   type KeyResult,
   type Locale,
@@ -74,6 +75,7 @@ function makeDailyResponse(logDate: string, weekId: string): GetDailyResponse {
     antiGoals: STARTER_SPEC.anti_goals.map((ag, idx) => ({
       ...ag,
       breachedToday: idx === 0,
+      todayNote: idx === 0 ? "Watched videos late" : "",
     })),
     weeklySummary: {
       weekId,
@@ -348,7 +350,7 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
     expect(blockEditHtml).toContain("w-full min-w-0 max-w-full truncate");
   });
 
-  it("renders M3 TodayView top quick bar, 3-card KPI strip, decluttered metadata, retroactive banner, auto-missed note clearing, and weekday popover", () => {
+  it("renders M3 TodayView top quick bar, 3-card KPI strip, decluttered metadata, retroactive banner, auto-missed note clearing, day-jump dots, and disabled future days", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-03-11T10:30:00.000Z"));
 
@@ -376,8 +378,15 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
         ),
       );
 
-      // 3-card KPI strip without redundant dateNav card
+      // 3-card KPI strip without redundant dateNav card & portrait-safe grid layout
+      expect(todayHtml).toContain("grid-cols-1");
+      expect(todayHtml).toContain("min-w-0");
+      expect(todayHtml).toContain("grid-cols-2");
       expect(todayHtml).toContain("sm:grid-cols-3");
+      expect(todayHtml).toContain("grid-cols-7");
+      expect(todayHtml).toContain("grid-cols-3");
+      expect(todayHtml).toContain("liquid-switch w-full sm:w-auto");
+      expect(todayHtml).not.toContain("min-w-[180px]");
       expect(todayHtml).not.toContain(`>${copy.kpi.dateNav}<`);
       // Top quick bar controls
       expect(todayHtml).toContain(copy.today.quickBarLabel);
@@ -386,13 +395,36 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
       expect(todayHtml).toContain(copy.today.openCalendar);
       expect(todayHtml).toContain(`${copy.today.todayShort} ·`);
       expect(todayHtml).toContain("2026-03-11 · 2026-W11");
+      // Next-day arrow disabled on today (2026-03-11) & future quick-bar days disabled
+      expect(todayHtml).toMatch(
+        new RegExp(
+          `<button[^>]*disabled=""[^>]*aria-label="${copy.today.nextDay}"|<button[^>]*aria-label="${copy.today.nextDay}"[^>]*disabled=""`,
+        ),
+      );
+      expect(todayHtml).toContain("(2026-03-12)");
       // No retroactive role="status" banner when today is active
       expect(todayHtml).not.toContain('role="status"');
-      // Interactive weekday buttons & decluttered ghost Details button
+      // Calendar popover trigger present, no inline weekday status popover
       expect(todayHtml).toContain('aria-haspopup="dialog"');
+      expect(todayHtml).not.toContain("data-weekday-popover");
+      // Full-day jump weekday buttons with aria-pressed & disabled future days (Thu 2026-03-12..Sun 2026-03-15)
       expect(todayHtml).toContain(`>${labels[0]}<`);
+      expect(todayHtml).toContain('aria-pressed="true"');
+      expect(todayHtml).toMatch(
+        /disabled=""[^>]*aria-label="[^"]*\(2026-03-12\)|aria-label="[^"]*\(2026-03-12\)[^"]*"[^>]*disabled=""/,
+      );
       expect(todayHtml).toContain(`>${copy.today.detailsToggle}<`);
       expect(todayHtml).toContain("border-0 bg-transparent");
+      // Breached anti-goal (index 0) renders inline breach-note input, clean anti-goal does not
+      expect(todayHtml).toContain('value="Watched videos late"');
+      expect(todayHtml).toContain(escapeHtml(copy.today.saveBreachNote));
+      if (STARTER_SPEC.anti_goals[1]) {
+        expect(todayHtml).not.toContain(
+          escapeHtml(
+            `${copy.today.antiGoalNoteLabel}: ${STARTER_SPEC.anti_goals[1].target}`,
+          ),
+        );
+      }
     }
 
     // Retroactive date + auto-missed note clearing
@@ -440,38 +472,7 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
     expect(retroHtml).toContain(copyDe.today.backToTodayBtn);
     expect(retroHtml).toContain("2026-03-10 · 2026-W11");
     expect(retroHtml).not.toContain('value="auto-missed"');
-
-    // Weekday popover state slice: Fri-Sun right-aligned, Mon-Thu left-aligned
-    const rightPopoverHtml = renderToStaticMarkup(
-      createElement(
-        QueryClientProvider,
-        { client: retroClient },
-        createElement(TodayView, {
-          initialDate: "2026-03-10",
-          initialWeekdayPopover: { habitId: "HAB-01", dayIndex: 5 },
-        }),
-      ),
-    );
-    expect(rightPopoverHtml).toContain('data-weekday-popover="true"');
-    expect(rightPopoverHtml).toContain('role="dialog"');
-    expect(rightPopoverHtml).toContain(copyDe.today.fullBtn);
-    expect(rightPopoverHtml).toContain(copyDe.today.mveBtn);
-    expect(rightPopoverHtml).toContain(copyDe.today.missedBtn);
-    expect(rightPopoverHtml).toContain("z-50");
-    expect(rightPopoverHtml).toContain("right-0");
-
-    const leftPopoverHtml = renderToStaticMarkup(
-      createElement(
-        QueryClientProvider,
-        { client: retroClient },
-        createElement(TodayView, {
-          initialDate: "2026-03-10",
-          initialWeekdayPopover: { habitId: "HAB-01", dayIndex: 1 },
-        }),
-      ),
-    );
-    expect(leftPopoverHtml).toContain('data-weekday-popover="true"');
-    expect(leftPopoverHtml).toContain("left-0");
+    expect(retroHtml).not.toContain("data-weekday-popover");
   });
 
   it("renders M3 WeeklyReviewView 4-step wizard across Steps 1-4", () => {
@@ -527,6 +528,7 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
               systemPatch: "Lay out gear next to desk before sleep.",
             },
           ],
+          skippedHabits: [],
           reflectionNote: "Protected morning block worked well.",
           recoveryCompleted: true,
         },
@@ -569,6 +571,8 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
     expect(step2DebugHtml).toContain("<select");
     expect(step2DebugHtml).toContain('type="text"');
     expect(step2DebugHtml).toContain(escapeHtml(copy.review.systemPatchMinLen));
+    expect(step2DebugHtml).toContain('data-skip-habit="HAB-01"');
+    expect(step2DebugHtml).toContain(escapeHtml(copy.review.skipHabitBtn));
 
     // Step 2 (all >= 70%): renders confirmation and 0 text inputs
     const healthyClient = makeTestQueryClient();
@@ -662,5 +666,129 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
     expect(step4EmptyPatchesHtml).toContain("<table");
     expect(step4EmptyPatchesHtml).toContain(copy.review.noPatches);
     expect(step4EmptyPatchesHtml).not.toContain("<select");
+
+    // Weekly Reports collapsible archive, skipped habit rendering, and copyable ChatGPT report window
+    const skippedAndReportClient = makeTestQueryClient();
+    skippedAndReportClient.setQueryData(
+      AUTH_QUERY_KEYS.me,
+      makeUser({ locale: "en" }),
+    );
+    const copyEn = getTrackingCopy("en");
+    const reviewsWithSkip: WeeklyReviewRecord[] = [
+      {
+        weekId: "2026-W11",
+        submittedAt: "2026-03-15T18:00:00Z",
+        payload: {
+          weekId: "2026-W11",
+          habitRates: debugTelemetry.habitRates,
+          diagnostics: [],
+          skippedHabits: [{ habitId: "HAB-01", reason: "Recovery week" }],
+          reflectionNote: "Focused on sleep.",
+          recoveryCompleted: true,
+        },
+      },
+    ];
+    const reportFixture: GetWeeklyReviewReportResponse = {
+      weekId: "2026-W11",
+      startDate: "2026-03-09",
+      endDate: "2026-03-15",
+      submittedAt: "2026-03-15T18:00:00Z",
+      cycleId: "STARTER-Q1",
+      averageRatePct: 62,
+      activeAverageRatePct: 75,
+      previousWeekRatePct: 55,
+      rateDeltaPct: 7,
+      totalCompleted: 12,
+      totalFull: 10,
+      totalMve: 2,
+      totalMissed: 1,
+      totalDurationMin: 210,
+      mveSharePct: 17,
+      primaryInvariant: debugTelemetry.primaryInvariant,
+      recoveryCompleted: true,
+      reflectionNote: "Focused on sleep.",
+      habits: [
+        {
+          habitId: "HAB-01",
+          name: debugTelemetry.habitRates[0]?.name ?? "Habit 1",
+          parentKr: "KR 1.1",
+          objectiveTitle: "Objective 1",
+          completedCount: 1,
+          fullCount: 1,
+          mveCount: 0,
+          missedCount: 1,
+          targetDays: 5,
+          ratePct: 20,
+          totalDurationMin: 45,
+          weekDays: ["FULL", null, "MISSED", null, null, null, null],
+          skipped: true,
+          skipReason: "Recovery week",
+          diagnostic: null,
+          notes: [
+            {
+              logDate: "2026-03-09",
+              status: "FULL",
+              durationMin: 45,
+              note: "Great deep session note",
+            },
+          ],
+        },
+      ],
+      skippedHabits: [{ habitId: "HAB-01", reason: "Recovery week" }],
+      breaches: [
+        {
+          logDate: "2026-03-12",
+          antiGoalId: "ANTI-01",
+          target: "No late screens",
+          rule: "Off by 22:00",
+          note: "Watched stream late",
+        },
+      ],
+      patches: [],
+    };
+    skippedAndReportClient.setQueryData(
+      TRACKING_QUERY_KEYS.weeklyTelemetry("2026-W11"),
+      debugTelemetry,
+    );
+    skippedAndReportClient.setQueryData(
+      TRACKING_QUERY_KEYS.weeklyReviews,
+      reviewsWithSkip,
+    );
+    skippedAndReportClient.setQueryData(TRACKING_QUERY_KEYS.patches, []);
+    skippedAndReportClient.setQueryData(
+      TRACKING_QUERY_KEYS.weeklyReviewReport("2026-W11"),
+      reportFixture,
+    );
+
+    const step2SkippedHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: skippedAndReportClient },
+        createElement(WeeklyReviewView, { initialStep: 2 }),
+      ),
+    );
+    expect(step2SkippedHtml).toContain(copyEn.review.skippedBadge);
+    expect(step2SkippedHtml).toContain('value="Recovery week"');
+
+    const step4ReportHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: skippedAndReportClient },
+        createElement(WeeklyReviewView, {
+          initialStep: 4,
+          initialReportsOpen: true,
+        }),
+      ),
+    );
+    expect(step4ReportHtml).toContain('data-reports-archive="true"');
+    expect(step4ReportHtml).toContain(copyEn.review.reportsArchiveTitle);
+    expect(step4ReportHtml).toContain('data-weekly-report-message="true"');
+    expect(step4ReportHtml).toContain(copyEn.review.copyMessageBtn);
+    expect(step4ReportHtml).toContain(copyEn.review.exportPdfBtn);
+    expect(step4ReportHtml).toContain("Great deep session note");
+    expect(step4ReportHtml).toContain("No late screens");
+    expect(step4ReportHtml).toContain("Watched stream late");
+    expect(step4ReportHtml).toContain(copyEn.review.skippedHabitsTitle);
+    expect(step4ReportHtml).toContain("Recovery week");
   });
 });

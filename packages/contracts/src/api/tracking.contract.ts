@@ -6,11 +6,13 @@ import {
   type DailyLogRequest,
   type DailyResponse,
   type ExportBundle,
+  type IsoWeekId,
   IsoWeekIdSchema,
   type PatchStatusUpdate,
   type PrototypeImportPayload,
   type SystemPatchItem,
   type WeeklyReviewRecord,
+  type WeeklyReviewReport,
   type WeeklyReviewSubmission,
   type WeeklySummary,
 } from "../domain/telemetry.schema.js";
@@ -25,6 +27,8 @@ export const TRACKING_ROUTES = {
   antiGoalLog: "/api/anti-goals/log",
   weeklyTelemetry: "/api/telemetry/weekly",
   weeklyReviews: "/api/reviews/weekly",
+  weeklyReviewReport: (weekId: IsoWeekId | string) =>
+    `/api/reviews/weekly/${weekId}/report`,
   patches: "/api/patches",
   patchById: (patchId: number | string) => `/api/patches/${patchId}`,
   exportBundle: "/api/export",
@@ -50,6 +54,11 @@ export const PatchIdParamSchema = z.object({
   patchId: z.coerce.number().int().positive(),
 });
 export type PatchIdParam = z.infer<typeof PatchIdParamSchema>;
+
+export const WeekIdParamSchema = z.object({
+  weekId: IsoWeekIdSchema,
+});
+export type WeekIdParam = z.infer<typeof WeekIdParamSchema>;
 
 export const SpecResponseSchema = z.object({
   coherenceValid: z.boolean(),
@@ -100,6 +109,7 @@ export type GetWeeklyTelemetryResponse = WeeklySummary;
 export type SubmitWeeklyReviewBody = WeeklyReviewSubmission;
 export type SubmitWeeklyReviewResponse = { saved: true; weekId: string };
 export type ListWeeklyReviewsResponse = WeeklyReviewRecord[];
+export type GetWeeklyReviewReportResponse = WeeklyReviewReport;
 export type ListPatchesResponse = SystemPatchItem[];
 export type UpdatePatchBody = PatchStatusUpdate;
 export type UpdatePatchResponse = {

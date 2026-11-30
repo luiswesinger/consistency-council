@@ -1,4 +1,8 @@
-import { STARTER_SPEC, type SystemSpec } from "@coherence/contracts";
+import {
+  STARTER_SPEC,
+  type SystemSpec,
+  type WeeklyReviewRecord,
+} from "@coherence/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { AppError } from "../../shared/errors.js";
 import {
@@ -7,6 +11,7 @@ import {
   computeHabitStreak,
   computeMissingAutoMissedEntries,
   computeWeekDayMatrix,
+  computeWeeklyReviewReport,
   computeWeeklyTelemetry,
   currentWeekId,
   type DailyLogEntry,
@@ -614,6 +619,135 @@ describe("Tracking pure domain engine", () => {
         invariantOk: true,
       });
       expect(summary.antiGoalBreaches).toBe(2);
+    });
+  });
+
+  describe("computeWeeklyReviewReport", () => {
+    it("aggregates weekly metrics, manual notes (excluding auto-missed), breaches with notes, skipped habits, and previous-week delta", () => {
+      const logs: DailyLogEntry[] = [
+        {
+          logDate: "2026-03-09",
+          habitId: "HAB-01",
+          status: "FULL",
+          durationMin: 45,
+          note: "Leg day felt strong",
+          isAutoMissed: false,
+          updatedAt: "2026-03-09T10:00:00.000Z",
+        },
+        {
+          logDate: "2026-03-11",
+          habitId: "HAB-01",
+          status: "MVE",
+          durationMin: 15,
+          note: "Short mobility loop",
+          isAutoMissed: false,
+          updatedAt: "2026-03-11T10:00:00.000Z",
+        },
+        makeLog("2026-03-10", "HAB-02", "MISSED", true),
+        {
+          logDate: "2026-03-12",
+          habitId: "HAB-02",
+          status: "MISSED",
+          durationMin: null,
+          note: "auto-missed",
+          isAutoMissed: false,
+          updatedAt: "2026-03-12T10:00:00.000Z",
+        },
+      ];
+
+      const summary = computeWeeklyTelemetry(STARTER_SPEC, "2026-W11", logs, [
+        {
+          logDate: "2026-03-11",
+          antiGoalId: "ANTI-01",
+          breached: true,
+          note: "Scrolled social feed after 22:30",
+          updatedAt: "2026-03-11T23:00:00.000Z",
+        },
+        makeAntiGoalLog("2026-03-12", "ANTI-02", false),
+      ]);
+
+      const review: WeeklyReviewRecord = {
+        weekId: "2026-W11",
+        submittedAt: "2026-03-15T18:00:00.000Z",
+        payload: {
+          weekId: "2026-W11",
+          habitRates: summary.habitRates,
+          diagnostics: summary.habitRates
+            .filter((h) => h.needsDebug && h.habitId !== "HAB-02")
+            .map((h) => ({
+              habitId: h.habitId,
+              rootCause: "FRICTION" as const,
+              systemPatch: "Place notebook open on desk",
+            })),
+          skippedHabits: [{ habitId: "HAB-02", reason: "Sick Tue-Thu" }],
+          reflectionNote: "Protected movement invariant despite travel.",
+          recoveryCompleted: true,
+        },
+      };
+
+      const report = computeWeeklyReviewReport({
+        review,
+        spec: STARTER_SPEC,
+        weekLogs: logs,
+        weekAntiGoalLogs: [
+          {
+            logDate: "2026-03-11",
+            antiGoalId: "ANTI-01",
+            breached: true,
+            note: "Scrolled social feed after 22:30",
+            updatedAt: "2026-03-11T23:00:00.000Z",
+          },
+          makeAntiGoalLog("2026-03-12", "ANTI-02", false),
+        ],
+        weekPatches: [],
+        previousWeekRatePct: 20,
+      });
+
+      expect(report.weekId).toBe("2026-W11");
+      expect(report.totalFull).toBe(1);
+      expect(report.totalMve).toBe(1);
+      expect(report.totalCompleted).toBe(2);
+      expect(report.totalMissed).toBe(2);
+      expect(report.totalDurationMin).toBe(60);
+      expect(report.mveSharePct).toBe(50);
+      expect(report.previousWeekRatePct).toBe(20);
+      expect(report.rateDeltaPct).toBe(
+        Math.round((report.averageRatePct - 20) * 10) / 10,
+      );
+      expect(report.activeAverageRatePct).not.toBeNull();
+      expect(report.primaryInvariant?.invariantOk).toBe(true);
+      expect(report.skippedHabits).toEqual([
+        { habitId: "HAB-02", reason: "Sick Tue-Thu" },
+      ]);
+
+      const hab1 = report.habits.find((h) => h.habitId === "HAB-01");
+      expect(hab1?.notes).toEqual([
+        {
+          logDate: "2026-03-09",
+          status: "FULL",
+          durationMin: 45,
+          note: "Leg day felt strong",
+        },
+        {
+          logDate: "2026-03-11",
+          status: "MVE",
+          durationMin: 15,
+          note: "Short mobility loop",
+        },
+      ]);
+
+      const hab2 = report.habits.find((h) => h.habitId === "HAB-02");
+      expect(hab2?.skipped).toBe(true);
+      expect(hab2?.skipReason).toBe("Sick Tue-Thu");
+      expect(hab2?.diagnostic).toBeNull();
+      expect(hab2?.notes).toEqual([]);
+
+      expect(report.breaches).toHaveLength(1);
+      expect(report.breaches[0]).toMatchObject({
+        logDate: "2026-03-11",
+        antiGoalId: "ANTI-01",
+        note: "Scrolled social feed after 22:30",
+      });
     });
   });
 });

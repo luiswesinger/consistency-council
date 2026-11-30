@@ -24,6 +24,18 @@ export interface BaseCopy {
     editPreferences: string;
     analytics: string;
   };
+  theme: {
+    label: string;
+    dark: string;
+    light: string;
+    system: string;
+  };
+  mobile: {
+    loggingModeBadge: string;
+    desktopOnlyTitle: string;
+    desktopOnlySubtitle: string;
+    backToLogging: string;
+  };
   stubNotice: string;
 }
 
@@ -46,6 +58,19 @@ export const BASE_I18N: Record<Locale, BaseCopy> = {
       editPreferences: "Profil & Einstellungen öffnen",
       analytics: "Analytics",
     },
+    theme: {
+      label: "Darstellung",
+      dark: "Dunkel",
+      light: "Hell",
+      system: "System",
+    },
+    mobile: {
+      loggingModeBadge: "Logging",
+      desktopOnlyTitle: "Am Laptop oder Desktop öffnen",
+      desktopOnlySubtitle:
+        "Auf dem iPhone ist Consistency Council bewusst auf schnelles tägliches Logging und Analytics fokussiert. Weekly Review, Wochenplan, Kohärenzbaum und OKRs stehen am Laptop bereit.",
+      backToLogging: "Zurück zum täglichen Logging",
+    },
     stubNotice:
       "Modul-Grundgerüst aktiv. Feature-Implementierung folgt im zugewiesenen Git-Worktree.",
   },
@@ -66,6 +91,19 @@ export const BASE_I18N: Record<Locale, BaseCopy> = {
       preferences: "Preferences",
       editPreferences: "Open profile & preferences",
       analytics: "Analytics",
+    },
+    theme: {
+      label: "Appearance",
+      dark: "Dark",
+      light: "Light",
+      system: "System",
+    },
+    mobile: {
+      loggingModeBadge: "Logging",
+      desktopOnlyTitle: "Best viewed on Laptop or Desktop",
+      desktopOnlySubtitle:
+        "On iPhone, Consistency Council focuses on fast daily habit logging and quick analytics. Weekly Review, Week Schedule, Coherence Tree, and OKRs are available on desktop.",
+      backToLogging: "Back to Daily Logging",
     },
     stubNotice:
       "Module scaffold active. Feature implementation follows in the assigned Git worktree.",
@@ -88,11 +126,24 @@ export const BASE_I18N: Record<Locale, BaseCopy> = {
       editPreferences: "Abrir perfil y preferencias",
       analytics: "Analítica",
     },
+    theme: {
+      label: "Apariencia",
+      dark: "Oscuro",
+      light: "Claro",
+      system: "Sistema",
+    },
+    mobile: {
+      loggingModeBadge: "Registro",
+      desktopOnlyTitle: "Abrir en portátil o escritorio",
+      desktopOnlySubtitle:
+        "En iPhone, Consistency Council se centra en el registro diario rápido y analíticas. Weekly Review, Semana, Coherencia y OKRs están disponibles en escritorio.",
+      backToLogging: "Volver al registro diario",
+    },
     stubNotice:
       "Estructura del módulo activa. La implementación sigue en el Git worktree asignado.",
   },
 };
 
-export function getBaseCopy(locale: Locale = "de"): BaseCopy {
+export function getBaseCopy(locale: Locale = "en"): BaseCopy {
   return BASE_I18N[locale];
 }

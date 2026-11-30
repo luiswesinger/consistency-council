@@ -69,6 +69,10 @@ export interface TrackingCopy {
     futureBannerPrefix: string;
     backToTodayBtn: string;
     selectWeekdayStatus: string;
+    antiGoalNoteLabel: string;
+    antiGoalNotePlaceholder: string;
+    saveBreachNote: string;
+    breachNoteSaved: string;
   };
   week: {
     title: string;
@@ -187,6 +191,48 @@ export interface TrackingCopy {
     noReflectionHint: string;
     weekPatchesTitle: string;
     recapRecoveryTitle: string;
+    skipHabitBtn: string;
+    unskipHabitBtn: string;
+    skippedBadge: string;
+    skipReasonLabel: string;
+    skipReasonPlaceholder: string;
+    skippedHabitsTitle: string;
+    skippedCountLabel: string;
+    diagnosedCountLabel: string;
+    reportsArchiveTitle: string;
+    reportsArchiveSubtitle: string;
+    reportsArchiveEmpty: string;
+    reportMessageTitle: string;
+    copyMessageBtn: string;
+    copiedMessageBtn: string;
+    exportPdfBtn: string;
+    viewReportBtn: string;
+    hideReportBtn: string;
+    loadingReport: string;
+    openWeekBtn: string;
+    activeAvgLabel: string;
+    vsPrevWeek: string;
+    totalDurationLabel: string;
+    notesSectionTitle: string;
+    noManualNotes: string;
+    breachesSectionTitle: string;
+    noBreachesSummary: string;
+    noBreachNote: string;
+    reportHeaderSubtitle: string;
+    reportVisualChartTitle: string;
+    reportMatrixTitle: string;
+    reportPatchesTitle: string;
+    reportGeneratedLabel: string;
+    statusSkipped: string;
+    statusPatched: string;
+    statusOnTrack: string;
+    reportCopyFailed: string;
+    reportPrintFailed: string;
+    reportMsgStrongTitle: string;
+    reportMsgWeakTitle: string;
+    reportMsgPatchPrefix: string;
+    reportMsgBreachesTitle: string;
+    reportMsgReflectionTitle: string;
   };
   modals: {
     blockAddTitle: string;
@@ -329,6 +375,10 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       futureBannerPrefix: "Geplantes Datum",
       backToTodayBtn: "Zurück zu Heute",
       selectWeekdayStatus: "Tagesstatus wählen",
+      antiGoalNoteLabel: "Verstoß-Notiz",
+      antiGoalNotePlaceholder: "Kontext / Auslöser des Verstoßes notieren...",
+      saveBreachNote: "Notiz speichern",
+      breachNoteSaved: "Gespeichert",
     },
     week: {
       title: "Ebene 4: Wochen-Architektur",
@@ -479,6 +529,51 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       noReflectionHint: "Keine Reflexionsnotiz hinterlegt.",
       weekPatchesTitle: "System-Patches dieser Woche",
       recapRecoveryTitle: "Erholung & Schutzschild",
+      skipHabitBtn: "Überspringen",
+      unskipHabitBtn: "Übersprungen — Rückgängig",
+      skippedBadge: "ÜBERSPRUNGEN",
+      skipReasonLabel: "Grund (optional)",
+      skipReasonPlaceholder: "z. B. Krankheit, Reise oder bewusste Pause...",
+      skippedHabitsTitle: "Übersprungene Habits",
+      skippedCountLabel: "Übersprungen",
+      diagnosedCountLabel: "Diagnostiziert",
+      reportsArchiveTitle: "Wochenberichte",
+      reportsArchiveSubtitle:
+        "Kompakte ChatGPT-Nachricht zum Kopieren oder ausführlicher A4-PDF-Report — on demand erzeugt.",
+      reportsArchiveEmpty:
+        "Noch keine abgeschlossenen Wochenberichte vorhanden.",
+      reportMessageTitle: "Kompakter Wochenbericht (ChatGPT-Format)",
+      copyMessageBtn: "Nachricht kopieren",
+      copiedMessageBtn: "Kopiert",
+      exportPdfBtn: "Als PDF drucken / speichern",
+      viewReportBtn: "Bericht anzeigen",
+      hideReportBtn: "Ausblenden",
+      loadingReport: "Wochenbericht wird geladen...",
+      openWeekBtn: "Öffnen",
+      activeAvgLabel: "Aktiver Schnitt (ohne übersprungene)",
+      vsPrevWeek: "vs. Vorwoche",
+      totalDurationLabel: "Log-Zeit gesamt",
+      notesSectionTitle: "Notizen zu den geloggten Habits",
+      noManualNotes: "Keine manuellen Habit-Notizen in dieser Woche.",
+      breachesSectionTitle: "Anti-Ziel-Verstöße & Notizen",
+      noBreachesSummary: "Keine Anti-Ziel-Verstöße in dieser Woche.",
+      noBreachNote: "Keine Verstoß-Notiz hinterlegt",
+      reportHeaderSubtitle: "Ausführlicher Wochenbericht",
+      reportVisualChartTitle: "Habit-Umsetzung vs. 70-%-Schwelle",
+      reportMatrixTitle: "Tagesmatrix & Ausführungsqualität",
+      reportPatchesTitle: "System-Patches & Ausnahmen",
+      reportGeneratedLabel: "Review eingereicht",
+      statusSkipped: "ÜBERSPRUNGEN",
+      statusPatched: "SYSTEM-PATCH",
+      statusOnTrack: "IM ZIEL",
+      reportCopyFailed:
+        "Kopieren in die Zwischenablage fehlgeschlagen — bitte manuell markieren.",
+      reportPrintFailed: "PDF-Druckansicht konnte nicht geöffnet werden.",
+      reportMsgStrongTitle: "Stark (≥ 70 %)",
+      reportMsgWeakTitle: "Verbesserungsbedarf (< 70 %)",
+      reportMsgPatchPrefix: "Patch",
+      reportMsgBreachesTitle: "Anti-Ziel-Verstöße",
+      reportMsgReflectionTitle: "Reflexion",
     },
     modals: {
       blockAddTitle: "Wochenblock hinzufügen",
@@ -588,6 +683,10 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       futureBannerPrefix: "Scheduled date",
       backToTodayBtn: "Back to Today",
       selectWeekdayStatus: "Select day status",
+      antiGoalNoteLabel: "Breach note",
+      antiGoalNotePlaceholder: "Record trigger or context for this breach...",
+      saveBreachNote: "Save note",
+      breachNoteSaved: "Saved",
     },
     week: {
       title: "Layer 4: Weekly Architecture",
@@ -737,6 +836,49 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       noReflectionHint: "No reflection note recorded.",
       weekPatchesTitle: "This week's system patches",
       recapRecoveryTitle: "Recovery & Shield",
+      skipHabitBtn: "Skip habit",
+      unskipHabitBtn: "Skipped — Undo",
+      skippedBadge: "SKIPPED",
+      skipReasonLabel: "Reason (optional)",
+      skipReasonPlaceholder: "e.g. Illness, travel, or intentional pause...",
+      skippedHabitsTitle: "Skipped Habits",
+      skippedCountLabel: "Skipped",
+      diagnosedCountLabel: "Diagnosed",
+      reportsArchiveTitle: "Weekly Reports",
+      reportsArchiveSubtitle:
+        "Compact ChatGPT-ready message to copy or detailed A4 PDF report — generated on demand.",
+      reportsArchiveEmpty: "No completed weekly reviews available yet.",
+      reportMessageTitle: "Compact Weekly Summary (Copyable Message)",
+      copyMessageBtn: "Copy message",
+      copiedMessageBtn: "Copied",
+      exportPdfBtn: "Export / Print PDF",
+      viewReportBtn: "View report",
+      hideReportBtn: "Hide",
+      loadingReport: "Generating weekly report...",
+      openWeekBtn: "Open",
+      activeAvgLabel: "Active avg (excl. skipped)",
+      vsPrevWeek: "vs. prev week",
+      totalDurationLabel: "Total logged time",
+      notesSectionTitle: "Notes from Logged Habits",
+      noManualNotes: "No manual habit notes recorded this week.",
+      breachesSectionTitle: "Anti-Goal Breaches & Notes",
+      noBreachesSummary: "Zero anti-goal breaches this week.",
+      noBreachNote: "No breach note recorded",
+      reportHeaderSubtitle: "Detailed Weekly Review Report",
+      reportVisualChartTitle: "Habit Execution Rate vs. 70% Threshold",
+      reportMatrixTitle: "7-Day Matrix & Execution Quality",
+      reportPatchesTitle: "System Patches & Skipped Habits",
+      reportGeneratedLabel: "Review submitted",
+      statusSkipped: "SKIPPED",
+      statusPatched: "PATCHED",
+      statusOnTrack: "ON TRACK",
+      reportCopyFailed: "Clipboard copy failed — please copy manually.",
+      reportPrintFailed: "Unable to open PDF print view.",
+      reportMsgStrongTitle: "Strong (≥ 70%)",
+      reportMsgWeakTitle: "Needs Attention (< 70%)",
+      reportMsgPatchPrefix: "Patch",
+      reportMsgBreachesTitle: "Anti-Goal Breaches",
+      reportMsgReflectionTitle: "Reflection",
     },
     modals: {
       blockAddTitle: "Add Weekly Block",
@@ -846,6 +988,10 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       futureBannerPrefix: "Fecha programada",
       backToTodayBtn: "Volver a Hoy",
       selectWeekdayStatus: "Seleccionar estado del día",
+      antiGoalNoteLabel: "Nota de infracción",
+      antiGoalNotePlaceholder: "Anota el detonante o contexto...",
+      saveBreachNote: "Guardar nota",
+      breachNoteSaved: "Guardado",
     },
     week: {
       title: "Nivel 4: Arquitectura Semanal",
@@ -998,6 +1144,50 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       noReflectionHint: "Sin nota de reflexión registrada.",
       weekPatchesTitle: "Parches del sistema de esta semana",
       recapRecoveryTitle: "Recuperación y Escudo",
+      skipHabitBtn: "Omitir hábito",
+      unskipHabitBtn: "Omitido — Deshacer",
+      skippedBadge: "OMITIDO",
+      skipReasonLabel: "Motivo (opcional)",
+      skipReasonPlaceholder: "ej. Enfermedad, viaje o pausa consciente...",
+      skippedHabitsTitle: "Hábitos Omitidos",
+      skippedCountLabel: "Omitidos",
+      diagnosedCountLabel: "Diagnosticados",
+      reportsArchiveTitle: "Informes Semanales",
+      reportsArchiveSubtitle:
+        "Mensaje compacto listo para copiar (ChatGPT) o informe detallado en PDF A4 — generado bajo demanda.",
+      reportsArchiveEmpty: "Aún no hay informes semanales completados.",
+      reportMessageTitle: "Resumen Semanal Compacto (Mensaje Copiable)",
+      copyMessageBtn: "Copiar mensaje",
+      copiedMessageBtn: "Copiado",
+      exportPdfBtn: "Exportar / Imprimir PDF",
+      viewReportBtn: "Ver informe",
+      hideReportBtn: "Ocultar",
+      loadingReport: "Generando informe semanal...",
+      openWeekBtn: "Abrir",
+      activeAvgLabel: "Promedio activo (sin omitidos)",
+      vsPrevWeek: "vs. sem. anterior",
+      totalDurationLabel: "Tiempo total registrado",
+      notesSectionTitle: "Notas de Hábitos Registrados",
+      noManualNotes: "Sin notas manuales de hábitos esta semana.",
+      breachesSectionTitle: "Infracciones de Anti-Objetivos y Notas",
+      noBreachesSummary: "Sin infracciones de anti-objetivos esta semana.",
+      noBreachNote: "Sin nota de infracción registrada",
+      reportHeaderSubtitle: "Informe Semanal Detallado",
+      reportVisualChartTitle: "Tasa de Hábitos vs. Umbral del 70%",
+      reportMatrixTitle: "Matriz Semanal y Calidad",
+      reportPatchesTitle: "Parches del Sistema y Hábitos Omitidos",
+      reportGeneratedLabel: "Revisión enviada",
+      statusSkipped: "OMITIDO",
+      statusPatched: "PARCHE",
+      statusOnTrack: "EN META",
+      reportCopyFailed:
+        "No se pudo copiar al portapapeles — copia el texto manualmente.",
+      reportPrintFailed: "No se pudo abrir la vista de impresión PDF.",
+      reportMsgStrongTitle: "Bien (≥ 70 %)",
+      reportMsgWeakTitle: "A mejorar (< 70 %)",
+      reportMsgPatchPrefix: "Parche",
+      reportMsgBreachesTitle: "Infracciones de Anti-Objetivos",
+      reportMsgReflectionTitle: "Reflexión",
     },
     modals: {
       blockAddTitle: "Añadir Bloque Semanal",
@@ -1047,7 +1237,7 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
   },
 };
 
-export function getTrackingCopy(locale: Locale = "de"): TrackingCopy {
+export function getTrackingCopy(locale: Locale = "en"): TrackingCopy {
   return TRACKING_DICT[locale];
 }
 
@@ -1059,7 +1249,7 @@ export function useTrackingI18n(): {
   fullDayNames: readonly string[];
 } {
   const { data: user } = useAuthMe();
-  const locale: Locale = user?.locale ?? "de";
+  const locale: Locale = user?.locale ?? "en";
   return {
     locale,
     localeTag: LOCALE_TAGS[locale],

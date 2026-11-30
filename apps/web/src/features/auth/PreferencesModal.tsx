@@ -6,6 +6,8 @@ import {
 } from "@coherence/contracts";
 import { type FormEvent, useEffect, useId, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
+import { ThemeSwitcher } from "../../components/ui/ThemeSwitcher.js";
+import { useTheme } from "../../lib/theme.js";
 import { getAuthCopy } from "./auth-i18n.js";
 import {
   formatPreferencesApiError,
@@ -15,7 +17,7 @@ import {
 } from "./preferences-helpers.js";
 import { useAuthMe, useUpdatePreferences } from "./use-auth.js";
 
-const LOCALE_OPTIONS: readonly Locale[] = ["de", "en", "es"];
+const LOCALE_OPTIONS: readonly Locale[] = ["en", "de", "es"];
 
 export interface PreferencesModalContentProps {
   open: boolean;
@@ -25,6 +27,7 @@ export interface PreferencesModalContentProps {
   errorMessage: string | null;
   onClose: () => void;
   onSave: (body: UpdatePreferencesBody) => Promise<void> | void;
+  onOpenAdmin?: (() => void) | undefined;
 }
 
 export function PreferencesModalContent({
@@ -35,9 +38,11 @@ export function PreferencesModalContent({
   errorMessage,
   onClose,
   onSave,
+  onOpenAdmin,
 }: PreferencesModalContentProps) {
   const activeLocale = locale ?? user.locale;
   const copy = getAuthCopy(activeLocale);
+  const { preference: themePref, setTheme } = useTheme();
   const titleId = useId();
   const tzListId = useId();
 
@@ -116,7 +121,7 @@ export function PreferencesModalContent({
 
   const modal = (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-[var(--backdrop-bg)] p-3 backdrop-blur-sm sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -128,13 +133,13 @@ export function PreferencesModalContent({
         onClick={onClose}
         className="fixed inset-0 cursor-default bg-transparent"
       />
-      <div className="glass-surface relative z-10 max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl p-6">
-        <div className="mb-4 flex items-start justify-between gap-3 border-b border-white/10 pb-3">
-          <div>
-            <h2 id={titleId} className="text-base font-bold text-[#eef2f6]">
+      <div className="glass-surface relative z-10 max-h-[90vh] w-full max-w-lg overflow-x-hidden overflow-y-auto rounded-2xl p-4 sm:p-6">
+        <div className="mb-4 flex items-start justify-between gap-3 border-b border-border-subtle pb-3">
+          <div className="min-w-0 flex-1">
+            <h2 id={titleId} className="text-base font-bold text-text">
               {copy.preferences.title}
             </h2>
-            <p className="mt-0.5 text-xs text-[#7d8b9e]">
+            <p className="mt-0.5 text-xs text-muted">
               {copy.preferences.subtitle}
             </p>
           </div>
@@ -142,30 +147,32 @@ export function PreferencesModalContent({
             type="button"
             aria-label={copy.preferences.close}
             onClick={onClose}
-            className="cursor-pointer rounded-lg border border-white/10 bg-[#161d26] px-2.5 py-1 text-xs text-[#7d8b9e] transition hover:border-white/25 hover:text-white"
+            className="cursor-pointer rounded-lg border border-border-subtle bg-surface-elevated px-2.5 py-1 text-xs text-muted transition hover:border-border-hover hover:text-text"
           >
             ✕
           </button>
         </div>
 
-        <div className="mb-4 flex items-center justify-between rounded-xl border border-white/10 bg-[#161d26]/70 px-3 py-2 text-xs">
-          <span className="text-[#7d8b9e]">
-            {copy.preferences.usernameLabel}
-          </span>
-          <span className="font-mono text-[#38bdf8]">@{user.username}</span>
+        <div className="mb-4 flex items-center justify-between rounded-xl border border-border-subtle bg-surface-elevated/70 px-3 py-2 text-xs">
+          <span className="text-muted">{copy.preferences.usernameLabel}</span>
+          <span className="font-mono text-accent">@{user.username}</span>
         </div>
 
         {displayedError && (
           <div
             role="alert"
-            className="mb-4 rounded-xl border border-[#ef4444]/60 bg-[#ef4444]/15 px-3 py-2 text-xs text-[#fecaca]"
+            className="mb-4 rounded-xl border border-bad/60 bg-bad/15 px-3 py-2 text-xs text-bad-fg"
           >
             {displayedError}
           </div>
         )}
 
-        <form onSubmit={handleSubmit} noValidate className="grid gap-3.5">
-          <label className="grid gap-1 text-xs font-medium text-[#7d8b9e]">
+        <form
+          onSubmit={handleSubmit}
+          noValidate
+          className="grid min-w-0 grid-cols-1 gap-3.5"
+        >
+          <label className="grid min-w-0 grid-cols-1 gap-1 text-xs font-medium text-muted">
             {copy.preferences.displayNameLabel}
             <input
               type="text"
@@ -175,11 +182,11 @@ export function PreferencesModalContent({
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               placeholder={copy.preferences.displayNamePlaceholder}
-              className="rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none transition focus:border-[#38bdf8]"
+              className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none transition focus:border-accent"
             />
           </label>
 
-          <label className="grid gap-1 text-xs font-medium text-[#7d8b9e]">
+          <label className="grid min-w-0 grid-cols-1 gap-1 text-xs font-medium text-muted">
             {copy.preferences.localeLabel}
             <select
               value={selectedLocale}
@@ -189,7 +196,7 @@ export function PreferencesModalContent({
                   setSelectedLocale(parsed.data);
                 }
               }}
-              className="rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none transition focus:border-[#38bdf8]"
+              className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none transition focus:border-accent"
             >
               {LOCALE_OPTIONS.map((opt) => (
                 <option key={opt} value={opt}>
@@ -199,8 +206,28 @@ export function PreferencesModalContent({
             </select>
           </label>
 
-          <div className="grid gap-1.5">
-            <label className="grid gap-1 text-xs font-medium text-[#7d8b9e]">
+          <div className="grid min-w-0 grid-cols-1 gap-1.5">
+            <span className="text-xs font-medium text-muted">
+              {copy.preferences.themeLabel}
+            </span>
+            <ThemeSwitcher
+              preference={themePref}
+              onChange={setTheme}
+              labels={{
+                label: copy.preferences.themeLabel,
+                dark: copy.preferences.themeDark,
+                light: copy.preferences.themeLight,
+                system: copy.preferences.themeSystem,
+              }}
+              variant="segmented"
+            />
+            <span className="text-[11px] text-muted">
+              {copy.preferences.themeHint}
+            </span>
+          </div>
+
+          <div className="grid min-w-0 grid-cols-1 gap-1.5">
+            <label className="grid min-w-0 grid-cols-1 gap-1 text-xs font-medium text-muted">
               {copy.preferences.timezoneLabel}
               <input
                 type="text"
@@ -211,7 +238,7 @@ export function PreferencesModalContent({
                 value={timezone}
                 onChange={(e) => setTimezone(e.target.value)}
                 placeholder={copy.preferences.timezonePlaceholder}
-                className="rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 font-mono text-sm text-[#eef2f6] outline-none transition focus:border-[#38bdf8]"
+                className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 font-mono text-sm text-text outline-none transition focus:border-accent"
               />
             </label>
             <datalist id={tzListId}>
@@ -220,7 +247,7 @@ export function PreferencesModalContent({
               ))}
             </datalist>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] text-[#7d8b9e]">
+              <span className="text-[11px] text-muted">
                 {copy.preferences.timezoneHint}
               </span>
               <button
@@ -229,26 +256,41 @@ export function PreferencesModalContent({
                   setTimezone(getBrowserTimezone());
                   setClientError(null);
                 }}
-                className="cursor-pointer rounded-lg border border-white/10 bg-[#161d26] px-2.5 py-1 text-[11px] font-medium text-[#38bdf8] transition hover:border-[#38bdf8]/60"
+                className="cursor-pointer rounded-lg border border-border-subtle bg-surface-elevated px-2.5 py-1 text-[11px] font-medium text-accent transition hover:border-accent/60"
               >
                 {copy.preferences.detectTimezone}
               </button>
             </div>
           </div>
 
-          <div className="mt-2 flex justify-end gap-2 border-t border-white/10 pt-3">
+          {user.role === "admin" && onOpenAdmin && (
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenAdmin();
+                }}
+                className="w-full cursor-pointer rounded-xl border border-border-subtle bg-surface-elevated px-3.5 py-2 text-xs font-semibold text-accent transition hover:border-accent/60"
+              >
+                {copy.preferences.openAdminSystem}
+              </button>
+            </div>
+          )}
+
+          <div className="mt-2 flex justify-end gap-2 border-t border-border-subtle pt-3">
             <button
               type="button"
               onClick={onClose}
               disabled={isSaving}
-              className="cursor-pointer rounded-xl border border-white/10 bg-[#161d26] px-3.5 py-2 text-xs font-semibold text-[#7d8b9e] transition hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+              className="cursor-pointer rounded-xl border border-border-subtle bg-surface-elevated px-3.5 py-2 text-xs font-semibold text-muted transition hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
             >
               {copy.preferences.cancel}
             </button>
             <button
               type="submit"
               disabled={isSaving}
-              className="cursor-pointer rounded-xl bg-[#38bdf8] px-4 py-2 text-xs font-semibold text-[#071018] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+              className="cursor-pointer rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isSaving ? copy.preferences.saving : copy.preferences.save}
             </button>
@@ -272,16 +314,19 @@ export interface PreferencesModalProps {
   isSaving?: boolean | undefined;
   errorMessage?: string | null | undefined;
   onSave?: ((body: UpdatePreferencesBody) => Promise<void> | void) | undefined;
+  onOpenAdmin?: (() => void) | undefined;
 }
 
 function ConnectedPreferencesModal({
   open,
   onClose,
   locale,
+  onOpenAdmin,
 }: {
   open: boolean;
   onClose: () => void;
   locale?: Locale | undefined;
+  onOpenAdmin?: (() => void) | undefined;
 }) {
   const { data: user } = useAuthMe();
   const updatePreferences = useUpdatePreferences();
@@ -325,6 +370,7 @@ function ConnectedPreferencesModal({
       errorMessage={submitError}
       onClose={onClose}
       onSave={handleSave}
+      onOpenAdmin={onOpenAdmin}
     />
   );
 }
@@ -347,6 +393,7 @@ export function PreferencesModal(props: PreferencesModalProps) {
         errorMessage={props.errorMessage ?? null}
         onClose={props.onClose}
         onSave={props.onSave ?? (() => {})}
+        onOpenAdmin={props.onOpenAdmin}
       />
     );
   }
@@ -356,6 +403,7 @@ export function PreferencesModal(props: PreferencesModalProps) {
       open={props.open}
       onClose={props.onClose}
       locale={props.locale}
+      onOpenAdmin={props.onOpenAdmin}
     />
   );
 }

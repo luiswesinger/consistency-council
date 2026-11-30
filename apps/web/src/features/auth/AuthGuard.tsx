@@ -8,7 +8,7 @@ export function AuthLoadingScreen({ locale }: { locale?: Locale | undefined }) {
   const { copy } = useAuthI18n(locale);
   return (
     <div className="flex min-h-[40vh] items-center justify-center">
-      <div className="glass-surface rounded-2xl px-6 py-4 text-sm text-[#7d8b9e]">
+      <div className="glass-surface rounded-2xl px-6 py-4 text-sm text-muted">
         {copy.guard.checkingSession}
       </div>
     </div>

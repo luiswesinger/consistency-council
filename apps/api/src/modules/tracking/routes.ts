@@ -8,6 +8,7 @@ import {
   SpecYamlPayloadSchema,
   SystemSpecSchema,
   TRACKING_ROUTES,
+  WeekIdParamSchema,
   WeeklyReviewSubmissionSchema,
   WeeklyTelemetryQuerySchema,
 } from "@coherence/contracts";
@@ -127,6 +128,19 @@ export function createTrackingRoutes(
     const response = await service.listWeeklyReviews(user.id);
     return c.json(response, 200);
   });
+
+  router.get(
+    TRACKING_ROUTES.weeklyReviewReport(":weekId"),
+    requireAuth,
+    async (c) => {
+      const user = getAuthUser(c);
+      const { weekId } = WeekIdParamSchema.parse({
+        weekId: c.req.param("weekId"),
+      });
+      const response = await service.getWeeklyReviewReport(user.id, weekId);
+      return c.json(response, 200);
+    },
+  );
 
   router.post(TRACKING_ROUTES.weeklyReviews, requireAuth, async (c) => {
     const user = getAuthUser(c);

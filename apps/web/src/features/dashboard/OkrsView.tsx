@@ -164,7 +164,7 @@ export function OkrsView() {
               {copy.header.eyebrow} · {quarterLabel}
             </span>
             {cyclePacing !== null ? (
-              <span className="rounded-full border border-white/15 bg-surface-elevated px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-muted">
+              <span className="rounded-full border border-border-subtle bg-surface-elevated px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-muted">
                 {copy.header.cyclePacing}: {cyclePacing.elapsedDays}/
                 {cyclePacing.totalDays}d ({cyclePacing.elapsedPct.toFixed(0)}%)
               </span>
@@ -183,7 +183,7 @@ export function OkrsView() {
             onClick={() => {
               void handleExportJson();
             }}
-            className="rounded-xl border border-white/15 bg-surface-elevated px-3.5 py-2 text-xs font-semibold text-text transition hover:border-accent/50 disabled:opacity-50"
+            className="cursor-pointer rounded-xl border border-border-subtle bg-surface-elevated px-3.5 py-2 text-xs font-semibold text-text transition hover:border-accent/50 disabled:opacity-50"
           >
             {exportMutation.isPending
               ? copy.header.exporting
@@ -238,7 +238,7 @@ export function OkrsView() {
             <button
               type="button"
               onClick={() => setPendingReplaceImport(null)}
-              className="rounded-xl border border-white/15 bg-surface-elevated px-3.5 py-1.5 text-xs font-semibold text-text"
+              className="cursor-pointer rounded-xl border border-border-subtle bg-surface-elevated px-3.5 py-1.5 text-xs font-semibold text-text"
             >
               {copy.importDialog.cancelAction}
             </button>
@@ -276,7 +276,7 @@ export function OkrsView() {
         {okrsQuery.isError ? (
           <p className="mt-4 text-sm text-bad">{copy.okrs.loadError}</p>
         ) : sortedObjectives.length === 0 && !okrsQuery.isLoading ? (
-          <div className="mt-4 rounded-xl border border-white/10 bg-surface-elevated p-5">
+          <div className="mt-4 rounded-xl border border-border-subtle bg-surface-elevated p-5">
             <h3 className="text-sm font-semibold text-text">
               {copy.okrs.emptyTitle}
             </h3>
@@ -293,14 +293,14 @@ export function OkrsView() {
               return (
                 <article
                   key={obj.id}
-                  className="rounded-2xl border border-white/10 bg-surface-elevated/80 p-4"
+                  className="rounded-2xl border border-border-subtle bg-surface-elevated/80 p-4"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-sm font-semibold text-text">
                       <span className="mr-2 text-accent">{obj.id}</span>
                       {obj.title}
                     </h3>
-                    <span className="rounded-lg border border-white/10 bg-bg/50 px-2 py-0.5 text-[11px] font-medium text-muted">
+                    <span className="rounded-lg border border-border-subtle bg-bg/50 px-2 py-0.5 text-[11px] font-medium text-muted">
                       {copy.okrs.priorityLabel} {obj.priority}
                     </span>
                   </div>
@@ -324,7 +324,7 @@ export function OkrsView() {
                               {kr.progressPct.toFixed(1)}%)
                             </span>
                           </div>
-                          <div className="relative mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-white/10">
+                          <div className="relative mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-hover-surface">
                             <div
                               className={`h-full rounded-full transition-all ${barClass}`}
                               style={{
@@ -383,7 +383,7 @@ export function OkrsView() {
                 y1={trendModel.plotBottom}
                 x2={trendModel.plotRight}
                 y2={trendModel.plotBottom}
-                stroke="rgba(255,255,255,0.16)"
+                stroke="var(--color-border-subtle)"
                 strokeWidth="1"
               />
               <line
@@ -474,7 +474,7 @@ export function OkrsView() {
           <div className="mt-3 overflow-x-auto">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-white/10 text-muted">
+                <tr className="border-b border-border-subtle text-muted">
                   <th className="py-2 pr-4 font-medium">
                     {copy.reviews.weekCol}
                   </th>
@@ -491,7 +491,7 @@ export function OkrsView() {
                 {reviews.map((rev) => (
                   <tr
                     key={rev.weekId}
-                    className="border-b border-white/5 last:border-none"
+                    className="border-b border-border-subtle last:border-none"
                   >
                     <td className="py-2.5 pr-4 font-semibold text-accent">
                       {rev.weekId}

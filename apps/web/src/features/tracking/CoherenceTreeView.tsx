@@ -384,7 +384,7 @@ export function CoherenceTreeView() {
 
   if (specQuery.isLoading) {
     return (
-      <div className="glass-surface rounded-2xl p-6 text-sm text-[#7d8b9e]">
+      <div className="glass-surface rounded-2xl p-6 text-sm text-muted">
         {t.common.loading}
       </div>
     );
@@ -419,15 +419,13 @@ export function CoherenceTreeView() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
-          <h2 className="text-base font-bold text-[#eef2f6]">
-            {t.coherence.title}
-          </h2>
+          <h2 className="text-base font-bold text-text">{t.coherence.title}</h2>
           {specData && (
             <>
-              <span className="rounded-md border border-[#22c55e]/50 bg-[#22c55e]/15 px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#86efac]">
+              <span className="rounded-md border border-ok/50 bg-ok/15 px-2.5 py-0.5 font-mono text-[11px] font-bold text-ok-fg">
                 {t.coherence.zeroOrphans}
               </span>
-              <span className="rounded-md border border-white/10 bg-[#161d26] px-2.5 py-0.5 font-mono text-[11px] text-[#38bdf8]">
+              <span className="rounded-md border border-border-subtle bg-surface-elevated px-2.5 py-0.5 font-mono text-[11px] text-accent">
                 v{specData.version} · {specData.spec.system_state.cycle_id}
               </span>
             </>
@@ -437,15 +435,15 @@ export function CoherenceTreeView() {
 
       {isMissingSpec && (
         <div className="glass-surface rounded-2xl p-5">
-          <h3 className="text-sm font-bold text-[#eef2f6]">
+          <h3 className="text-sm font-bold text-text">
             {t.common.noSpecTitle}
           </h3>
-          <p className="mt-1 text-xs text-[#7d8b9e]">{t.common.noSpecDesc}</p>
+          <p className="mt-1 text-xs text-muted">{t.common.noSpecDesc}</p>
         </div>
       )}
 
       {specQuery.error && !isMissingSpec && (
-        <div className="rounded-2xl border border-[#ef4444]/50 bg-[#ef4444]/15 p-6 text-sm text-[#fecaca]">
+        <div className="rounded-2xl border border-bad/50 bg-bad/15 p-6 text-sm text-bad-fg">
           {formatApiError(specQuery.error, t.common.errorLoad)}
         </div>
       )}
@@ -455,66 +453,66 @@ export function CoherenceTreeView() {
           {/* Layer 1, Layer 2, Anti-Goals */}
           <div className="grid gap-4 lg:grid-cols-3">
             <section className="glass-surface rounded-2xl p-5">
-              <h3 className="mb-3 text-sm font-bold text-[#38bdf8]">
+              <h3 className="mb-3 text-sm font-bold text-accent">
                 {t.coherence.invariantsTitle}
               </h3>
               <ul className="grid gap-2.5">
                 {spec.layer_1_invariants.map((inv) => (
                   <li
                     key={inv.id}
-                    className="rounded-xl border border-white/8 bg-[#161d26]/70 p-3 text-xs"
+                    className="rounded-xl border border-border-subtle bg-surface-elevated/70 p-3 text-xs"
                   >
-                    <div className="font-semibold text-[#eef2f6]">
-                      <span className="mr-1.5 font-mono text-[#7d8b9e]">
+                    <div className="font-semibold text-text">
+                      <span className="mr-1.5 font-mono text-muted">
                         {inv.id}
                       </span>
                       {inv.title}
                     </div>
-                    <p className="mt-1 text-[#7d8b9e]">{inv.rule}</p>
+                    <p className="mt-1 text-muted">{inv.rule}</p>
                   </li>
                 ))}
               </ul>
             </section>
 
             <section className="glass-surface rounded-2xl p-5">
-              <h3 className="mb-3 text-sm font-bold text-[#a78bfa]">
+              <h3 className="mb-3 text-sm font-bold text-purple">
                 {t.coherence.visionTitle}
               </h3>
               <ul className="grid gap-2.5">
                 {spec.layer_2_vision.map((vis) => (
                   <li
                     key={vis.id}
-                    className="rounded-xl border border-white/8 bg-[#161d26]/70 p-3 text-xs"
+                    className="rounded-xl border border-border-subtle bg-surface-elevated/70 p-3 text-xs"
                   >
-                    <div className="font-semibold text-[#eef2f6]">
-                      <span className="mr-1.5 font-mono text-[#7d8b9e]">
+                    <div className="font-semibold text-text">
+                      <span className="mr-1.5 font-mono text-muted">
                         {vis.id}
                       </span>
                       {vis.domain}
                     </div>
-                    <p className="mt-1 text-[#7d8b9e]">{vis.target}</p>
+                    <p className="mt-1 text-muted">{vis.target}</p>
                   </li>
                 ))}
               </ul>
             </section>
 
             <section className="glass-surface rounded-2xl p-5">
-              <h3 className="mb-3 text-sm font-bold text-[#f59e0b]">
+              <h3 className="mb-3 text-sm font-bold text-warn">
                 {t.coherence.antiGoalsTitle}
               </h3>
               <ul className="grid gap-2.5">
                 {spec.anti_goals.map((ag) => (
                   <li
                     key={ag.id}
-                    className="rounded-xl border border-white/8 bg-[#161d26]/70 p-3 text-xs"
+                    className="rounded-xl border border-border-subtle bg-surface-elevated/70 p-3 text-xs"
                   >
-                    <div className="font-semibold text-[#eef2f6]">
-                      <span className="mr-1.5 font-mono text-[#7d8b9e]">
+                    <div className="font-semibold text-text">
+                      <span className="mr-1.5 font-mono text-muted">
                         {ag.id}
                       </span>
                       {ag.target}
                     </div>
-                    <p className="mt-1 text-[#7d8b9e]">{ag.rule}</p>
+                    <p className="mt-1 text-muted">{ag.rule}</p>
                   </li>
                 ))}
               </ul>
@@ -523,7 +521,7 @@ export function CoherenceTreeView() {
 
           {/* Layer 3 -> 5 Coherence Graph */}
           <section className="glass-surface rounded-2xl p-5">
-            <h3 className="mb-4 text-sm font-bold text-[#eef2f6]">
+            <h3 className="mb-4 text-sm font-bold text-text">
               {t.coherence.graphTitle}
             </h3>
 
@@ -535,17 +533,17 @@ export function CoherenceTreeView() {
                 return (
                   <div
                     key={obj.id}
-                    className="rounded-2xl border border-white/10 bg-[#11161d]/80 p-4"
+                    className="rounded-2xl border border-border-subtle bg-surface/80 p-4"
                   >
-                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-white/8 pb-2.5">
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-2.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-md border border-[#38bdf8]/40 bg-[#38bdf8]/12 px-2 py-0.5 font-mono text-xs font-bold text-[#38bdf8]">
+                        <span className="rounded-md border border-accent/40 bg-accent/12 px-2 py-0.5 font-mono text-xs font-bold text-accent">
                           P{obj.priority} · {obj.id}
                         </span>
-                        <h4 className="text-sm font-bold text-[#eef2f6]">
+                        <h4 className="text-sm font-bold text-text">
                           {obj.title}
                         </h4>
-                        <span className="font-mono text-[11px] text-[#7d8b9e]">
+                        <span className="font-mono text-[11px] text-muted">
                           ← {obj.parent_vision}
                         </span>
                       </div>
@@ -553,7 +551,7 @@ export function CoherenceTreeView() {
                       <button
                         type="button"
                         onClick={() => openAddKrModal(obj.id, obj.title)}
-                        className="cursor-pointer rounded-lg border border-white/15 bg-[#161d26] px-2.5 py-1 text-xs font-semibold text-[#38bdf8] hover:border-[#38bdf8]"
+                        className="cursor-pointer rounded-lg border border-border-subtle bg-surface-elevated px-2.5 py-1 text-xs font-semibold text-accent hover:border-accent"
                       >
                         {t.coherence.addKr}
                       </button>
@@ -571,19 +569,19 @@ export function CoherenceTreeView() {
                         return (
                           <div
                             key={kr.id}
-                            className="rounded-xl border border-white/8 bg-[#161d26]/65 p-3.5"
+                            className="rounded-xl border border-border-subtle bg-surface-elevated/65 p-3.5"
                           >
                             <div className="flex flex-wrap items-start justify-between gap-2">
                               <div>
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <span className="font-mono text-xs font-bold text-[#a78bfa]">
+                                  <span className="font-mono text-xs font-bold text-purple">
                                     {kr.id}
                                   </span>
-                                  <span className="text-sm font-semibold text-[#eef2f6]">
+                                  <span className="text-sm font-semibold text-text">
                                     {kr.title}
                                   </span>
                                 </div>
-                                <div className="mt-1 flex flex-wrap gap-3 font-mono text-[11px] text-[#7d8b9e]">
+                                <div className="mt-1 flex flex-wrap gap-3 font-mono text-[11px] text-muted">
                                   <span>
                                     {t.coherence.target90dShort}:{" "}
                                     {kr.target_90d} {kr.unit}
@@ -603,7 +601,7 @@ export function CoherenceTreeView() {
                                 <button
                                   type="button"
                                   onClick={() => openAddHabitModal(kr.id)}
-                                  className="cursor-pointer rounded-lg border border-white/10 bg-[#11161d] px-2 py-1 text-[11px] text-[#22c55e] hover:border-[#22c55e]/60"
+                                  className="cursor-pointer rounded-lg border border-border-subtle bg-surface px-2 py-1 text-[11px] text-ok-fg hover:border-ok/60"
                                 >
                                   {t.coherence.addHabit}
                                 </button>
@@ -612,7 +610,7 @@ export function CoherenceTreeView() {
                                   onClick={() =>
                                     openEditKrModal(obj.id, obj.title, kr)
                                   }
-                                  className="cursor-pointer rounded-lg border border-white/10 bg-[#11161d] px-2 py-1 text-[11px] text-[#7d8b9e] hover:border-[#38bdf8] hover:text-white"
+                                  className="cursor-pointer rounded-lg border border-border-subtle bg-surface px-2 py-1 text-[11px] text-muted hover:border-accent hover:text-text"
                                 >
                                   {t.common.edit}
                                 </button>
@@ -626,7 +624,7 @@ export function CoherenceTreeView() {
                                       kr,
                                     });
                                   }}
-                                  className="cursor-pointer rounded-lg border border-[#ef4444]/30 bg-[#11161d] px-2 py-1 text-[11px] text-[#fca5a5] hover:bg-[#ef4444]/15"
+                                  className="cursor-pointer rounded-lg border border-bad/30 bg-surface px-2 py-1 text-[11px] text-bad-fg hover:bg-bad/15"
                                 >
                                   {t.common.delete}
                                 </button>
@@ -634,20 +632,20 @@ export function CoherenceTreeView() {
                             </div>
 
                             {linkedHabits.length > 0 && (
-                              <div className="mt-2.5 grid gap-1.5 border-t border-white/8 pt-2.5">
+                              <div className="mt-2.5 grid gap-1.5 border-t border-border-subtle pt-2.5">
                                 {linkedHabits.map((hab) => (
                                   <div
                                     key={hab.id}
-                                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/6 bg-[#090c10]/60 px-3 py-1.5 text-xs"
+                                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle bg-bg/60 px-3 py-1.5 text-xs"
                                   >
                                     <div className="flex flex-wrap items-center gap-2">
-                                      <span className="font-mono text-[11px] text-[#22c55e]">
+                                      <span className="font-mono text-[11px] text-ok-fg">
                                         {hab.id}
                                       </span>
-                                      <span className="font-medium text-[#eef2f6]">
+                                      <span className="font-medium text-text">
                                         {hab.name}
                                       </span>
-                                      <span className="font-mono text-[11px] text-[#7d8b9e]">
+                                      <span className="font-mono text-[11px] text-muted">
                                         {hab.weekly_target_days}
                                         {t.today.targetPerWeek} ·{" "}
                                         {hab.duration_min}m
@@ -657,7 +655,7 @@ export function CoherenceTreeView() {
                                       <button
                                         type="button"
                                         onClick={() => openEditHabitModal(hab)}
-                                        className="cursor-pointer text-[11px] text-[#7d8b9e] hover:text-[#38bdf8]"
+                                        className="cursor-pointer text-[11px] text-muted hover:text-accent"
                                       >
                                         {t.common.edit}
                                       </button>
@@ -670,7 +668,7 @@ export function CoherenceTreeView() {
                                             habit: hab,
                                           });
                                         }}
-                                        className="cursor-pointer text-[11px] text-[#fca5a5] hover:underline"
+                                        className="cursor-pointer text-[11px] text-bad-fg hover:underline"
                                       >
                                         {t.common.delete}
                                       </button>
@@ -695,7 +693,7 @@ export function CoherenceTreeView() {
       <div className="grid gap-6 lg:grid-cols-3">
         <section className="glass-surface rounded-2xl p-5 lg:col-span-2">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-bold text-[#eef2f6]">
+            <h3 className="text-sm font-bold text-text">
               {t.coherence.yamlTitle}
             </h3>
             <div className="flex flex-wrap items-center gap-2">
@@ -705,7 +703,7 @@ export function CoherenceTreeView() {
                   validateYamlMutation.isPending || yamlText.trim().length < 20
                 }
                 onClick={() => void handleDryRunYaml()}
-                className="cursor-pointer rounded-xl border border-white/15 bg-[#161d26] px-3 py-1.5 text-xs font-semibold text-[#eef2f6] hover:border-[#38bdf8] disabled:opacity-50"
+                className="cursor-pointer rounded-xl border border-border-subtle bg-surface-elevated px-3 py-1.5 text-xs font-semibold text-text hover:border-accent disabled:opacity-50"
               >
                 {t.coherence.yamlDryRun}
               </button>
@@ -715,7 +713,7 @@ export function CoherenceTreeView() {
                   saveYamlMutation.isPending || yamlText.trim().length < 20
                 }
                 onClick={() => void handleSaveYaml()}
-                className="cursor-pointer rounded-xl bg-[#38bdf8] px-3.5 py-1.5 text-xs font-semibold text-[#071018] hover:brightness-110 disabled:opacity-50"
+                className="cursor-pointer rounded-xl bg-accent px-3.5 py-1.5 text-xs font-semibold text-accent-ink hover:brightness-110 disabled:opacity-50"
               >
                 {saveYamlMutation.isPending
                   ? t.common.saving
@@ -728,8 +726,8 @@ export function CoherenceTreeView() {
             <div
               className={`mb-3 rounded-xl border px-3 py-2 text-xs ${
                 yamlStatus.kind === "ok"
-                  ? "border-[#22c55e]/50 bg-[#22c55e]/15 text-[#86efac]"
-                  : "border-[#ef4444]/60 bg-[#ef4444]/15 text-[#fecaca]"
+                  ? "border-ok/50 bg-ok/15 text-ok-fg"
+                  : "border-bad/60 bg-bad/15 text-bad-fg"
               }`}
             >
               {yamlStatus.text}
@@ -742,28 +740,28 @@ export function CoherenceTreeView() {
             onChange={(e) => setYamlText(e.target.value)}
             rows={18}
             spellCheck={false}
-            className="w-full rounded-xl border border-white/10 bg-[#090c10] p-3 font-mono text-xs leading-relaxed text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+            className="w-full rounded-xl border border-border-subtle bg-bg p-3 font-mono text-xs leading-relaxed text-text outline-none focus:border-accent"
           />
         </section>
 
         <section className="glass-surface rounded-2xl p-5">
-          <h3 className="mb-3 text-sm font-bold text-[#eef2f6]">
+          <h3 className="mb-3 text-sm font-bold text-text">
             {t.coherence.revisionsTitle}
           </h3>
           {revisions.length === 0 ? (
-            <p className="text-xs text-[#7d8b9e]">{t.coherence.noRevisions}</p>
+            <p className="text-xs text-muted">{t.coherence.noRevisions}</p>
           ) : (
             <ul className="grid max-h-[400px] gap-2 overflow-y-auto pr-1">
               {revisions.map((rev) => (
                 <li
                   key={rev.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-white/8 bg-[#161d26]/70 px-3 py-2 text-xs"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface-elevated/70 px-3 py-2 text-xs"
                 >
                   <div>
-                    <div className="font-mono font-bold text-[#38bdf8]">
+                    <div className="font-mono font-bold text-accent">
                       v{rev.version}
                     </div>
-                    <div className="font-mono text-[10px] text-[#7d8b9e]">
+                    <div className="font-mono text-[10px] text-muted">
                       {rev.createdAt.slice(0, 16).replace("T", " ")}
                     </div>
                   </div>
@@ -773,7 +771,7 @@ export function CoherenceTreeView() {
                       setYamlText(rev.rawYaml);
                       setYamlStatus(null);
                     }}
-                    className="cursor-pointer rounded-lg border border-white/10 bg-[#11161d] px-2.5 py-1 text-[11px] font-medium text-[#eef2f6] hover:border-[#38bdf8]"
+                    className="cursor-pointer rounded-lg border border-border-subtle bg-surface px-2.5 py-1 text-[11px] font-medium text-text hover:border-accent"
                   >
                     {t.coherence.loadRevision}
                   </button>
@@ -787,7 +785,7 @@ export function CoherenceTreeView() {
       {/* Export & Import */}
       <section className="glass-surface rounded-2xl p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-sm font-bold text-[#eef2f6]">
+          <h3 className="text-sm font-bold text-text">
             {t.coherence.exportImportTitle}
           </h3>
           <div className="flex flex-wrap gap-2">
@@ -795,7 +793,7 @@ export function CoherenceTreeView() {
               type="button"
               disabled={exportMutation.isPending || !spec}
               onClick={() => void handleExportJson()}
-              className="cursor-pointer rounded-xl border border-white/15 bg-[#161d26] px-3 py-1.5 text-xs font-semibold text-[#eef2f6] hover:border-[#38bdf8] disabled:opacity-50"
+              className="cursor-pointer rounded-xl border border-border-subtle bg-surface-elevated px-3 py-1.5 text-xs font-semibold text-text hover:border-accent disabled:opacity-50"
             >
               {t.coherence.exportJson}
             </button>
@@ -803,7 +801,7 @@ export function CoherenceTreeView() {
               type="button"
               disabled={!specData}
               onClick={handleExportYaml}
-              className="cursor-pointer rounded-xl border border-white/15 bg-[#161d26] px-3 py-1.5 text-xs font-semibold text-[#eef2f6] hover:border-[#38bdf8] disabled:opacity-50"
+              className="cursor-pointer rounded-xl border border-border-subtle bg-surface-elevated px-3 py-1.5 text-xs font-semibold text-text hover:border-accent disabled:opacity-50"
             >
               {t.coherence.exportYaml}
             </button>
@@ -814,8 +812,8 @@ export function CoherenceTreeView() {
           <div
             className={`mb-4 rounded-xl border px-3 py-2 text-xs ${
               importStatus.kind === "ok"
-                ? "border-[#22c55e]/50 bg-[#22c55e]/15 text-[#86efac]"
-                : "border-[#ef4444]/60 bg-[#ef4444]/15 text-[#fecaca]"
+                ? "border-ok/50 bg-ok/15 text-ok-fg"
+                : "border-bad/60 bg-bad/15 text-bad-fg"
             }`}
           >
             {importStatus.text}
@@ -824,31 +822,31 @@ export function CoherenceTreeView() {
 
         <div className="grid gap-4 md:grid-cols-2">
           {/* JSON replace_all */}
-          <div className="rounded-xl border border-white/10 bg-[#11161d]/70 p-4">
-            <label className="grid gap-2 text-xs font-semibold text-[#eef2f6]">
+          <div className="rounded-xl border border-border-subtle bg-surface/70 p-4">
+            <label className="grid gap-2 text-xs font-semibold text-text">
               {t.coherence.importJsonLabel}
               <input
                 type="file"
                 accept=".json,application/json"
                 onChange={(e) => void handleJsonFileChange(e)}
-                className="block w-full cursor-pointer text-xs text-[#7d8b9e] file:mr-3 file:cursor-pointer file:rounded-lg file:border file:border-white/15 file:bg-[#161d26] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[#eef2f6]"
+                className="block w-full cursor-pointer text-xs text-muted file:mr-3 file:cursor-pointer file:rounded-lg file:border file:border-border-subtle file:bg-surface-elevated file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-text"
               />
             </label>
 
             {parsedJsonImport && !parsedJsonImport.ok && (
-              <div className="mt-3 rounded-lg border border-[#ef4444]/50 bg-[#ef4444]/15 p-2.5 text-xs text-[#fecaca]">
+              <div className="mt-3 rounded-lg border border-bad/50 bg-bad/15 p-2.5 text-xs text-bad-fg">
                 {t.coherence.invalidImportFile}: {parsedJsonImport.error}
               </div>
             )}
 
             {parsedJsonImport?.ok ? (
-              <div className="mt-3 grid gap-2 rounded-lg border border-[#f59e0b]/40 bg-[#f59e0b]/10 p-3 text-xs">
-                <div className="font-semibold text-[#fde68a]">
+              <div className="mt-3 grid gap-2 rounded-lg border border-warn/40 bg-warn/10 p-3 text-xs">
+                <div className="font-semibold text-warn-fg">
                   {t.coherence.importPreview}:{" "}
                   {parsedJsonImport.summary.kind.toUpperCase()} ·{" "}
                   {parsedJsonImport.summary.cycleId}
                 </div>
-                <div className="font-mono text-[11px] text-[#eef2f6]">
+                <div className="font-mono text-[11px] text-text">
                   {t.coherence.logsLabel}:{" "}
                   {parsedJsonImport.summary.dailyLogsCount} ·{" "}
                   {t.coherence.antiGoalsLabel}:{" "}
@@ -858,14 +856,14 @@ export function CoherenceTreeView() {
                   {t.coherence.patchesLabel}:{" "}
                   {parsedJsonImport.summary.systemPatchesCount}
                 </div>
-                <p className="text-[11px] text-[#fcd34d]">
+                <p className="text-[11px] text-warn-fg">
                   {t.coherence.confirmReplaceAllWarning}
                 </p>
                 <button
                   type="button"
                   disabled={importMutation.isPending}
                   onClick={() => void handleConfirmJsonImport()}
-                  className="cursor-pointer rounded-lg bg-[#f59e0b] px-3 py-1.5 text-xs font-semibold text-[#071018] hover:brightness-110 disabled:opacity-50"
+                  className="cursor-pointer rounded-lg bg-warn px-3 py-1.5 text-xs font-semibold text-accent-ink hover:brightness-110 disabled:opacity-50"
                 >
                   {t.coherence.confirmReplaceAll}
                 </button>
@@ -874,14 +872,14 @@ export function CoherenceTreeView() {
           </div>
 
           {/* YAML spec_yaml_only */}
-          <div className="rounded-xl border border-white/10 bg-[#11161d]/70 p-4">
-            <label className="grid gap-2 text-xs font-semibold text-[#eef2f6]">
+          <div className="rounded-xl border border-border-subtle bg-surface/70 p-4">
+            <label className="grid gap-2 text-xs font-semibold text-text">
               {t.coherence.importYamlLabel}
               <input
                 type="file"
                 accept=".yaml,.yml,text/yaml"
                 onChange={(e) => void handleYamlFileChange(e)}
-                className="block w-full cursor-pointer text-xs text-[#7d8b9e] file:mr-3 file:cursor-pointer file:rounded-lg file:border file:border-white/15 file:bg-[#161d26] file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[#eef2f6]"
+                className="block w-full cursor-pointer text-xs text-muted file:mr-3 file:cursor-pointer file:rounded-lg file:border file:border-border-subtle file:bg-surface-elevated file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-text"
               />
             </label>
             <textarea
@@ -890,7 +888,7 @@ export function CoherenceTreeView() {
               onChange={(e) => setYamlImportText(e.target.value)}
               rows={4}
               placeholder="schema_version: '2.0'..."
-              className="mt-2.5 w-full rounded-lg border border-white/10 bg-[#090c10] p-2 font-mono text-[11px] text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+              className="mt-2.5 w-full rounded-lg border border-border-subtle bg-bg p-2 font-mono text-[11px] text-text outline-none focus:border-accent"
             />
             <button
               type="button"
@@ -898,7 +896,7 @@ export function CoherenceTreeView() {
                 importMutation.isPending || yamlImportText.trim().length < 20
               }
               onClick={() => void handleConfirmYamlImport()}
-              className="mt-2 cursor-pointer rounded-lg bg-[#38bdf8] px-3 py-1.5 text-xs font-semibold text-[#071018] hover:brightness-110 disabled:opacity-50"
+              className="mt-2 cursor-pointer rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:brightness-110 disabled:opacity-50"
             >
               {t.coherence.yamlSave}
             </button>

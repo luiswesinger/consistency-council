@@ -4,6 +4,7 @@ import {
   type ExportBundle,
   type ExportBundleResponse,
   type GetDailyResponse,
+  type GetWeeklyReviewReportResponse,
   type GetWeeklyTelemetryResponse,
   type HabitDailyItem,
   type HabitTelemetry,
@@ -45,6 +46,7 @@ import {
   computeHabitStreak,
   computeMissingAutoMissedEntries,
   computeWeekDayMatrix,
+  computeWeeklyReviewReport,
   computeWeeklyTelemetry,
   currentWeekId,
   type DailyLogEntry,
@@ -80,6 +82,10 @@ export interface TrackingService {
     body: SubmitWeeklyReviewBody,
   ): Promise<SubmitWeeklyReviewResponse>;
   listWeeklyReviews(userId: string): Promise<ListWeeklyReviewsResponse>;
+  getWeeklyReviewReport(
+    userId: string,
+    weekId: IsoWeekId,
+  ): Promise<GetWeeklyReviewReportResponse>;
   listPatches(userId: string): Promise<ListPatchesResponse>;
   updatePatchStatus(
     userId: string,
@@ -326,6 +332,7 @@ export class DefaultTrackingService implements TrackingService {
     const antiGoals: AntiGoalDailyItem[] = spec.anti_goals.map((ag) => ({
       ...ag,
       breachedToday: targetAgLogs.get(ag.id)?.breached ?? false,
+      todayNote: targetAgLogs.get(ag.id)?.note ?? "",
     }));
 
     return {
@@ -446,13 +453,24 @@ export class DefaultTrackingService implements TrackingService {
         );
       }
     }
+    for (const skipped of body.skippedHabits) {
+      if (!habitIds.has(skipped.habitId)) {
+        throw new AppError(
+          422,
+          "VALIDATION_ERROR",
+          `Skipped habit references unknown habit '${skipped.habitId}'.`,
+        );
+      }
+    }
 
     const dedupedDiagnostics = dedupeBy(body.diagnostics, (d) => d.habitId);
+    const dedupedSkipped = dedupeBy(body.skippedHabits, (s) => s.habitId);
 
     const authoritativeSubmission = WeeklyReviewSubmissionSchema.parse({
       weekId: body.weekId,
       habitRates: authoritative.habitRates,
       diagnostics: dedupedDiagnostics,
+      skippedHabits: dedupedSkipped,
       reflectionNote: body.reflectionNote,
       recoveryCompleted: body.recoveryCompleted,
     });
@@ -469,6 +487,52 @@ export class DefaultTrackingService implements TrackingService {
     userId: string,
   ): Promise<ListWeeklyReviewsResponse> {
     return this.repo.listWeeklyReviews(userId);
+  }
+
+  public async getWeeklyReviewReport(
+    userId: string,
+    weekId: IsoWeekId,
+  ): Promise<GetWeeklyReviewReportResponse> {
+    const review = await this.repo.getWeeklyReview(userId, weekId);
+    if (!review) {
+      throw new AppError(
+        404,
+        "NOT_FOUND",
+        `Weekly review for '${weekId}' not found.`,
+      );
+    }
+
+    const { spec } = await this.getUserSpecOrThrow(userId);
+    const { startDate, endDate } = getIsoWeekBounds(weekId);
+    const prevWeekId = currentWeekId(addDaysIso(startDate, -7));
+
+    const [weekLogs, weekAntiGoalLogs, allPatches, prevReview] =
+      await Promise.all([
+        this.repo.getDailyLogsInRange(userId, startDate, endDate),
+        this.repo.getAntiGoalLogsInRange(userId, startDate, endDate),
+        this.repo.listPatches(userId),
+        this.repo.getWeeklyReview(userId, prevWeekId),
+      ]);
+
+    const prevRates = prevReview?.payload.habitRates ?? [];
+    const previousWeekRatePct =
+      prevRates.length > 0
+        ? Math.round(
+            (prevRates.reduce((acc, item) => acc + item.ratePct, 0) /
+              prevRates.length +
+              Number.EPSILON) *
+              10,
+          ) / 10
+        : null;
+
+    return computeWeeklyReviewReport({
+      review,
+      spec,
+      weekLogs,
+      weekAntiGoalLogs,
+      weekPatches: allPatches,
+      previousWeekRatePct,
+    });
   }
 
   public async listPatches(userId: string): Promise<ListPatchesResponse> {

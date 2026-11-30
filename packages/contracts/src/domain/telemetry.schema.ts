@@ -38,6 +38,12 @@ export const DiagnosticPatchSchema = z.object({
 });
 export type DiagnosticPatch = z.infer<typeof DiagnosticPatchSchema>;
 
+export const SkippedHabitReviewSchema = z.object({
+  habitId: z.string().regex(/^HAB-\d+$/),
+  reason: z.string().trim().max(300).default(""),
+});
+export type SkippedHabitReview = z.infer<typeof SkippedHabitReviewSchema>;
+
 export const HabitTelemetrySchema = z.object({
   habitId: z.string().regex(/^HAB-\d+$/),
   name: z.string().min(1),
@@ -56,20 +62,34 @@ export const WeeklyReviewSubmissionSchema = z
     weekId: IsoWeekIdSchema,
     habitRates: z.array(HabitTelemetrySchema),
     diagnostics: z.array(DiagnosticPatchSchema).default([]),
+    skippedHabits: z.array(SkippedHabitReviewSchema).default([]),
     reflectionNote: z.string().max(2000).default(""),
     recoveryCompleted: z.boolean().default(true),
   })
   .superRefine((review, ctx) => {
+    const diagnosed = new Set(review.diagnostics.map((d) => d.habitId));
+    const skipped = new Set(review.skippedHabits.map((s) => s.habitId));
+
+    const overlap = [...skipped].filter((id) => diagnosed.has(id)).sort();
+    if (overlap.length > 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["skippedHabits"],
+        message: `Habits cannot be both diagnosed and skipped: ${overlap.join(", ")}`,
+      });
+    }
+
     const below70 = review.habitRates
       .filter((h) => h.ratePct < 70.0)
       .map((h) => h.habitId);
-    const diagnosed = new Set(review.diagnostics.map((d) => d.habitId));
-    const missing = below70.filter((id) => !diagnosed.has(id)).sort();
+    const missing = below70
+      .filter((id) => !diagnosed.has(id) && !skipped.has(id))
+      .sort();
     if (missing.length > 0) {
       ctx.addIssue({
         code: "custom",
         path: ["diagnostics"],
-        message: `Habits below 70% require rootCause & systemPatch: ${missing.join(", ")}`,
+        message: `Habits below 70% require rootCause & systemPatch or skipped status: ${missing.join(", ")}`,
       });
     }
   });
@@ -106,6 +126,7 @@ export type HabitDailyItem = z.infer<typeof HabitDailyItemSchema>;
 
 export const AntiGoalDailyItemSchema = AntiGoalSchema.extend({
   breachedToday: z.boolean(),
+  todayNote: z.string().default(""),
 });
 export type AntiGoalDailyItem = z.infer<typeof AntiGoalDailyItemSchema>;
 
@@ -152,6 +173,71 @@ export const WeeklyReviewRecordSchema = z
     message: "Weekly review record weekId must match payload.weekId.",
   });
 export type WeeklyReviewRecord = z.infer<typeof WeeklyReviewRecordSchema>;
+
+export const WeeklyReportNoteItemSchema = z.object({
+  logDate: IsoDateSchema,
+  status: ExecutionStatusSchema,
+  durationMin: z.number().int().min(0).max(720).nullable(),
+  note: z.string(),
+});
+export type WeeklyReportNoteItem = z.infer<typeof WeeklyReportNoteItemSchema>;
+
+export const WeeklyReportHabitItemSchema = z.object({
+  habitId: z.string(),
+  name: z.string(),
+  parentKr: z.string(),
+  objectiveTitle: z.string().nullable(),
+  completedCount: z.number().int().min(0),
+  fullCount: z.number().int().min(0),
+  mveCount: z.number().int().min(0),
+  missedCount: z.number().int().min(0),
+  targetDays: z.number().int().min(1),
+  ratePct: z.number().min(0).max(100),
+  totalDurationMin: z.number().int().min(0),
+  weekDays: z.array(ExecutionStatusSchema.nullable()).length(7),
+  skipped: z.boolean(),
+  skipReason: z.string(),
+  diagnostic: DiagnosticPatchSchema.nullable(),
+  notes: z.array(WeeklyReportNoteItemSchema),
+});
+export type WeeklyReportHabitItem = z.infer<typeof WeeklyReportHabitItemSchema>;
+
+export const WeeklyReportBreachItemSchema = z.object({
+  logDate: IsoDateSchema,
+  antiGoalId: z.string(),
+  target: z.string(),
+  rule: z.string(),
+  note: z.string(),
+});
+export type WeeklyReportBreachItem = z.infer<
+  typeof WeeklyReportBreachItemSchema
+>;
+
+export const WeeklyReviewReportSchema = z.object({
+  weekId: IsoWeekIdSchema,
+  startDate: IsoDateSchema,
+  endDate: IsoDateSchema,
+  submittedAt: z.string(),
+  cycleId: z.string().nullable(),
+  averageRatePct: z.number().min(0).max(100),
+  activeAverageRatePct: z.number().min(0).max(100).nullable(),
+  previousWeekRatePct: z.number().min(0).max(100).nullable(),
+  rateDeltaPct: z.number().nullable(),
+  totalCompleted: z.number().int().min(0),
+  totalFull: z.number().int().min(0),
+  totalMve: z.number().int().min(0),
+  totalMissed: z.number().int().min(0),
+  totalDurationMin: z.number().int().min(0),
+  mveSharePct: z.number().min(0).max(100).nullable(),
+  primaryInvariant: PrimaryInvariantSummarySchema.nullable(),
+  recoveryCompleted: z.boolean(),
+  reflectionNote: z.string(),
+  habits: z.array(WeeklyReportHabitItemSchema),
+  skippedHabits: z.array(SkippedHabitReviewSchema),
+  breaches: z.array(WeeklyReportBreachItemSchema),
+  patches: z.array(SystemPatchItemSchema),
+});
+export type WeeklyReviewReport = z.infer<typeof WeeklyReviewReportSchema>;
 
 export const OkrObjectiveProgressSchema = z.object({
   id: z.string(),

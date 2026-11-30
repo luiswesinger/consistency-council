@@ -130,7 +130,7 @@ export function KpiStrip(props: KpiStripProps) {
       <KpiStripContent
         weeklySummary={props.weeklySummary}
         openPatchesCount={props.openPatchesCount ?? 0}
-        locale={props.locale ?? "de"}
+        locale={props.locale ?? "en"}
         isLoading={props.isLoading ?? false}
         rightSlot={props.rightSlot}
       />

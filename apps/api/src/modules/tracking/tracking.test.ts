@@ -1,6 +1,7 @@
 import {
   type DailyResponse,
   ExportBundleSchema,
+  type GetWeeklyReviewReportResponse,
   type ImportBundleResponse,
   type SaveSpecResponse,
   type SpecResponse,
@@ -2474,6 +2475,224 @@ describe("Tracking HTTP routes, domain rules, and multi-tenant isolation", () =>
           },
         );
         expect(patchOverflow.status).toBe(422);
+      } finally {
+        sqlite.close();
+      }
+    });
+
+    it("persists anti-goal breach todayNote, supports skippedHabits in weekly reviews, and serves isolated on-demand weekly review reports", async () => {
+      const { app, sqlite, aliceCookie, bobCookie } =
+        await setupTrackingTestApp();
+      try {
+        // 1. Save an anti-goal breach with note -> GET /api/daily returns todayNote -> clear removes it
+        const breachLogRes = await app.request(TRACKING_ROUTES.antiGoalLog, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: aliceCookie,
+          },
+          body: JSON.stringify({
+            logDate: "2026-03-10",
+            antiGoalId: "ANTI-01",
+            breached: true,
+            note: "Scrolled Instagram after midnight",
+          }),
+        });
+        expect(breachLogRes.status).toBe(200);
+
+        const dailyAfterBreach = (await (
+          await app.request(`${TRACKING_ROUTES.daily}?logDate=2026-03-10`, {
+            headers: { Cookie: aliceCookie },
+          })
+        ).json()) as DailyResponse;
+        const breachedAg = dailyAfterBreach.antiGoals.find(
+          (a) => a.id === "ANTI-01",
+        );
+        expect(breachedAg?.breachedToday).toBe(true);
+        expect(breachedAg?.todayNote).toBe("Scrolled Instagram after midnight");
+
+        // Log habit note on 2026-03-09 in week 2026-W11 + submit prev week 2026-W10 review for delta check
+        const habNoteRes = await app.request(TRACKING_ROUTES.dailyLog, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: aliceCookie,
+          },
+          body: JSON.stringify({
+            logDate: "2026-03-09",
+            habitId: "HAB-01",
+            status: "FULL",
+            durationMin: 50,
+            note: "Deep focus session without distractions",
+          }),
+        });
+        expect(habNoteRes.status).toBe(200);
+
+        const prevTel = (await (
+          await app.request(
+            `${TRACKING_ROUTES.weeklyTelemetry}?weekId=2026-W10`,
+            { headers: { Cookie: aliceCookie } },
+          )
+        ).json()) as WeeklySummary;
+        const prevReviewRes = await app.request(TRACKING_ROUTES.weeklyReviews, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: aliceCookie,
+          },
+          body: JSON.stringify({
+            weekId: "2026-W10",
+            habitRates: prevTel.habitRates,
+            diagnostics: prevTel.habitRates
+              .filter((h) => h.ratePct < 70)
+              .map((h) => ({
+                habitId: h.habitId,
+                rootCause: "FRICTION",
+                systemPatch: "Initial baseline diagnostic patch",
+              })),
+            skippedHabits: [],
+            reflectionNote: "Baseline week",
+            recoveryCompleted: true,
+          }),
+        });
+        expect(prevReviewRes.status).toBe(200);
+
+        // 2. Submit 2026-W11 initially diagnosing all <70% habits, then switch HAB-02 to skipped
+        const telW11 = (await (
+          await app.request(
+            `${TRACKING_ROUTES.weeklyTelemetry}?weekId=2026-W11`,
+            { headers: { Cookie: aliceCookie } },
+          )
+        ).json()) as WeeklySummary;
+        const below70W11 = telW11.habitRates.filter((h) => h.ratePct < 70);
+        expect(below70W11.some((h) => h.habitId === "HAB-02")).toBe(true);
+
+        const initialSubmit = await app.request(TRACKING_ROUTES.weeklyReviews, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: aliceCookie,
+          },
+          body: JSON.stringify({
+            weekId: "2026-W11",
+            habitRates: telW11.habitRates,
+            diagnostics: below70W11.map((h) => ({
+              habitId: h.habitId,
+              rootCause: "ENERGY_COLLISION",
+              systemPatch: "Adjust block timing",
+            })),
+            skippedHabits: [],
+            reflectionNote: "Initial pass",
+            recoveryCompleted: true,
+          }),
+        });
+        expect(initialSubmit.status).toBe(200);
+
+        // Overlap between diagnostics & skippedHabits rejected (422)
+        const overlapRes = await app.request(TRACKING_ROUTES.weeklyReviews, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: aliceCookie,
+          },
+          body: JSON.stringify({
+            weekId: "2026-W11",
+            habitRates: telW11.habitRates,
+            diagnostics: below70W11.map((h) => ({
+              habitId: h.habitId,
+              rootCause: "FRICTION",
+              systemPatch: "Cannot be skipped too",
+            })),
+            skippedHabits: [{ habitId: "HAB-02", reason: "Overlap test" }],
+            reflectionNote: "Invalid",
+            recoveryCompleted: true,
+          }),
+        });
+        expect(overlapRes.status).toBe(422);
+
+        // Switching HAB-02 to skipped removes stale OPEN patch for HAB-02
+        const skipSubmitRes = await app.request(TRACKING_ROUTES.weeklyReviews, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: aliceCookie,
+          },
+          body: JSON.stringify({
+            weekId: "2026-W11",
+            habitRates: telW11.habitRates,
+            diagnostics: below70W11
+              .filter((h) => h.habitId !== "HAB-02")
+              .map((h) => ({
+                habitId: h.habitId,
+                rootCause: "FRICTION",
+                systemPatch: "Keep trigger visible on desk",
+              })),
+            skippedHabits: [{ habitId: "HAB-02", reason: "Traveling Fri-Sun" }],
+            reflectionNote: "Travel week wrap-up",
+            recoveryCompleted: true,
+          }),
+        });
+        expect(skipSubmitRes.status).toBe(200);
+
+        const patchesAfterSkip = (await (
+          await app.request(TRACKING_ROUTES.patches, {
+            headers: { Cookie: aliceCookie },
+          })
+        ).json()) as SystemPatchItem[];
+        expect(
+          patchesAfterSkip.some(
+            (p) => p.weekId === "2026-W11" && p.habitId === "HAB-02",
+          ),
+        ).toBe(false);
+
+        // 3. Report endpoint returns full metrics, habit notes, breach notes, skipped reason, delta
+        const reportRes = await app.request(
+          TRACKING_ROUTES.weeklyReviewReport("2026-W11"),
+          { headers: { Cookie: aliceCookie } },
+        );
+        expect(reportRes.status).toBe(200);
+        const report =
+          (await reportRes.json()) as GetWeeklyReviewReportResponse;
+        expect(report.weekId).toBe("2026-W11");
+        expect(report.previousWeekRatePct).toBe(prevTel.averageRatePct);
+        expect(report.skippedHabits).toEqual([
+          { habitId: "HAB-02", reason: "Traveling Fri-Sun" },
+        ]);
+        const reportHab1 = report.habits.find((h) => h.habitId === "HAB-01");
+        expect(reportHab1?.notes).toEqual([
+          {
+            logDate: "2026-03-09",
+            status: "FULL",
+            durationMin: 50,
+            note: "Deep focus session without distractions",
+          },
+        ]);
+        const reportHab2 = report.habits.find((h) => h.habitId === "HAB-02");
+        expect(reportHab2?.skipped).toBe(true);
+        expect(reportHab2?.skipReason).toBe("Traveling Fri-Sun");
+        expect(report.breaches).toHaveLength(1);
+        expect(report.breaches[0]?.antiGoalId).toBe("ANTI-01");
+        expect(report.breaches[0]?.note).toBe(
+          "Scrolled Instagram after midnight",
+        );
+
+        // 4. Security & error paths: unreviewed week -> 404, unauth -> 401, Bob IDOR -> 404
+        const unreviewedRes = await app.request(
+          TRACKING_ROUTES.weeklyReviewReport("2099-W01"),
+          { headers: { Cookie: aliceCookie } },
+        );
+        expect(unreviewedRes.status).toBe(404);
+
+        const unauthRes = await app.request(
+          TRACKING_ROUTES.weeklyReviewReport("2026-W11"),
+        );
+        expect(unauthRes.status).toBe(401);
+
+        const bobIdorRes = await app.request(
+          TRACKING_ROUTES.weeklyReviewReport("2026-W11"),
+          { headers: { Cookie: bobCookie } },
+        );
+        expect(bobIdorRes.status).toBe(404);
       } finally {
         sqlite.close();
       }

@@ -45,13 +45,17 @@ describe("BASE_I18N & LOCALE_TAGS", () => {
     }
   });
 
-  it("getBaseCopy defaults to de and resolves each locale", () => {
-    expect(getBaseCopy()).toEqual(BASE_I18N.de);
+  it("getBaseCopy defaults to en and resolves each locale", () => {
+    expect(getBaseCopy()).toEqual(BASE_I18N.en);
     for (const locale of LocaleSchema.options satisfies readonly Locale[]) {
       expect(getBaseCopy(locale)).toEqual(BASE_I18N[locale]);
       expect(getBaseCopy(locale).nav.analytics.trim().length).toBeGreaterThan(
         0,
       );
+      expect(getBaseCopy(locale).theme.dark.trim().length).toBeGreaterThan(0);
+      expect(
+        getBaseCopy(locale).mobile.backToLogging.trim().length,
+      ).toBeGreaterThan(0);
     }
   });
 });

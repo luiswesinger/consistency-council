@@ -40,24 +40,24 @@ function getInviteStatus(
   if (inv.revokedAt) {
     return {
       label: adminCopy.statusRevoked,
-      tone: "text-[#fca5a5] border-[#ef4444]/40",
+      tone: "text-bad-fg border-bad/40",
     };
   }
   if (inv.usesCount >= inv.maxUses) {
     return {
       label: adminCopy.statusUsed,
-      tone: "text-[#7d8b9e] border-white/10",
+      tone: "text-muted border-border-subtle",
     };
   }
   if (inv.expiresAt !== null && inv.expiresAt <= new Date().toISOString()) {
     return {
       label: adminCopy.statusExpired,
-      tone: "text-[#fcd34d] border-[#f59e0b]/40",
+      tone: "text-warn-fg border-warn/40",
     };
   }
   return {
     label: adminCopy.statusActive,
-    tone: "text-[#86efac] border-[#22c55e]/40",
+    tone: "text-ok-fg border-ok/40",
   };
 }
 
@@ -136,7 +136,7 @@ export function AdminInvitesPage({
   // System settings form state
   const [registrationEnabled, setRegistrationEnabled] = useState(true);
   const [maxAccountsInput, setMaxAccountsInput] = useState("");
-  const [defaultLocale, setDefaultLocale] = useState<Locale>("de");
+  const [defaultLocale, setDefaultLocale] = useState<Locale>("en");
   const [defaultTimezone, setDefaultTimezone] = useState("Europe/Berlin");
   const [sessionTtlDays, setSessionTtlDays] = useState(30);
   const [announcementBanner, setAnnouncementBanner] = useState("");
@@ -295,7 +295,7 @@ export function AdminInvitesPage({
 
   const deleteModal = deleteTarget ? (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-[var(--backdrop-bg)] p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
     >
@@ -307,20 +307,20 @@ export function AdminInvitesPage({
         className="fixed inset-0 cursor-default bg-transparent"
       />
       <div className="glass-surface relative z-10 w-full max-w-md rounded-2xl p-6">
-        <h3 className="text-base font-bold text-[#eef2f6]">
+        <h3 className="text-base font-bold text-text">
           {copy.admin.deleteUserConfirmTitle}
         </h3>
-        <p className="mt-2 text-xs text-[#7d8b9e]">
-          <span className="font-mono font-semibold text-[#38bdf8]">
+        <p className="mt-2 text-xs text-muted">
+          <span className="font-mono font-semibold text-accent">
             {deleteTarget.displayName} (@{deleteTarget.username})
           </span>{" "}
           — {copy.admin.deleteUserConfirmBody}
         </p>
-        <div className="mt-5 flex justify-end gap-2 border-t border-white/10 pt-3">
+        <div className="mt-5 flex justify-end gap-2 border-t border-border-subtle pt-3">
           <button
             type="button"
             onClick={() => setDeleteTarget(null)}
-            className="cursor-pointer rounded-xl border border-white/10 bg-[#161d26] px-3.5 py-2 text-xs font-semibold text-[#7d8b9e] hover:text-white"
+            className="cursor-pointer rounded-xl border border-border-subtle bg-surface-elevated px-3.5 py-2 text-xs font-semibold text-muted hover:text-text"
           >
             {copy.common.cancel}
           </button>
@@ -328,7 +328,7 @@ export function AdminInvitesPage({
             type="button"
             disabled={deleteAdminUser.isPending}
             onClick={() => void handleConfirmDeleteUser()}
-            className="cursor-pointer rounded-xl bg-[#ef4444] px-4 py-2 text-xs font-semibold text-white transition hover:brightness-110 disabled:opacity-50"
+            className="cursor-pointer rounded-xl bg-bad px-4 py-2 text-xs font-semibold text-white transition hover:brightness-110 disabled:opacity-50"
           >
             {copy.admin.deleteUserConfirmBtn}
           </button>
@@ -344,19 +344,19 @@ export function AdminInvitesPage({
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-bold text-[#eef2f6]">
+              <h2 className="text-lg font-bold text-text">
                 {copy.admin.dashboardTitle}
               </h2>
-              <span className="rounded-md border border-[#38bdf8]/40 bg-[#38bdf8]/12 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#38bdf8]">
+              <span className="rounded-md border border-accent/40 bg-accent/12 px-2 py-0.5 font-mono text-[11px] font-semibold text-accent">
                 ADMIN
               </span>
             </div>
-            <p className="mt-1 text-xs text-[#7d8b9e]">
+            <p className="mt-1 text-xs text-muted">
               {copy.admin.dashboardSubtitle}
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-1.5 rounded-xl border border-white/10 bg-[#0d1219]/80 p-1">
+          <div className="flex flex-wrap gap-1.5 rounded-xl border border-border-subtle bg-surface-deep/80 p-1">
             {(
               [
                 { id: "overview", label: copy.admin.tabOverview },
@@ -371,8 +371,8 @@ export function AdminInvitesPage({
                 onClick={() => setActiveTab(tab.id)}
                 className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                   activeTab === tab.id
-                    ? "bg-[#38bdf8] text-[#071018]"
-                    : "text-[#7d8b9e] hover:bg-white/5 hover:text-[#eef2f6]"
+                    ? "bg-accent text-accent-ink"
+                    : "text-muted hover:bg-hover-surface hover:text-text"
                 }`}
               >
                 {tab.label}
@@ -383,13 +383,13 @@ export function AdminInvitesPage({
       </section>
 
       {errorMsg && (
-        <div className="rounded-xl border border-[#ef4444]/60 bg-[#ef4444]/15 px-4 py-3 text-sm text-[#fecaca]">
+        <div className="rounded-xl border border-bad/60 bg-bad/15 px-4 py-3 text-sm text-bad-fg">
           {errorMsg}
         </div>
       )}
 
       {noticeMsg && (
-        <div className="rounded-xl border border-[#38bdf8]/50 bg-[#38bdf8]/15 px-4 py-2.5 text-xs text-[#bae6fd]">
+        <div className="rounded-xl border border-accent/50 bg-accent/15 px-4 py-2.5 text-xs text-accent-fg">
           {noticeMsg}
         </div>
       )}
@@ -399,18 +399,18 @@ export function AdminInvitesPage({
         <div className="grid gap-6">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="glass-surface rounded-2xl p-4">
-              <div className="text-xs font-medium text-[#7d8b9e]">
+              <div className="text-xs font-medium text-muted">
                 {copy.admin.kpiAccounts}
               </div>
               <div className="mt-1 flex items-baseline gap-2">
-                <span className="text-2xl font-bold text-[#eef2f6]">
+                <span className="text-2xl font-bold text-text">
                   {overview?.accounts.total ?? users.length}
                 </span>
-                <span className="font-mono text-xs text-[#86efac]">
+                <span className="font-mono text-xs text-ok-fg">
                   {overview?.accounts.active ?? 0} aktiv
                 </span>
               </div>
-              <div className="mt-1.5 font-mono text-[11px] text-[#7d8b9e]">
+              <div className="mt-1.5 font-mono text-[11px] text-muted">
                 {overview?.accounts.admins ?? 0} Admin ·{" "}
                 {overview?.accounts.members ?? 0} Member ·{" "}
                 {overview?.accounts.disabled ?? 0} Deaktiviert
@@ -418,14 +418,14 @@ export function AdminInvitesPage({
             </div>
 
             <div className="glass-surface rounded-2xl p-4">
-              <div className="text-xs font-medium text-[#7d8b9e]">
+              <div className="text-xs font-medium text-muted">
                 {copy.admin.kpiSessions}
               </div>
               <div className="mt-1 flex items-baseline gap-2">
-                <span className="text-2xl font-bold text-[#38bdf8]">
+                <span className="text-2xl font-bold text-accent">
                   {overview?.sessions.active ?? 0}
                 </span>
-                <span className="font-mono text-xs text-[#7d8b9e]">
+                <span className="font-mono text-xs text-muted">
                   ({overview?.sessions.expired ?? 0} abgelaufen)
                 </span>
               </div>
@@ -433,25 +433,25 @@ export function AdminInvitesPage({
                 type="button"
                 disabled={cleanupSessions.isPending}
                 onClick={() => void handleCleanupSessions()}
-                className="mt-2 cursor-pointer rounded-lg border border-white/15 bg-[#161d26] px-2.5 py-1 text-[11px] font-medium text-[#eef2f6] transition hover:border-[#38bdf8] disabled:opacity-50"
+                className="mt-2 cursor-pointer rounded-lg border border-border-subtle bg-surface-elevated px-2.5 py-1 text-[11px] font-medium text-text transition hover:border-accent disabled:opacity-50"
               >
                 {copy.admin.cleanupSessionsBtn}
               </button>
             </div>
 
             <div className="glass-surface rounded-2xl p-4">
-              <div className="text-xs font-medium text-[#7d8b9e]">
+              <div className="text-xs font-medium text-muted">
                 {copy.admin.kpiInvites}
               </div>
               <div className="mt-1 flex items-baseline gap-2">
-                <span className="text-2xl font-bold text-[#86efac]">
+                <span className="text-2xl font-bold text-ok-fg">
                   {overview?.invites.active ?? 0}
                 </span>
-                <span className="font-mono text-xs text-[#7d8b9e]">
+                <span className="font-mono text-xs text-muted">
                   / {overview?.invites.total ?? invites.length}
                 </span>
               </div>
-              <div className="mt-1.5 font-mono text-[11px] text-[#7d8b9e]">
+              <div className="mt-1.5 font-mono text-[11px] text-muted">
                 {overview?.invites.used ?? 0} eingelöst ·{" "}
                 {overview?.invites.revoked ?? 0} widerrufen ·{" "}
                 {overview?.invites.expired ?? 0} abgelaufen
@@ -459,57 +459,57 @@ export function AdminInvitesPage({
             </div>
 
             <div className="glass-surface rounded-2xl p-4">
-              <div className="text-xs font-medium text-[#7d8b9e]">
+              <div className="text-xs font-medium text-muted">
                 {copy.admin.kpiStorage}
               </div>
               <div className="mt-1 flex items-baseline gap-2">
-                <span className="text-2xl font-bold text-[#eef2f6]">
+                <span className="text-2xl font-bold text-text">
                   {formatBytes(overview?.system.dbSizeBytes ?? null)}
                 </span>
-                <span className="rounded border border-white/10 bg-[#161d26] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[#38bdf8]">
+                <span className="rounded border border-border-subtle bg-surface-elevated px-1.5 py-0.5 font-mono text-[10px] uppercase text-accent">
                   {overview?.system.dbJournalMode ?? "wal"}
                 </span>
               </div>
-              <div className="mt-1.5 font-mono text-[11px] text-[#7d8b9e]">
+              <div className="mt-1.5 font-mono text-[11px] text-muted">
                 Uptime: {formatUptime(overview?.system.uptimeSec ?? 0)}
               </div>
             </div>
           </div>
 
           <section className="glass-surface rounded-2xl p-6">
-            <h3 className="text-base font-bold text-[#eef2f6]">
+            <h3 className="text-base font-bold text-text">
               {copy.admin.systemInfoTitle}
             </h3>
-            <p className="mt-1 text-xs text-[#7d8b9e]">
+            <p className="mt-1 text-xs text-muted">
               {copy.admin.accountsPrivacyNote}
             </p>
 
             <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-xl border border-white/10 bg-[#161d26]/70 p-3">
-                <div className="text-[11px] text-[#7d8b9e]">App / Node</div>
-                <div className="mt-0.5 font-mono text-xs text-[#eef2f6]">
+              <div className="rounded-xl border border-border-subtle bg-surface-elevated/70 p-3">
+                <div className="text-[11px] text-muted">App / Node</div>
+                <div className="mt-0.5 font-mono text-xs text-text">
                   v{overview?.system.appVersion ?? "—"} ·{" "}
                   {overview?.system.nodeVersion ?? "—"}
                 </div>
               </div>
-              <div className="rounded-xl border border-white/10 bg-[#161d26]/70 p-3">
-                <div className="text-[11px] text-[#7d8b9e]">Security Flags</div>
-                <div className="mt-0.5 font-mono text-xs text-[#eef2f6]">
+              <div className="rounded-xl border border-border-subtle bg-surface-elevated/70 p-3">
+                <div className="text-[11px] text-muted">Security Flags</div>
+                <div className="mt-0.5 font-mono text-xs text-text">
                   CookieSecure: {overview?.system.cookieSecure ? "ON" : "OFF"} ·
                   Proxy: {overview?.system.trustProxy ? "ON" : "OFF"}
                 </div>
               </div>
-              <div className="rounded-xl border border-white/10 bg-[#161d26]/70 p-3">
-                <div className="text-[11px] text-[#7d8b9e]">App Origin</div>
-                <div className="mt-0.5 truncate font-mono text-xs text-[#38bdf8]">
+              <div className="rounded-xl border border-border-subtle bg-surface-elevated/70 p-3">
+                <div className="text-[11px] text-muted">App Origin</div>
+                <div className="mt-0.5 truncate font-mono text-xs text-accent">
                   {overview?.system.appOrigin ?? "—"}
                 </div>
               </div>
-              <div className="rounded-xl border border-white/10 bg-[#161d26]/70 p-3">
-                <div className="text-[11px] text-[#7d8b9e]">
+              <div className="rounded-xl border border-border-subtle bg-surface-elevated/70 p-3">
+                <div className="text-[11px] text-muted">
                   Anonyme Tabellen-Zähler
                 </div>
-                <div className="mt-0.5 font-mono text-[11px] text-[#eef2f6]">
+                <div className="mt-0.5 font-mono text-[11px] text-text">
                   Specs: {overview?.storage.userSpecsCount ?? 0} · Logs:{" "}
                   {overview?.storage.dailyLogsCount ?? 0} · Reviews:{" "}
                   {overview?.storage.weeklyReviewsCount ?? 0}
@@ -525,10 +525,10 @@ export function AdminInvitesPage({
         <section className="glass-surface rounded-2xl p-6">
           <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h3 className="text-base font-bold text-[#eef2f6]">
+              <h3 className="text-base font-bold text-text">
                 {copy.admin.accountsTitle}
               </h3>
-              <p className="text-xs text-[#7d8b9e]">
+              <p className="text-xs text-muted">
                 {copy.admin.accountsPrivacyNote}
               </p>
             </div>
@@ -538,7 +538,7 @@ export function AdminInvitesPage({
                 value={userSearch}
                 onChange={(e) => setUserSearch(e.target.value)}
                 placeholder={copy.admin.searchUsersPlaceholder}
-                className="w-56 rounded-xl border border-white/10 bg-[#161d26] px-3 py-1.5 text-xs text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+                className="w-56 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-1.5 text-xs text-text outline-none focus:border-accent"
               />
               <select
                 value={userRoleFilter}
@@ -548,7 +548,7 @@ export function AdminInvitesPage({
                     setUserRoleFilter(v);
                   }
                 }}
-                className="rounded-xl border border-white/10 bg-[#161d26] px-2.5 py-1.5 text-xs text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+                className="rounded-xl border border-border-subtle bg-surface-elevated px-2.5 py-1.5 text-xs text-text outline-none focus:border-accent"
               >
                 <option value="all">{copy.admin.filterAll}</option>
                 <option value="admin">{copy.admin.roleAdmin}</option>
@@ -558,13 +558,13 @@ export function AdminInvitesPage({
           </div>
 
           {createdReset && (
-            <div className="mb-4 rounded-xl border border-[#38bdf8]/50 bg-[#38bdf8]/12 p-4">
-              <div className="mb-1.5 text-xs font-semibold text-[#bae6fd]">
+            <div className="mb-4 rounded-xl border border-accent/50 bg-accent/12 p-4">
+              <div className="mb-1.5 text-xs font-semibold text-accent-fg">
                 {copy.admin.createdResetPrefix}{" "}
                 {createdReset.expiresAt.slice(0, 16).replace("T", " ")} UTC):
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <code className="flex-1 overflow-x-auto rounded-lg bg-[#090c10] px-3 py-2 font-mono text-xs text-[#eef2f6]">
+                <code className="flex-1 overflow-x-auto rounded-lg bg-bg px-3 py-2 font-mono text-xs text-text">
                   {`${window.location.origin}${createdReset.resetPath}`}
                 </code>
                 <button
@@ -575,7 +575,7 @@ export function AdminInvitesPage({
                       copy.admin.copyResetSubject,
                     )
                   }
-                  className="cursor-pointer rounded-lg border border-white/15 bg-[#161d26] px-3 py-2 text-xs font-semibold text-white hover:border-[#38bdf8]"
+                  className="cursor-pointer rounded-lg border border-border-subtle bg-surface-elevated px-3 py-2 text-xs font-semibold text-text hover:border-accent"
                 >
                   {copy.admin.copyLinkBtn}
                 </button>
@@ -586,7 +586,7 @@ export function AdminInvitesPage({
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-white/10 text-xs uppercase text-[#7d8b9e]">
+                <tr className="border-b border-border-subtle text-xs uppercase text-muted">
                   <th className="py-2 pr-3">{copy.admin.colName}</th>
                   <th className="py-2 pr-3">{copy.admin.colUsername}</th>
                   <th className="py-2 pr-3">{copy.admin.colRole}</th>
@@ -600,23 +600,23 @@ export function AdminInvitesPage({
                 {filteredUsers.map((u) => {
                   const isSelf = u.id === currentUser?.id;
                   return (
-                    <tr key={u.id} className="border-b border-white/5">
+                    <tr key={u.id} className="border-b border-border-subtle">
                       <td className="py-2.5 pr-3">
-                        <div className="font-medium text-[#eef2f6]">
+                        <div className="font-medium text-text">
                           {u.displayName}
                         </div>
                         {u.email && (
-                          <div className="font-mono text-[11px] text-[#7d8b9e]">
+                          <div className="font-mono text-[11px] text-muted">
                             {u.email}
                           </div>
                         )}
                       </td>
-                      <td className="py-2.5 pr-3 font-mono text-xs text-[#7d8b9e]">
+                      <td className="py-2.5 pr-3 font-mono text-xs text-muted">
                         @{u.username}
                       </td>
                       <td className="py-2.5 pr-3">
                         {isSelf ? (
-                          <span className="rounded-md border border-[#38bdf8]/40 bg-[#38bdf8]/12 px-2 py-0.5 font-mono text-xs text-[#38bdf8]">
+                          <span className="rounded-md border border-accent/40 bg-accent/12 px-2 py-0.5 font-mono text-xs text-accent">
                             {u.role}
                           </span>
                         ) : (
@@ -637,7 +637,7 @@ export function AdminInvitesPage({
                                 });
                               }
                             }}
-                            className="rounded-lg border border-white/10 bg-[#161d26] px-2 py-1 font-mono text-xs text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+                            className="rounded-lg border border-border-subtle bg-surface-elevated px-2 py-1 font-mono text-xs text-text outline-none focus:border-accent"
                           >
                             <option value="member">member</option>
                             <option value="admin">admin</option>
@@ -648,8 +648,8 @@ export function AdminInvitesPage({
                         <span
                           className={`rounded-md border px-2 py-0.5 text-xs ${
                             u.isActive
-                              ? "border-[#22c55e]/40 text-[#86efac]"
-                              : "border-[#ef4444]/40 text-[#fca5a5]"
+                              ? "border-ok/40 text-ok-fg"
+                              : "border-bad/40 text-bad-fg"
                           }`}
                         >
                           {u.isActive
@@ -657,10 +657,10 @@ export function AdminInvitesPage({
                             : copy.admin.statusUserDisabled}
                         </span>
                       </td>
-                      <td className="py-2.5 pr-3 font-mono text-xs text-[#eef2f6]">
+                      <td className="py-2.5 pr-3 font-mono text-xs text-text">
                         {u.activeSessionsCount}
                       </td>
-                      <td className="py-2.5 pr-3 font-mono text-[11px] text-[#7d8b9e]">
+                      <td className="py-2.5 pr-3 font-mono text-[11px] text-muted">
                         {formatShortTimestamp(u.lastSeenAt)}
                       </td>
                       <td className="py-2.5 text-right">
@@ -682,7 +682,7 @@ export function AdminInvitesPage({
                                 );
                               }
                             }}
-                            className="cursor-pointer rounded-lg border border-white/15 bg-[#161d26] px-2 py-1 text-[11px] text-[#38bdf8] hover:border-[#38bdf8]"
+                            className="cursor-pointer rounded-lg border border-border-subtle bg-surface-elevated px-2 py-1 text-[11px] text-accent hover:border-accent"
                           >
                             {copy.admin.createResetBtn}
                           </button>
@@ -691,7 +691,7 @@ export function AdminInvitesPage({
                             <button
                               type="button"
                               onClick={() => void handleForceLogout(u)}
-                              className="cursor-pointer rounded-lg border border-[#f59e0b]/40 bg-[#161d26] px-2 py-1 text-[11px] text-[#fde68a] hover:bg-[#f59e0b]/15"
+                              className="cursor-pointer rounded-lg border border-warn/40 bg-surface-elevated px-2 py-1 text-[11px] text-warn-fg hover:bg-warn/15"
                             >
                               {copy.admin.forceLogoutBtn}
                             </button>
@@ -707,7 +707,7 @@ export function AdminInvitesPage({
                                     body: { isActive: !u.isActive },
                                   })
                                 }
-                                className="cursor-pointer rounded-lg border border-white/15 bg-[#161d26] px-2 py-1 text-[11px] text-[#eef2f6] hover:border-white/30"
+                                className="cursor-pointer rounded-lg border border-border-subtle bg-surface-elevated px-2 py-1 text-[11px] text-text hover:border-border-hover"
                               >
                                 {u.isActive
                                   ? copy.admin.deactivateBtn
@@ -716,7 +716,7 @@ export function AdminInvitesPage({
                               <button
                                 type="button"
                                 onClick={() => setDeleteTarget(u)}
-                                className="cursor-pointer rounded-lg border border-[#ef4444]/40 bg-[#161d26] px-2 py-1 text-[11px] text-[#fca5a5] hover:bg-[#ef4444]/15"
+                                className="cursor-pointer rounded-lg border border-bad/40 bg-surface-elevated px-2 py-1 text-[11px] text-bad-fg hover:bg-bad/15"
                               >
                                 {copy.admin.deleteUserBtn}
                               </button>
@@ -739,14 +739,14 @@ export function AdminInvitesPage({
           <section className="glass-surface rounded-2xl p-6">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-base font-bold text-[#eef2f6]">
+                <h2 className="text-base font-bold text-text">
                   {copy.admin.createTitle}
                 </h2>
-                <p className="text-xs text-[#7d8b9e]">
+                <p className="text-xs text-muted">
                   {copy.admin.createSubtitle}
                 </p>
               </div>
-              <span className="rounded-md border border-white/10 bg-[#161d26] px-2.5 py-0.5 font-mono text-xs text-[#38bdf8]">
+              <span className="rounded-md border border-border-subtle bg-surface-elevated px-2.5 py-0.5 font-mono text-xs text-accent">
                 {copy.admin.inviteOnlyBadge}
               </span>
             </div>
@@ -755,7 +755,7 @@ export function AdminInvitesPage({
               onSubmit={handleCreateInvite}
               className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6"
             >
-              <label className="grid gap-1 text-xs text-[#7d8b9e] lg:col-span-2">
+              <label className="grid gap-1 text-xs text-muted lg:col-span-2">
                 {copy.admin.labelInput}
                 <input
                   type="text"
@@ -763,22 +763,22 @@ export function AdminInvitesPage({
                   value={label}
                   onChange={(e) => setLabel(e.target.value)}
                   placeholder={copy.admin.labelPlaceholder}
-                  className="rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+                  className="rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
                 />
               </label>
 
-              <label className="grid gap-1 text-xs text-[#7d8b9e] lg:col-span-2">
+              <label className="grid gap-1 text-xs text-muted lg:col-span-2">
                 {copy.admin.allowedEmailInput}
                 <input
                   type="email"
                   value={allowedEmail}
                   onChange={(e) => setAllowedEmail(e.target.value)}
                   placeholder={copy.admin.allowedEmailPlaceholder}
-                  className="rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+                  className="rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
                 />
               </label>
 
-              <label className="grid gap-1 text-xs text-[#7d8b9e]">
+              <label className="grid gap-1 text-xs text-muted">
                 {copy.admin.roleLabel}
                 <select
                   value={role}
@@ -788,14 +788,14 @@ export function AdminInvitesPage({
                       setRole(parsed.data);
                     }
                   }}
-                  className="rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+                  className="rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
                 >
                   <option value="member">{copy.admin.roleMember}</option>
                   <option value="admin">{copy.admin.roleAdmin}</option>
                 </select>
               </label>
 
-              <label className="grid gap-1 text-xs text-[#7d8b9e]">
+              <label className="grid gap-1 text-xs text-muted">
                 {copy.admin.maxUsesLabel}
                 <input
                   type="number"
@@ -803,11 +803,11 @@ export function AdminInvitesPage({
                   max={100}
                   value={maxUses}
                   onChange={(e) => setMaxUses(Number(e.target.value) || 1)}
-                  className="rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+                  className="rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
                 />
               </label>
 
-              <div className="grid gap-1.5 text-xs text-[#7d8b9e] sm:col-span-2 lg:col-span-4">
+              <div className="grid gap-1.5 text-xs text-muted sm:col-span-2 lg:col-span-4">
                 <span>{copy.admin.validityLabel}</span>
                 <div className="flex flex-wrap gap-1.5">
                   {VALIDITY_PRESETS.map((preset) => {
@@ -819,8 +819,8 @@ export function AdminInvitesPage({
                         onClick={() => setExpiresInHours(preset.hours)}
                         className={`cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                           selected
-                            ? "border-[#38bdf8] bg-[#38bdf8]/20 text-[#bae6fd]"
-                            : "border-white/10 bg-[#161d26] text-[#7d8b9e] hover:border-white/25 hover:text-[#eef2f6]"
+                            ? "border-accent bg-accent/20 text-accent-fg"
+                            : "border-border-subtle bg-surface-elevated text-muted hover:border-border-hover hover:text-text"
                         }`}
                       >
                         {copy.admin[preset.key]}
@@ -828,7 +828,7 @@ export function AdminInvitesPage({
                     );
                   })}
                 </div>
-                <span className="text-[11px] text-[#7d8b9e]">
+                <span className="text-[11px] text-muted">
                   {copy.admin.maxUsesHint}
                 </span>
               </div>
@@ -837,7 +837,7 @@ export function AdminInvitesPage({
                 <button
                   type="submit"
                   disabled={createInvite.isPending}
-                  className="w-full cursor-pointer rounded-xl bg-[#38bdf8] px-4 py-2 text-sm font-semibold text-[#071018] transition hover:brightness-110 disabled:opacity-60 sm:w-auto"
+                  className="w-full cursor-pointer rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-accent-ink transition hover:brightness-110 disabled:opacity-60 sm:w-auto"
                 >
                   {createInvite.isPending
                     ? copy.admin.creatingBtn
@@ -847,13 +847,13 @@ export function AdminInvitesPage({
             </form>
 
             {createdInvite && (
-              <div className="mt-4 rounded-xl border border-[#22c55e]/50 bg-[#22c55e]/12 p-4">
-                <div className="mb-1.5 text-xs font-semibold text-[#86efac]">
+              <div className="mt-4 rounded-xl border border-ok/50 bg-ok/12 p-4">
+                <div className="mb-1.5 text-xs font-semibold text-ok-fg">
                   {copy.admin.createdInvitePrefix} „{createdInvite.invite.label}
                   “:
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <code className="flex-1 overflow-x-auto rounded-lg bg-[#090c10] px-3 py-2 font-mono text-xs text-[#eef2f6]">
+                  <code className="flex-1 overflow-x-auto rounded-lg bg-bg px-3 py-2 font-mono text-xs text-text">
                     {`${window.location.origin}${createdInvite.invitePath}`}
                   </code>
                   <button
@@ -864,7 +864,7 @@ export function AdminInvitesPage({
                         copy.admin.copyInviteSubject,
                       )
                     }
-                    className="cursor-pointer rounded-lg border border-white/15 bg-[#161d26] px-3 py-2 text-xs font-semibold text-white hover:border-[#38bdf8]"
+                    className="cursor-pointer rounded-lg border border-border-subtle bg-surface-elevated px-3 py-2 text-xs font-semibold text-text hover:border-accent"
                   >
                     {copy.admin.copyLinkBtn}
                   </button>
@@ -874,16 +874,16 @@ export function AdminInvitesPage({
           </section>
 
           <section className="glass-surface rounded-2xl p-6">
-            <h3 className="mb-4 text-base font-bold text-[#eef2f6]">
+            <h3 className="mb-4 text-base font-bold text-text">
               {copy.admin.invitesTitle}
             </h3>
             {invites.length === 0 ? (
-              <p className="text-sm text-[#7d8b9e]">{copy.admin.noInvites}</p>
+              <p className="text-sm text-muted">{copy.admin.noInvites}</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-left text-sm">
                   <thead>
-                    <tr className="border-b border-white/10 text-xs uppercase text-[#7d8b9e]">
+                    <tr className="border-b border-border-subtle text-xs uppercase text-muted">
                       <th className="py-2 pr-4">{copy.admin.colNote}</th>
                       <th className="py-2 pr-4">{copy.admin.colEmailLock}</th>
                       <th className="py-2 pr-4">{copy.admin.colUses}</th>
@@ -903,19 +903,22 @@ export function AdminInvitesPage({
                         (inv.expiresAt === null ||
                           inv.expiresAt > new Date().toISOString());
                       return (
-                        <tr key={inv.id} className="border-b border-white/5">
-                          <td className="py-2.5 pr-4 font-medium text-[#eef2f6]">
+                        <tr
+                          key={inv.id}
+                          className="border-b border-border-subtle"
+                        >
+                          <td className="py-2.5 pr-4 font-medium text-text">
                             {inv.label}
                           </td>
-                          <td className="py-2.5 pr-4 text-xs text-[#7d8b9e]">
+                          <td className="py-2.5 pr-4 text-xs text-muted">
                             {inv.allowedEmail ?? "—"}
                           </td>
                           <td className="py-2.5 pr-4 font-mono text-xs">
                             {inv.usesCount} / {inv.maxUses}
                           </td>
-                          <td className="py-2.5 pr-4 font-mono text-xs text-[#7d8b9e]">
+                          <td className="py-2.5 pr-4 font-mono text-xs text-muted">
                             {inv.expiresAt === null ? (
-                              <span className="rounded-md border border-[#38bdf8]/40 bg-[#38bdf8]/12 px-2 py-0.5 text-[11px] text-[#bae6fd]">
+                              <span className="rounded-md border border-accent/40 bg-accent/12 px-2 py-0.5 text-[11px] text-accent-fg">
                                 {copy.admin.expiresPermanentBadge}
                               </span>
                             ) : (
@@ -934,7 +937,7 @@ export function AdminInvitesPage({
                               <button
                                 type="button"
                                 onClick={() => revokeInvite.mutate(inv.id)}
-                                className="cursor-pointer rounded-lg border border-[#ef4444]/40 px-2.5 py-1 text-xs text-[#fca5a5] hover:bg-[#ef4444]/15"
+                                className="cursor-pointer rounded-lg border border-bad/40 px-2.5 py-1 text-xs text-bad-fg hover:bg-bad/15"
                               >
                                 {copy.admin.revokeBtn}
                               </button>
@@ -955,10 +958,10 @@ export function AdminInvitesPage({
       {activeTab === "settings" && (
         <section className="glass-surface rounded-2xl p-6">
           <div className="mb-5">
-            <h3 className="text-base font-bold text-[#eef2f6]">
+            <h3 className="text-base font-bold text-text">
               {copy.admin.settingsTitle}
             </h3>
-            <p className="mt-0.5 text-xs text-[#7d8b9e]">
+            <p className="mt-0.5 text-xs text-muted">
               {copy.admin.settingsSubtitle}
             </p>
           </div>
@@ -967,24 +970,24 @@ export function AdminInvitesPage({
             onSubmit={handleSaveSettings}
             className="grid gap-4 sm:grid-cols-2"
           >
-            <label className="flex items-start gap-3 rounded-xl border border-white/10 bg-[#161d26]/70 p-3.5 sm:col-span-2">
+            <label className="flex items-start gap-3 rounded-xl border border-border-subtle bg-surface-elevated/70 p-3.5 sm:col-span-2">
               <input
                 type="checkbox"
                 checked={registrationEnabled}
                 onChange={(e) => setRegistrationEnabled(e.target.checked)}
-                className="mt-0.5 h-4 w-4 accent-[#38bdf8]"
+                className="mt-0.5 h-4 w-4 accent-accent"
               />
               <div>
-                <div className="text-sm font-semibold text-[#eef2f6]">
+                <div className="text-sm font-semibold text-text">
                   {copy.admin.settingRegistrationLabel}
                 </div>
-                <div className="text-xs text-[#7d8b9e]">
+                <div className="text-xs text-muted">
                   {copy.admin.settingRegistrationHint}
                 </div>
               </div>
             </label>
 
-            <label className="grid gap-1 text-xs text-[#7d8b9e]">
+            <label className="grid gap-1 text-xs text-muted">
               {copy.admin.settingMaxAccountsLabel}
               <input
                 type="number"
@@ -993,11 +996,11 @@ export function AdminInvitesPage({
                 value={maxAccountsInput}
                 onChange={(e) => setMaxAccountsInput(e.target.value)}
                 placeholder={copy.admin.settingMaxAccountsPlaceholder}
-                className="rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+                className="rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
               />
             </label>
 
-            <label className="grid gap-1 text-xs text-[#7d8b9e]">
+            <label className="grid gap-1 text-xs text-muted">
               {copy.admin.settingSessionTtlLabel}
               <input
                 type="number"
@@ -1008,11 +1011,11 @@ export function AdminInvitesPage({
                 onChange={(e) =>
                   setSessionTtlDays(Number(e.target.value) || 30)
                 }
-                className="rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+                className="rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
               />
             </label>
 
-            <label className="grid gap-1 text-xs text-[#7d8b9e]">
+            <label className="grid gap-1 text-xs text-muted">
               {copy.admin.settingDefaultLocaleLabel}
               <select
                 value={defaultLocale}
@@ -1020,15 +1023,15 @@ export function AdminInvitesPage({
                   const parsed = LocaleSchema.safeParse(e.target.value);
                   if (parsed.success) setDefaultLocale(parsed.data);
                 }}
-                className="rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+                className="rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
               >
-                <option value="de">Deutsch (de)</option>
                 <option value="en">English (en)</option>
+                <option value="de">Deutsch (de)</option>
                 <option value="es">Español (es)</option>
               </select>
             </label>
 
-            <label className="grid gap-1 text-xs text-[#7d8b9e]">
+            <label className="grid gap-1 text-xs text-muted">
               {copy.admin.settingDefaultTimezoneLabel}
               <input
                 type="text"
@@ -1036,11 +1039,11 @@ export function AdminInvitesPage({
                 value={defaultTimezone}
                 onChange={(e) => setDefaultTimezone(e.target.value)}
                 placeholder="Europe/Berlin"
-                className="rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 font-mono text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+                className="rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 font-mono text-sm text-text outline-none focus:border-accent"
               />
             </label>
 
-            <label className="grid gap-1 text-xs text-[#7d8b9e] sm:col-span-2">
+            <label className="grid gap-1 text-xs text-muted sm:col-span-2">
               {copy.admin.settingBannerLabel}
               <input
                 type="text"
@@ -1048,7 +1051,7 @@ export function AdminInvitesPage({
                 value={announcementBanner}
                 onChange={(e) => setAnnouncementBanner(e.target.value)}
                 placeholder={copy.admin.settingBannerPlaceholder}
-                className="rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+                className="rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
               />
             </label>
 
@@ -1056,7 +1059,7 @@ export function AdminInvitesPage({
               <button
                 type="submit"
                 disabled={updateSettings.isPending}
-                className="cursor-pointer rounded-xl bg-[#38bdf8] px-5 py-2 text-sm font-semibold text-[#071018] transition hover:brightness-110 disabled:opacity-60"
+                className="cursor-pointer rounded-xl bg-accent px-5 py-2 text-sm font-semibold text-accent-ink transition hover:brightness-110 disabled:opacity-60"
               >
                 {updateSettings.isPending
                   ? copy.common.saving

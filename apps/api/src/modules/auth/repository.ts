@@ -701,7 +701,7 @@ export class DrizzleAuthRepository implements AuthRepository {
       return {
         registrationEnabled: true,
         maxAccounts: null,
-        defaultLocale: "de",
+        defaultLocale: "en",
         defaultTimezone: "Europe/Berlin",
         sessionTtlDays: defaultSessionTtlDays,
         announcementBanner: null,

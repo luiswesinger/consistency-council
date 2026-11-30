@@ -62,7 +62,7 @@ function ModalShell({
 
   const modal = (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-[var(--backdrop-bg)] p-3 backdrop-blur-sm sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -74,11 +74,11 @@ function ModalShell({
         onClick={onClose}
         className="fixed inset-0 cursor-default bg-transparent"
       />
-      <div className="glass-surface relative z-10 max-h-[90vh] w-full max-w-lg overflow-x-hidden overflow-y-auto rounded-2xl p-6">
-        <div className="mb-4 flex items-center justify-between gap-3 border-b border-white/10 pb-3">
+      <div className="glass-surface relative z-10 max-h-[90vh] w-full max-w-lg overflow-x-hidden overflow-y-auto rounded-2xl p-4 sm:p-6">
+        <div className="mb-4 flex items-center justify-between gap-3 border-b border-border-subtle pb-3">
           <h3
             id={titleId}
-            className="min-w-0 flex-1 break-words text-base font-bold text-[#eef2f6]"
+            className="min-w-0 flex-1 break-words text-base font-bold text-text"
           >
             {title}
           </h3>
@@ -86,7 +86,7 @@ function ModalShell({
             type="button"
             aria-label={t.common.close}
             onClick={onClose}
-            className="cursor-pointer rounded-lg border border-white/10 bg-[#161d26] px-2.5 py-1 text-xs text-[#7d8b9e] transition hover:border-white/25 hover:text-white"
+            className="cursor-pointer rounded-lg border border-border-subtle bg-surface-elevated px-2.5 py-1 text-xs text-muted transition hover:border-border-hover hover:text-text"
           >
             ✕
           </button>
@@ -210,17 +210,17 @@ export function BlockModal({
     >
       <form onSubmit={handleSubmit} className="grid min-w-0 gap-3.5">
         {errorMessage && (
-          <div className="rounded-xl border border-[#ef4444]/60 bg-[#ef4444]/15 px-3 py-2 text-xs text-[#fecaca]">
+          <div className="rounded-xl border border-bad/60 bg-bad/15 px-3 py-2 text-xs text-bad-fg">
             {errorMessage}
           </div>
         )}
         {issueText && (
-          <div className="rounded-xl border border-[#ef4444]/60 bg-[#ef4444]/15 px-3 py-2 text-xs text-[#fecaca]">
+          <div className="rounded-xl border border-bad/60 bg-bad/15 px-3 py-2 text-xs text-bad-fg">
             {issueText}
           </div>
         )}
 
-        <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
+        <label className="grid min-w-0 gap-1 text-xs text-muted">
           {t.modals.blockTitleLabel}
           <input
             type="text"
@@ -229,17 +229,17 @@ export function BlockModal({
             maxLength={160}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+            className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
           />
         </label>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
+          <label className="grid min-w-0 gap-1 text-xs text-muted">
             {t.modals.dayLabel}
             <select
               value={day}
               onChange={(e) => setDay(DayOfWeekSchema.parse(e.target.value))}
-              className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-2.5 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+              className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-2.5 py-2 text-sm text-text outline-none focus:border-accent"
             >
               {WEEKDAY_CODES.map((code, idx) => (
                 <option key={code} value={code}>
@@ -249,12 +249,12 @@ export function BlockModal({
             </select>
           </label>
 
-          <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
+          <label className="grid min-w-0 gap-1 text-xs text-muted">
             {t.modals.startLabel}
             <select
               value={startTime}
               onChange={(e) => setStartTime(e.target.value)}
-              className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-2.5 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+              className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-2.5 py-2 text-sm text-text outline-none focus:border-accent"
             >
               {timeOptions.map((opt) => (
                 <option key={opt} value={opt}>
@@ -264,12 +264,12 @@ export function BlockModal({
             </select>
           </label>
 
-          <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
+          <label className="grid min-w-0 gap-1 text-xs text-muted">
             {t.modals.endLabel}
             <select
               value={endTime}
               onChange={(e) => setEndTime(e.target.value)}
-              className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-2.5 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+              className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-2.5 py-2 text-sm text-text outline-none focus:border-accent"
             >
               {timeOptions.map((opt) => (
                 <option key={opt} value={opt}>
@@ -281,14 +281,14 @@ export function BlockModal({
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
+          <label className="grid min-w-0 gap-1 text-xs text-muted">
             {t.modals.categoryLabel}
             <select
               value={category}
               onChange={(e) =>
                 setCategory(BlockCategorySchema.parse(e.target.value))
               }
-              className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-2.5 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+              className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-2.5 py-2 text-sm text-text outline-none focus:border-accent"
             >
               {BlockCategorySchema.options.map((cat) => (
                 <option key={cat} value={cat}>
@@ -298,14 +298,14 @@ export function BlockModal({
             </select>
           </label>
 
-          <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
+          <label className="grid min-w-0 gap-1 text-xs text-muted">
             {t.modals.energyLabel}
             <select
               value={energyLevel}
               onChange={(e) =>
                 setEnergyLevel(EnergyLevelSchema.parse(e.target.value))
               }
-              className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-2.5 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+              className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-2.5 py-2 text-sm text-text outline-none focus:border-accent"
             >
               {EnergyLevelSchema.options.map((en) => (
                 <option key={en} value={en}>
@@ -316,12 +316,12 @@ export function BlockModal({
           </label>
         </div>
 
-        <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
+        <label className="grid min-w-0 gap-1 text-xs text-muted">
           {t.modals.parentKrLabel}
           <select
             value={parentKr}
             onChange={(e) => setParentKr(e.target.value)}
-            className="w-full min-w-0 max-w-full truncate rounded-xl border border-white/10 bg-[#161d26] px-2.5 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+            className="w-full min-w-0 max-w-full truncate rounded-xl border border-border-subtle bg-surface-elevated px-2.5 py-2 text-sm text-text outline-none focus:border-accent"
           >
             {sortedKrs.map((kr) => (
               <option key={kr.id} value={kr.id}>
@@ -331,14 +331,14 @@ export function BlockModal({
           </select>
         </label>
 
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-3">
           <div className="flex flex-wrap items-center gap-2">
             {mode === "edit" && onDelete && (
               <button
                 type="button"
                 onClick={onDelete}
                 disabled={isSaving}
-                className="cursor-pointer rounded-xl border border-[#ef4444]/40 px-3 py-2 text-xs font-semibold text-[#fca5a5] transition hover:bg-[#ef4444]/15 disabled:opacity-50"
+                className="cursor-pointer rounded-xl border border-bad/40 px-3 py-2 text-xs font-semibold text-bad-fg transition hover:bg-bad/15 disabled:opacity-50"
               >
                 {t.common.delete}
               </button>
@@ -353,7 +353,7 @@ export function BlockModal({
                   })
                 }
                 disabled={isSaving}
-                className="cursor-pointer rounded-xl border border-[#38bdf8]/40 bg-[#38bdf8]/10 px-3 py-2 text-xs font-semibold text-[#38bdf8] transition hover:bg-[#38bdf8]/20 disabled:opacity-50"
+                className="cursor-pointer rounded-xl border border-accent/40 bg-accent/10 px-3 py-2 text-xs font-semibold text-accent transition hover:bg-accent/20 disabled:opacity-50"
               >
                 {t.modals.duplicateBlock}
               </button>
@@ -364,14 +364,14 @@ export function BlockModal({
             <button
               type="button"
               onClick={onClose}
-              className="cursor-pointer rounded-xl border border-white/10 bg-[#161d26] px-3.5 py-2 text-xs font-semibold text-[#7d8b9e] hover:text-white"
+              className="cursor-pointer rounded-xl border border-border-subtle bg-surface-elevated px-3.5 py-2 text-xs font-semibold text-muted hover:text-text"
             >
               {t.common.cancel}
             </button>
             <button
               type="submit"
               disabled={isSaving || issue !== null || title.trim().length < 2}
-              className="cursor-pointer rounded-xl bg-[#38bdf8] px-4 py-2 text-xs font-semibold text-[#071018] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+              className="cursor-pointer rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isSaving ? t.common.saving : t.common.save}
             </button>
@@ -468,12 +468,12 @@ export function HabitModal({
     >
       <form onSubmit={handleSubmit} className="grid min-w-0 gap-3">
         {errorMessage && (
-          <div className="rounded-xl border border-[#ef4444]/60 bg-[#ef4444]/15 px-3 py-2 text-xs text-[#fecaca]">
+          <div className="rounded-xl border border-bad/60 bg-bad/15 px-3 py-2 text-xs text-bad-fg">
             {errorMessage}
           </div>
         )}
 
-        <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
+        <label className="grid min-w-0 gap-1 text-xs text-muted">
           {t.modals.habitNameLabel}
           <input
             type="text"
@@ -482,16 +482,16 @@ export function HabitModal({
             maxLength={120}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+            className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
           />
         </label>
 
-        <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
+        <label className="grid min-w-0 gap-1 text-xs text-muted">
           {t.modals.parentKrLabel}
           <select
             value={parentKr}
             onChange={(e) => setParentKr(e.target.value)}
-            className="w-full min-w-0 max-w-full truncate rounded-xl border border-white/10 bg-[#161d26] px-2.5 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+            className="w-full min-w-0 max-w-full truncate rounded-xl border border-border-subtle bg-surface-elevated px-2.5 py-2 text-sm text-text outline-none focus:border-accent"
           >
             {sortedKrs.map((kr) => (
               <option key={kr.id} value={kr.id}>
@@ -501,7 +501,7 @@ export function HabitModal({
           </select>
         </label>
 
-        <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
+        <label className="grid min-w-0 gap-1 text-xs text-muted">
           {t.modals.habitTriggerLabel}
           <input
             type="text"
@@ -510,11 +510,11 @@ export function HabitModal({
             maxLength={400}
             value={trigger}
             onChange={(e) => setTrigger(e.target.value)}
-            className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+            className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
           />
         </label>
 
-        <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
+        <label className="grid min-w-0 gap-1 text-xs text-muted">
           {t.modals.habitActionLabel}
           <input
             type="text"
@@ -523,13 +523,13 @@ export function HabitModal({
             maxLength={400}
             value={action}
             onChange={(e) => setAction(e.target.value)}
-            className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+            className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
           />
         </label>
 
-        <div className="grid min-w-0 gap-2.5 rounded-xl border border-white/10 bg-[#161d26]/70 p-3">
+        <div className="grid min-w-0 gap-2.5 rounded-xl border border-border-subtle bg-surface-elevated/70 p-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-[#7d8b9e]">
+            <span className="text-xs font-medium text-muted">
               {t.modals.habitDurationLabel}
             </span>
             <div className="flex items-center gap-1.5">
@@ -556,9 +556,9 @@ export function HabitModal({
                   setDurationMin(clamped);
                   setDurationDraft(String(clamped));
                 }}
-                className="no-spinner w-16 rounded-lg border border-white/10 bg-[#090c10] px-2 py-1 text-right font-mono text-xs font-semibold text-[#38bdf8] outline-none focus:border-[#38bdf8]"
+                className="no-spinner w-16 rounded-lg border border-border-subtle bg-bg px-2 py-1 text-right font-mono text-xs font-semibold text-accent outline-none focus:border-accent"
               />
-              <span className="text-xs text-[#7d8b9e]">
+              <span className="text-xs text-muted">
                 {t.modals.durationUnitShort}
               </span>
             </div>
@@ -590,8 +590,8 @@ export function HabitModal({
                 }}
                 className={`cursor-pointer rounded-lg border px-2 py-0.5 font-mono text-[11px] font-semibold transition ${
                   durationMin === preset
-                    ? "border-[#38bdf8] bg-[#38bdf8]/20 text-[#38bdf8]"
-                    : "border-white/10 bg-[#090c10]/70 text-[#7d8b9e] hover:border-white/25 hover:text-white"
+                    ? "border-accent bg-accent/20 text-accent"
+                    : "border-border-subtle bg-bg/70 text-muted hover:border-border-hover hover:text-text"
                 }`}
               >
                 {preset}m
@@ -600,12 +600,12 @@ export function HabitModal({
           </div>
         </div>
 
-        <div className="grid min-w-0 gap-2 rounded-xl border border-white/10 bg-[#161d26]/70 p-3">
+        <div className="grid min-w-0 gap-2 rounded-xl border border-border-subtle bg-surface-elevated/70 p-3">
           <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="font-medium text-[#7d8b9e]">
+            <span className="font-medium text-muted">
               {t.modals.habitWeeklyDaysLabel}
             </span>
-            <span className="font-mono font-semibold text-[#38bdf8]">
+            <span className="font-mono font-semibold text-accent">
               {weeklyTargetDays}
               {t.modals.weeklyDaysUnitShort}
             </span>
@@ -619,8 +619,8 @@ export function HabitModal({
                 onClick={() => setWeeklyTargetDays(days)}
                 className={`cursor-pointer rounded-lg border py-1.5 font-mono text-xs font-semibold transition ${
                   weeklyTargetDays === days
-                    ? "border-[#38bdf8] bg-[#38bdf8]/20 text-[#38bdf8]"
-                    : "border-white/10 bg-[#090c10]/70 text-[#7d8b9e] hover:border-white/25 hover:text-white"
+                    ? "border-accent bg-accent/20 text-accent"
+                    : "border-border-subtle bg-bg/70 text-muted hover:border-border-hover hover:text-text"
                 }`}
               >
                 {days}
@@ -629,7 +629,7 @@ export function HabitModal({
           </div>
         </div>
 
-        <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
+        <label className="grid min-w-0 gap-1 text-xs text-muted">
           {t.modals.habitMveLabel}
           <input
             type="text"
@@ -638,11 +638,11 @@ export function HabitModal({
             maxLength={300}
             value={mve}
             onChange={(e) => setMve(e.target.value)}
-            className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+            className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
           />
         </label>
 
-        <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
+        <label className="grid min-w-0 gap-1 text-xs text-muted">
           {t.modals.habitFrictionLabel}
           <input
             type="text"
@@ -651,22 +651,22 @@ export function HabitModal({
             maxLength={400}
             value={frictionDesign}
             onChange={(e) => setFrictionDesign(e.target.value)}
-            className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+            className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
           />
         </label>
 
-        <div className="mt-2 flex justify-end gap-2 border-t border-white/10 pt-3">
+        <div className="mt-2 flex justify-end gap-2 border-t border-border-subtle pt-3">
           <button
             type="button"
             onClick={onClose}
-            className="cursor-pointer rounded-xl border border-white/10 bg-[#161d26] px-3.5 py-2 text-xs font-semibold text-[#7d8b9e] hover:text-white"
+            className="cursor-pointer rounded-xl border border-border-subtle bg-surface-elevated px-3.5 py-2 text-xs font-semibold text-muted hover:text-text"
           >
             {t.common.cancel}
           </button>
           <button
             type="submit"
             disabled={isSaving}
-            className="cursor-pointer rounded-xl bg-[#38bdf8] px-4 py-2 text-xs font-semibold text-[#071018] transition hover:brightness-110 disabled:opacity-50"
+            className="cursor-pointer rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition hover:brightness-110 disabled:opacity-50"
           >
             {isSaving ? t.common.saving : t.common.save}
           </button>
@@ -733,13 +733,13 @@ export function KrModal({
     >
       <form onSubmit={handleSubmit} className="grid min-w-0 gap-3">
         {errorMessage && (
-          <div className="rounded-xl border border-[#ef4444]/60 bg-[#ef4444]/15 px-3 py-2 text-xs text-[#fecaca]">
+          <div className="rounded-xl border border-bad/60 bg-bad/15 px-3 py-2 text-xs text-bad-fg">
             {errorMessage}
           </div>
         )}
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
+          <label className="grid min-w-0 gap-1 text-xs text-muted">
             {t.modals.krIdLabel}
             <input
               type="text"
@@ -748,11 +748,11 @@ export function KrModal({
               pattern="^KR \d+\.\d+$"
               value={krId}
               onChange={(e) => setKrId(e.target.value)}
-              className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 font-mono text-sm text-[#eef2f6] outline-none read-only:opacity-60 focus:border-[#38bdf8]"
+              className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 font-mono text-sm text-text outline-none read-only:opacity-60 focus:border-accent"
             />
           </label>
 
-          <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e] sm:col-span-2">
+          <label className="grid min-w-0 gap-1 text-xs text-muted sm:col-span-2">
             {t.modals.krTitleLabel}
             <input
               type="text"
@@ -761,13 +761,13 @@ export function KrModal({
               maxLength={200}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+              className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
             />
           </label>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
+          <label className="grid min-w-0 gap-1 text-xs text-muted">
             {t.modals.krTarget90dLabel}
             <input
               type="number"
@@ -776,11 +776,11 @@ export function KrModal({
               max={10000}
               value={target90d}
               onChange={(e) => setTarget90d(Number(e.target.value) || 1)}
-              className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+              className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
             />
           </label>
 
-          <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
+          <label className="grid min-w-0 gap-1 text-xs text-muted">
             {t.modals.krWeeklyTargetLabel}
             <input
               type="number"
@@ -789,11 +789,11 @@ export function KrModal({
               max={100}
               value={weeklyTarget}
               onChange={(e) => setWeeklyTarget(Number(e.target.value) || 1)}
-              className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+              className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
             />
           </label>
 
-          <label className="grid min-w-0 gap-1 text-xs text-[#7d8b9e]">
+          <label className="grid min-w-0 gap-1 text-xs text-muted">
             {t.modals.krUnitLabel}
             <input
               type="text"
@@ -802,23 +802,23 @@ export function KrModal({
               maxLength={40}
               value={unit}
               onChange={(e) => setUnit(e.target.value)}
-              className="w-full min-w-0 rounded-xl border border-white/10 bg-[#161d26] px-3 py-2 text-sm text-[#eef2f6] outline-none focus:border-[#38bdf8]"
+              className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
             />
           </label>
         </div>
 
-        <div className="mt-2 flex justify-end gap-2 border-t border-white/10 pt-3">
+        <div className="mt-2 flex justify-end gap-2 border-t border-border-subtle pt-3">
           <button
             type="button"
             onClick={onClose}
-            className="cursor-pointer rounded-xl border border-white/10 bg-[#161d26] px-3.5 py-2 text-xs font-semibold text-[#7d8b9e] hover:text-white"
+            className="cursor-pointer rounded-xl border border-border-subtle bg-surface-elevated px-3.5 py-2 text-xs font-semibold text-muted hover:text-text"
           >
             {t.common.cancel}
           </button>
           <button
             type="submit"
             disabled={isSaving}
-            className="cursor-pointer rounded-xl bg-[#38bdf8] px-4 py-2 text-xs font-semibold text-[#071018] transition hover:brightness-110 disabled:opacity-50"
+            className="cursor-pointer rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition hover:brightness-110 disabled:opacity-50"
           >
             {isSaving ? t.common.saving : t.common.save}
           </button>
@@ -854,18 +854,18 @@ export function ConfirmDeleteModal({
   return (
     <ModalShell open={open} title={t.modals.deleteTitle} onClose={onClose}>
       <div className="grid gap-4">
-        <p className="text-sm text-[#eef2f6]">
-          <span className="font-mono font-semibold text-[#38bdf8]">
+        <p className="text-sm text-text">
+          <span className="font-mono font-semibold text-accent">
             {itemLabel}
           </span>{" "}
           — {t.modals.deleteConfirmMsg}
         </p>
 
         {blockedReason && (
-          <div className="rounded-xl border border-[#f59e0b]/50 bg-[#f59e0b]/12 p-3 text-xs text-[#fde68a]">
+          <div className="rounded-xl border border-warn/50 bg-warn/12 p-3 text-xs text-warn-fg">
             <div>{blockedReason}</div>
             {dependencyIds && dependencyIds.length > 0 && (
-              <div className="mt-1.5 font-mono text-[11px] text-[#fcd34d]">
+              <div className="mt-1.5 font-mono text-[11px] text-warn-fg">
                 {dependencyIds.join(", ")}
               </div>
             )}
@@ -873,16 +873,16 @@ export function ConfirmDeleteModal({
         )}
 
         {errorMessage && (
-          <div className="rounded-xl border border-[#ef4444]/60 bg-[#ef4444]/15 px-3 py-2 text-xs text-[#fecaca]">
+          <div className="rounded-xl border border-bad/60 bg-bad/15 px-3 py-2 text-xs text-bad-fg">
             {errorMessage}
           </div>
         )}
 
-        <div className="flex justify-end gap-2 border-t border-white/10 pt-3">
+        <div className="flex justify-end gap-2 border-t border-border-subtle pt-3">
           <button
             type="button"
             onClick={onClose}
-            className="cursor-pointer rounded-xl border border-white/10 bg-[#161d26] px-3.5 py-2 text-xs font-semibold text-[#7d8b9e] hover:text-white"
+            className="cursor-pointer rounded-xl border border-border-subtle bg-surface-elevated px-3.5 py-2 text-xs font-semibold text-muted hover:text-text"
           >
             {t.common.cancel}
           </button>
@@ -890,7 +890,7 @@ export function ConfirmDeleteModal({
             type="button"
             onClick={onConfirm}
             disabled={isDeleting || blockedReason !== null}
-            className="cursor-pointer rounded-xl bg-[#ef4444] px-4 py-2 text-xs font-semibold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
+            className="cursor-pointer rounded-xl bg-bad px-4 py-2 text-xs font-semibold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
           >
             {isDeleting ? t.common.saving : t.common.delete}
           </button>
@@ -906,6 +906,7 @@ export interface CalendarPopoverProps {
   todayIso: IsoDate;
   localeTag: string;
   highlightedWeekDates?: readonly IsoDate[] | undefined;
+  maxDate?: IsoDate | undefined;
   anchorRef?: RefObject<HTMLElement | null> | undefined;
   onSelectDate: (isoDate: IsoDate) => void;
   onClose: () => void;
@@ -917,6 +918,7 @@ export function CalendarPopover({
   todayIso,
   localeTag,
   highlightedWeekDates,
+  maxDate,
   anchorRef,
   onSelectDate,
   onClose,
@@ -945,9 +947,9 @@ export function CalendarPopover({
 
     function updatePosition() {
       const anchor = anchorRef?.current;
-      const popoverWidth = 288; // w-72
-      const estimatedHeight = 340;
       const margin = 12;
+      const popoverWidth = Math.min(288, window.innerWidth - margin * 2); // w-72
+      const estimatedHeight = 340;
 
       if (!anchor) {
         setCoords({
@@ -1037,7 +1039,7 @@ export function CalendarPopover({
           ? { top: `${coords.top}px`, left: `${coords.left}px` }
           : undefined
       }
-      className="glass-surface fixed z-[120] w-72 rounded-2xl border border-white/15 bg-[#0f151e]/95 p-4 shadow-2xl"
+      className="glass-surface fixed z-[120] w-72 max-w-[calc(100vw-24px)] rounded-2xl border border-border-hover bg-surface/95 p-4 shadow-2xl"
       role="dialog"
       aria-label={t.modals.calendarTitle}
     >
@@ -1046,24 +1048,24 @@ export function CalendarPopover({
           type="button"
           aria-label={t.modals.prevMonth}
           onClick={() => stepMonth(-1)}
-          className="cursor-pointer rounded-lg border border-white/10 bg-[#161d26] px-2.5 py-1 text-xs text-[#eef2f6] hover:border-[#38bdf8]"
+          className="cursor-pointer rounded-lg border border-border-subtle bg-surface-elevated px-2.5 py-1 text-xs text-text hover:border-accent"
         >
           ←
         </button>
-        <span className="text-xs font-semibold capitalize text-[#eef2f6]">
+        <span className="text-xs font-semibold capitalize text-text">
           {monthLabel}
         </span>
         <button
           type="button"
           aria-label={t.modals.nextMonth}
           onClick={() => stepMonth(1)}
-          className="cursor-pointer rounded-lg border border-white/10 bg-[#161d26] px-2.5 py-1 text-xs text-[#eef2f6] hover:border-[#38bdf8]"
+          className="cursor-pointer rounded-lg border border-border-subtle bg-surface-elevated px-2.5 py-1 text-xs text-text hover:border-accent"
         >
           →
         </button>
       </div>
 
-      <div className="mb-1.5 grid grid-cols-7 gap-1 text-center text-[10px] font-semibold text-[#7d8b9e]">
+      <div className="mb-1.5 grid grid-cols-7 gap-1 text-center text-[10px] font-semibold text-muted">
         {dayLabels.map((lbl, idx) => (
           <div key={WEEKDAY_CODES[idx] ?? lbl}>{lbl}</div>
         ))}
@@ -1078,22 +1080,25 @@ export function CalendarPopover({
           const isSelected = iso === selectedDate;
           const isToday = iso === todayIso;
           const inHighlightedWeek = highlightedSet.has(iso);
+          const isDisabled = maxDate !== undefined && iso > maxDate;
           return (
             <button
               key={cell.key}
               type="button"
+              disabled={isDisabled}
               onClick={() => {
+                if (isDisabled) return;
                 onSelectDate(iso);
                 onClose();
               }}
-              className={`h-8 cursor-pointer rounded-lg text-xs font-medium transition ${
+              className={`h-8 cursor-pointer rounded-lg text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-35 ${
                 isSelected
-                  ? "bg-[#38bdf8] font-bold text-[#071018]"
+                  ? "bg-accent font-bold text-accent-ink"
                   : isToday
-                    ? "border border-[#38bdf8]/60 bg-[#38bdf8]/15 text-[#38bdf8]"
+                    ? "border border-accent/60 bg-accent/15 text-accent"
                     : inHighlightedWeek
-                      ? "bg-[#38bdf8]/10 text-[#bae6fd] hover:bg-[#38bdf8]/20"
-                      : "text-[#eef2f6] hover:bg-white/10"
+                      ? "bg-accent/10 text-accent-fg hover:bg-accent/20"
+                      : "text-text hover:bg-hover-surface"
               }`}
             >
               {cell.dayNum}
@@ -1102,21 +1107,21 @@ export function CalendarPopover({
         })}
       </div>
 
-      <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-2.5">
+      <div className="mt-3 flex items-center justify-between border-t border-border-subtle pt-2.5">
         <button
           type="button"
           onClick={() => {
             onSelectDate(todayIso);
             onClose();
           }}
-          className="cursor-pointer rounded-lg border border-[#38bdf8]/40 bg-[#38bdf8]/12 px-2.5 py-1 text-xs font-semibold text-[#38bdf8] hover:bg-[#38bdf8]/20"
+          className="cursor-pointer rounded-lg border border-accent/40 bg-accent/12 px-2.5 py-1 text-xs font-semibold text-accent hover:bg-accent/20"
         >
           {t.common.todayBtn}
         </button>
         <button
           type="button"
           onClick={onClose}
-          className="cursor-pointer text-xs text-[#7d8b9e] hover:text-white"
+          className="cursor-pointer text-xs text-muted hover:text-text"
         >
           {t.common.close}
         </button>

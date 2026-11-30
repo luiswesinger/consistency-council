@@ -5,6 +5,7 @@ import {
   HabitDailyItemSchema,
   STARTER_SPEC,
   WeeklyReviewRecordSchema,
+  WeeklyReviewReportSchema,
   WeeklyReviewSubmissionSchema,
 } from "../index.js";
 
@@ -199,11 +200,121 @@ describe("Telemetry domain contracts", () => {
           weekId: "2026-W11",
           habitRates: [],
           diagnostics: [],
+          skippedHabits: [],
           reflectionNote: "",
           recoveryCompleted: true,
         },
       });
       expect(matching.success).toBe(true);
+    });
+
+    it("supports skippedHabits for unfulfilled habits and rejects overlap with diagnostics", () => {
+      const below70Rate = {
+        habitId: "HAB-02",
+        name: "Strength Session",
+        parentKr: "KR 2.1",
+        completedCount: 1,
+        fullCount: 1,
+        mveCount: 0,
+        targetDays: 4,
+        ratePct: 25.0,
+        needsDebug: true,
+      };
+
+      const skippedAllowed = WeeklyReviewSubmissionSchema.safeParse({
+        weekId: "2026-W11",
+        habitRates: [below70Rate],
+        diagnostics: [],
+        skippedHabits: [{ habitId: "HAB-02", reason: "Deload / travel week" }],
+      });
+      expect(skippedAllowed.success).toBe(true);
+      if (skippedAllowed.success) {
+        expect(skippedAllowed.data.skippedHabits).toEqual([
+          { habitId: "HAB-02", reason: "Deload / travel week" },
+        ]);
+      }
+
+      const overlapRejected = WeeklyReviewSubmissionSchema.safeParse({
+        weekId: "2026-W11",
+        habitRates: [below70Rate],
+        diagnostics: [
+          {
+            habitId: "HAB-02",
+            rootCause: "FRICTION",
+            systemPatch: "Prepare gym bag before bed.",
+          },
+        ],
+        skippedHabits: [{ habitId: "HAB-02", reason: "Traveling" }],
+      });
+      expect(overlapRejected.success).toBe(false);
+
+      const unaddressedRejected = WeeklyReviewSubmissionSchema.safeParse({
+        weekId: "2026-W11",
+        habitRates: [below70Rate],
+        diagnostics: [],
+        skippedHabits: [],
+      });
+      expect(unaddressedRejected.success).toBe(false);
+
+      const reportParsed = WeeklyReviewReportSchema.safeParse({
+        weekId: "2026-W11",
+        startDate: "2026-03-09",
+        endDate: "2026-03-15",
+        submittedAt: "2026-03-15T18:00:00.000Z",
+        cycleId: "CYCLE-Q1",
+        averageRatePct: 25,
+        activeAverageRatePct: null,
+        previousWeekRatePct: 80,
+        rateDeltaPct: -55,
+        totalCompleted: 1,
+        totalFull: 1,
+        totalMve: 0,
+        totalMissed: 2,
+        totalDurationMin: 45,
+        mveSharePct: 0,
+        primaryInvariant: null,
+        recoveryCompleted: true,
+        reflectionNote: "Deload week.",
+        habits: [
+          {
+            habitId: "HAB-02",
+            name: "Strength Session",
+            parentKr: "KR 2.1",
+            objectiveTitle: "Physical Energy",
+            completedCount: 1,
+            fullCount: 1,
+            mveCount: 0,
+            missedCount: 2,
+            targetDays: 4,
+            ratePct: 25,
+            totalDurationMin: 45,
+            weekDays: ["FULL", null, "MISSED", null, null, null, null],
+            skipped: true,
+            skipReason: "Deload / travel week",
+            diagnostic: null,
+            notes: [
+              {
+                logDate: "2026-03-09",
+                status: "FULL",
+                durationMin: 45,
+                note: "Quick hotel session",
+              },
+            ],
+          },
+        ],
+        skippedHabits: [{ habitId: "HAB-02", reason: "Deload / travel week" }],
+        breaches: [
+          {
+            logDate: "2026-03-12",
+            antiGoalId: "ANTI-01",
+            target: "No doomscrolling after 22:00",
+            rule: "Phone outside bedroom",
+            note: "Checked work messages late",
+          },
+        ],
+        patches: [],
+      });
+      expect(reportParsed.success).toBe(true);
     });
   });
 });
