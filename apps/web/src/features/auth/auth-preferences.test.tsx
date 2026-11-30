@@ -591,6 +591,7 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
     expect(html).toContain('data-preferences-backup="true"');
     expect(html).toContain(AUTH_I18N.en.preferences.backupExportBtn);
     expect(html).toContain(AUTH_I18N.en.preferences.openAdminSystem);
+    expect(html).toContain(AUTH_I18N.en.preferences.openAdminInvites);
     expect(html).toContain("Europe/Madrid");
   });
 
@@ -637,6 +638,8 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
     expect(mobileTodayHtml).not.toContain("liquid-nav");
     expect(mobileTodayHtml).toContain("fab-analytics");
     expect(mobileTodayHtml).toContain('data-theme-toggle="cycle"');
+    expect(mobileTodayHtml).toContain('data-mobile-admin-invites="true"');
+    expect(mobileTodayHtml).toContain('href="/admin/invites"');
 
     for (const desktopRoute of [
       "/review",
@@ -679,6 +682,112 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
       expect(gatedHtml).toContain('href="/today"');
       expect(gatedHtml).not.toContain("desktop-view-hidden");
     }
+  });
+
+  it("supports mobile invite navigation, admin back-to-today controls, and initialTab selection", () => {
+    const memberClient = makeTestQueryClient();
+    memberClient.setQueryData(
+      AUTH_QUERY_KEYS.me,
+      makeUser({ locale: "en", role: "member", displayName: "Sam Member" }),
+    );
+    const memberTodayHtml = decodeBasicHtmlEntities(
+      renderToStaticMarkup(
+        createElement(
+          QueryClientProvider,
+          { client: memberClient },
+          createElement(
+            MemoryRouter,
+            { initialEntries: ["/today"] },
+            createElement(
+              Routes,
+              null,
+              createElement(
+                Route,
+                {
+                  element: createElement(AuthenticatedShell, {
+                    initialMobile: true,
+                  }),
+                },
+                createElement(Route, {
+                  path: "/today",
+                  element: createElement("div", null, "member-today"),
+                }),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(memberTodayHtml).not.toContain('data-mobile-admin-invites="true"');
+    expect(memberTodayHtml).not.toContain('data-mobile-admin-back="true"');
+
+    const adminClient = makeTestQueryClient();
+    adminClient.setQueryData(
+      AUTH_QUERY_KEYS.me,
+      makeUser({ locale: "en", role: "admin", displayName: "Mia Admin" }),
+    );
+
+    for (const [routePath, tab] of [
+      ["/admin", "overview"],
+      ["/admin/invites", "invites"],
+    ] as const) {
+      const mobileAdminHtml = decodeBasicHtmlEntities(
+        renderToStaticMarkup(
+          createElement(
+            QueryClientProvider,
+            { client: adminClient },
+            createElement(
+              MemoryRouter,
+              { initialEntries: [routePath] },
+              createElement(
+                Routes,
+                null,
+                createElement(
+                  Route,
+                  {
+                    element: createElement(AuthenticatedShell, {
+                      initialMobile: true,
+                    }),
+                  },
+                  createElement(Route, {
+                    path: routePath,
+                    element: createElement(AdminInvitesPage, {
+                      locale: "en",
+                      initialTab: tab,
+                    }),
+                  }),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(mobileAdminHtml).toContain('data-mobile-admin-back="true"');
+      expect(mobileAdminHtml).toContain(BASE_I18N.en.nav.backToToday);
+      expect(mobileAdminHtml).toContain('href="/today"');
+      expect(mobileAdminHtml).toContain('data-admin-back-to-today="true"');
+      expect(mobileAdminHtml).toContain(AUTH_I18N.en.admin.backToTodayBtn);
+      if (tab === "invites") {
+        expect(mobileAdminHtml).toContain(AUTH_I18N.en.admin.createTitle);
+      }
+    }
+
+    const standaloneInvitesHtml = decodeBasicHtmlEntities(
+      renderToStaticMarkup(
+        createElement(
+          QueryClientProvider,
+          { client: adminClient },
+          createElement(AdminInvitesPage, {
+            locale: "en",
+            initialTab: "invites",
+          }),
+        ),
+      ),
+    );
+    expect(standaloneInvitesHtml).toContain('href="/today"');
+    expect(standaloneInvitesHtml).toContain('data-admin-back-to-today="true"');
+    expect(standaloneInvitesHtml).toContain(AUTH_I18N.en.admin.createTitle);
   });
 
   it("renders exactly one global Analytics FAB on /okrs and opens AnalyticsModal when initialAnalyticsOpen is true", () => {

@@ -10,6 +10,7 @@ import {
 } from "@coherence/contracts";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
+import { Link, useInRouterContext } from "react-router";
 import { ApiClientError } from "../../lib/api-client.js";
 import { type AuthCopy, useAuthI18n } from "./auth-i18n.js";
 import {
@@ -101,6 +102,7 @@ export function AdminInvitesPage({
 }) {
   const { data: currentUser } = useAuthMe();
   const { copy } = useAuthI18n(explicitLocale);
+  const inRouter = useInRouterContext();
   const isAdmin = currentUser?.role === "admin";
 
   const overviewQuery = useAdminOverview(isAdmin);
@@ -118,6 +120,10 @@ export function AdminInvitesPage({
   const updateSettings = useUpdateAdminSettings();
 
   const [activeTab, setActiveTab] = useState<AdminTab>(initialTab);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   // Invite form state (permanent by default)
   const [label, setLabel] = useState("");
@@ -165,12 +171,65 @@ export function AdminInvitesPage({
     setTimeout(() => setNoticeMsg(null), 3500);
   }
 
+  const canShareLink =
+    typeof navigator !== "undefined" && typeof navigator.share === "function";
+
   async function copyToClipboard(text: string, labelText: string) {
     try {
-      await navigator.clipboard.writeText(text);
-      showNotice(`${labelText} ${copy.admin.copiedSuffix}`);
+      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        showNotice(`${labelText} ${copy.admin.copiedSuffix}`);
+        return;
+      }
+    } catch {
+      // Fall through to iOS-safe textarea copy fallback
+    }
+
+    if (typeof document === "undefined") {
+      showNotice(copy.admin.copyFailed);
+      return;
+    }
+
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.setAttribute("readonly", "");
+    textarea.style.position = "fixed";
+    textarea.style.top = "-9999px";
+    textarea.style.left = "-9999px";
+    document.body.appendChild(textarea);
+    try {
+      textarea.focus();
+      textarea.select();
+      textarea.setSelectionRange(0, text.length);
+      const copied = document.execCommand("copy");
+      showNotice(
+        copied
+          ? `${labelText} ${copy.admin.copiedSuffix}`
+          : copy.admin.copyFailed,
+      );
     } catch {
       showNotice(copy.admin.copyFailed);
+    } finally {
+      document.body.removeChild(textarea);
+    }
+  }
+
+  async function shareInviteLink(url: string, inviteLabel: string) {
+    if (
+      typeof navigator === "undefined" ||
+      typeof navigator.share !== "function"
+    ) {
+      return;
+    }
+    try {
+      await navigator.share({
+        title: inviteLabel,
+        url,
+      });
+    } catch (error) {
+      if (!(error instanceof Error && error.name === "AbortError")) {
+        await copyToClipboard(url, copy.admin.copyInviteSubject);
+      }
     }
   }
 
@@ -340,9 +399,30 @@ export function AdminInvitesPage({
   return (
     <div className="grid gap-6">
       {/* Header & Sub-Navigation */}
-      <section className="glass-surface rounded-2xl p-5">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
+      <section className="glass-surface rounded-2xl p-4 sm:p-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+          <div className="min-w-0">
+            <div className="mb-2.5 flex flex-wrap items-center gap-2">
+              {inRouter ? (
+                <Link
+                  to="/today"
+                  data-admin-back-to-today="true"
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-1.5 text-xs font-semibold text-text transition hover:border-border-hover hover:bg-hover-surface"
+                >
+                  <span aria-hidden="true">←</span>
+                  <span>{copy.admin.backToTodayBtn}</span>
+                </Link>
+              ) : (
+                <a
+                  href="/today"
+                  data-admin-back-to-today="true"
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-1.5 text-xs font-semibold text-text transition hover:border-border-hover hover:bg-hover-surface"
+                >
+                  <span aria-hidden="true">←</span>
+                  <span>{copy.admin.backToTodayBtn}</span>
+                </a>
+              )}
+            </div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-lg font-bold text-text">
                 {copy.admin.dashboardTitle}
@@ -356,7 +436,7 @@ export function AdminInvitesPage({
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-1.5 rounded-xl border border-border-subtle bg-surface-deep/80 p-1">
+          <div className="grid w-full grid-cols-2 gap-1.5 rounded-xl border border-border-subtle bg-surface-deep/80 p-1 sm:flex sm:w-auto sm:flex-wrap">
             {(
               [
                 { id: "overview", label: copy.admin.tabOverview },
@@ -369,7 +449,7 @@ export function AdminInvitesPage({
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                className={`min-h-10 cursor-pointer rounded-lg px-3 py-1.5 text-center text-xs font-semibold transition sm:min-h-0 ${
                   activeTab === tab.id
                     ? "bg-accent text-accent-ink"
                     : "text-muted hover:bg-hover-surface hover:text-text"
@@ -736,9 +816,9 @@ export function AdminInvitesPage({
       {/* TAB 3: INVITES */}
       {activeTab === "invites" && (
         <div className="grid gap-6">
-          <section className="glass-surface rounded-2xl p-6">
+          <section className="glass-surface rounded-2xl p-4 sm:p-6">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <div>
+              <div className="min-w-0">
                 <h2 className="text-base font-bold text-text">
                   {copy.admin.createTitle}
                 </h2>
@@ -755,7 +835,7 @@ export function AdminInvitesPage({
               onSubmit={handleCreateInvite}
               className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6"
             >
-              <label className="grid gap-1 text-xs text-muted lg:col-span-2">
+              <label className="grid min-w-0 gap-1 text-xs text-muted lg:col-span-2">
                 {copy.admin.labelInput}
                 <input
                   type="text"
@@ -763,22 +843,22 @@ export function AdminInvitesPage({
                   value={label}
                   onChange={(e) => setLabel(e.target.value)}
                   placeholder={copy.admin.labelPlaceholder}
-                  className="rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
+                  className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
                 />
               </label>
 
-              <label className="grid gap-1 text-xs text-muted lg:col-span-2">
+              <label className="grid min-w-0 gap-1 text-xs text-muted lg:col-span-2">
                 {copy.admin.allowedEmailInput}
                 <input
                   type="email"
                   value={allowedEmail}
                   onChange={(e) => setAllowedEmail(e.target.value)}
                   placeholder={copy.admin.allowedEmailPlaceholder}
-                  className="rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
+                  className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
                 />
               </label>
 
-              <label className="grid gap-1 text-xs text-muted">
+              <label className="grid min-w-0 gap-1 text-xs text-muted">
                 {copy.admin.roleLabel}
                 <select
                   value={role}
@@ -788,14 +868,14 @@ export function AdminInvitesPage({
                       setRole(parsed.data);
                     }
                   }}
-                  className="rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
+                  className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
                 >
                   <option value="member">{copy.admin.roleMember}</option>
                   <option value="admin">{copy.admin.roleAdmin}</option>
                 </select>
               </label>
 
-              <label className="grid gap-1 text-xs text-muted">
+              <label className="grid min-w-0 gap-1 text-xs text-muted">
                 {copy.admin.maxUsesLabel}
                 <input
                   type="number"
@@ -803,7 +883,7 @@ export function AdminInvitesPage({
                   max={100}
                   value={maxUses}
                   onChange={(e) => setMaxUses(Number(e.target.value) || 1)}
-                  className="rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
+                  className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
                 />
               </label>
 
@@ -837,7 +917,7 @@ export function AdminInvitesPage({
                 <button
                   type="submit"
                   disabled={createInvite.isPending}
-                  className="w-full cursor-pointer rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-accent-ink transition hover:brightness-110 disabled:opacity-60 sm:w-auto"
+                  className="min-h-11 w-full cursor-pointer rounded-xl bg-accent px-4 py-2 text-sm font-semibold text-accent-ink transition hover:brightness-110 disabled:opacity-60 sm:min-h-0 sm:w-auto"
                 >
                   {createInvite.isPending
                     ? copy.admin.creatingBtn
@@ -848,32 +928,48 @@ export function AdminInvitesPage({
 
             {createdInvite && (
               <div className="mt-4 rounded-xl border border-ok/50 bg-ok/12 p-4">
-                <div className="mb-1.5 text-xs font-semibold text-ok-fg">
+                <div className="mb-2 text-xs font-semibold text-ok-fg">
                   {copy.admin.createdInvitePrefix} „{createdInvite.invite.label}
                   “:
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <code className="flex-1 overflow-x-auto rounded-lg bg-bg px-3 py-2 font-mono text-xs text-text">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <code className="block w-full min-w-0 flex-1 break-all rounded-lg bg-bg px-3 py-2 font-mono text-xs text-text">
                     {`${window.location.origin}${createdInvite.invitePath}`}
                   </code>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void copyToClipboard(
-                        `${window.location.origin}${createdInvite.invitePath}`,
-                        copy.admin.copyInviteSubject,
-                      )
-                    }
-                    className="cursor-pointer rounded-lg border border-border-subtle bg-surface-elevated px-3 py-2 text-xs font-semibold text-text hover:border-accent"
-                  >
-                    {copy.admin.copyLinkBtn}
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void copyToClipboard(
+                          `${window.location.origin}${createdInvite.invitePath}`,
+                          copy.admin.copyInviteSubject,
+                        )
+                      }
+                      className="min-h-10 flex-1 cursor-pointer rounded-lg border border-border-subtle bg-surface-elevated px-3 py-2 text-xs font-semibold text-text hover:border-accent sm:min-h-0 sm:flex-none"
+                    >
+                      {copy.admin.copyLinkBtn}
+                    </button>
+                    {canShareLink && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void shareInviteLink(
+                            `${window.location.origin}${createdInvite.invitePath}`,
+                            createdInvite.invite.label,
+                          )
+                        }
+                        className="min-h-10 flex-1 cursor-pointer rounded-lg border border-accent/40 bg-accent/15 px-3 py-2 text-xs font-semibold text-accent-fg hover:bg-accent/25 sm:min-h-0 sm:flex-none"
+                      >
+                        {copy.admin.shareLinkBtn}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             )}
           </section>
 
-          <section className="glass-surface rounded-2xl p-6">
+          <section className="glass-surface rounded-2xl p-4 sm:p-6">
             <h3 className="mb-4 text-base font-bold text-text">
               {copy.admin.invitesTitle}
             </h3>

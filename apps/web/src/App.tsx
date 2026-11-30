@@ -9,6 +9,7 @@ import {
 } from "react";
 import {
   BrowserRouter,
+  Link,
   Navigate,
   NavLink,
   Outlet,
@@ -422,15 +423,20 @@ export function AuthenticatedShell({
     <div className="mx-auto w-full min-w-0 max-w-6xl">
       <header className="relative z-30 mb-5 flex items-center justify-between gap-2 border-b border-border-subtle pb-3.5 sm:mb-6 sm:flex-wrap sm:gap-4 sm:pb-4">
         <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
-          <img
-            src="/logo.svg"
-            alt="Consistency Council"
-            className="h-7 w-7 shrink-0 sm:h-8 sm:w-8"
-          />
-          <h1 className="truncate text-sm font-bold tracking-wider sm:text-base">
-            <span className="sm:hidden">Council</span>
-            <span className="hidden sm:inline">CONSISTENCY COUNCIL</span>
-          </h1>
+          <Link
+            to="/today"
+            className="flex min-w-0 items-center gap-1.5 transition hover:opacity-90 sm:gap-3"
+          >
+            <img
+              src="/logo.svg"
+              alt="Consistency Council"
+              className="h-7 w-7 shrink-0 sm:h-8 sm:w-8"
+            />
+            <h1 className="truncate text-sm font-bold tracking-wider sm:text-base">
+              <span className="sm:hidden">Council</span>
+              <span className="hidden sm:inline">CONSISTENCY COUNCIL</span>
+            </h1>
+          </Link>
           {isMobile && (
             <span className="shrink-0 rounded-md border border-accent/40 bg-accent/15 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-accent uppercase sm:px-2">
               {copy.mobile.loggingModeBadge}
@@ -615,6 +621,43 @@ export function AuthenticatedShell({
               </span>
             </button>
           )}
+          {isMobile && location.pathname.startsWith("/admin") && (
+            <NavLink
+              to="/today"
+              data-mobile-admin-back="true"
+              aria-label={copy.nav.backToToday}
+              title={copy.nav.backToToday}
+              className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg border border-accent/50 bg-accent/15 px-2.5 py-1.5 text-xs font-semibold text-accent transition hover:bg-accent/25"
+            >
+              ← {copy.tabs.today}
+            </NavLink>
+          )}
+          {isMobile &&
+            user?.role === "admin" &&
+            !location.pathname.startsWith("/admin") && (
+              <NavLink
+                to="/admin/invites"
+                data-mobile-admin-invites="true"
+                aria-label={copy.nav.mobileInvitesBtn}
+                title={copy.nav.mobileInvitesBtn}
+                className="inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-lg border border-accent/40 bg-accent/12 px-2 py-1.5 text-xs font-semibold text-accent transition hover:bg-accent/20"
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                  className="h-4 w-4"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M11 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm-8 10a5 5 0 0 1 10 0M15.5 7v5M13 9.5h5"
+                  />
+                </svg>
+              </NavLink>
+            )}
           {!isMobile && user?.role === "admin" && (
             <NavLink
               to="/admin"
@@ -702,6 +745,9 @@ export function AuthenticatedShell({
         onOpenAdmin={
           user?.role === "admin" ? () => navigate("/admin") : undefined
         }
+        onOpenInvites={
+          user?.role === "admin" ? () => navigate("/admin/invites") : undefined
+        }
       />
     </div>
   );
@@ -726,7 +772,10 @@ export function AppRoutes() {
             <Route path="/okrs" element={<OkrsView />} />
             <Route element={<RequireAdmin />}>
               <Route path="/admin" element={<AdminInvitesPage />} />
-              <Route path="/admin/invites" element={<AdminInvitesPage />} />
+              <Route
+                path="/admin/invites"
+                element={<AdminInvitesPage initialTab="invites" />}
+              />
             </Route>
           </Route>
         </Route>

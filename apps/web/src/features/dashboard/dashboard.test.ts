@@ -377,5 +377,12 @@ describe("Dashboard SSR component smoke tests", () => {
     expect(htmlAdvanced).toContain(DASHBOARD_I18N.en.analytics.objectiveTitle);
     expect(htmlAdvanced).toContain("O1: Health &amp; Energy");
     expect(htmlAdvanced).not.toContain("lg:col-span-2");
+    expect(htmlAdvanced).toContain('data-analytics-sheet="true"');
+    expect(htmlAdvanced).toContain('data-analytics-body="true"');
+    expect(htmlAdvanced).toContain('data-analytics-close="top"');
+    expect(htmlAdvanced).toContain('data-analytics-close="bottom"');
+    expect(htmlAdvanced).toContain("flex-col overflow-hidden");
+    expect(htmlAdvanced).toContain("100dvh");
+    expect(htmlAdvanced).toContain("overscroll-contain");
   });
 });

@@ -27,6 +27,7 @@ export interface AuthCopy {
     themeLight: string;
     themeSystem: string;
     openAdminSystem: string;
+    openAdminInvites: string;
     timezoneLabel: string;
     timezonePlaceholder: string;
     timezoneHint: string;
@@ -150,6 +151,8 @@ export interface AuthCopy {
     creatingBtn: string;
     createdInvitePrefix: string;
     copyLinkBtn: string;
+    shareLinkBtn: string;
+    backToTodayBtn: string;
     copyInviteSubject: string;
     invitesTitle: string;
     noInvites: string;
@@ -238,6 +241,7 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       themeLight: "Hell",
       themeSystem: "System",
       openAdminSystem: "System-Dashboard öffnen",
+      openAdminInvites: "Einladungslink erstellen",
       timezoneLabel: "Zeitzone (IANA)",
       timezonePlaceholder: "z. B. Europe/Berlin",
       timezoneHint:
@@ -376,6 +380,8 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       creatingBtn: "Erstelle...",
       createdInvitePrefix: "Einladungslink für",
       copyLinkBtn: "Link kopieren",
+      shareLinkBtn: "Link teilen",
+      backToTodayBtn: "← Zurück zu Heute",
       copyInviteSubject: "Einladungslink",
       invitesTitle: "Einladungen",
       noInvites: "Noch keine Einladungen.",
@@ -467,6 +473,7 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       themeLight: "Light",
       themeSystem: "System",
       openAdminSystem: "Open System Dashboard",
+      openAdminInvites: "Create Invite Link",
       timezoneLabel: "Timezone (IANA)",
       timezonePlaceholder: "e.g. Europe/Berlin",
       timezoneHint:
@@ -604,6 +611,8 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       creatingBtn: "Creating...",
       createdInvitePrefix: "Invite link for",
       copyLinkBtn: "Copy link",
+      shareLinkBtn: "Share link",
+      backToTodayBtn: "← Back to Today",
       copyInviteSubject: "Invite link",
       invitesTitle: "Invitations",
       noInvites: "No invitations yet.",
@@ -694,6 +703,7 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       themeLight: "Claro",
       themeSystem: "Sistema",
       openAdminSystem: "Abrir panel del sistema",
+      openAdminInvites: "Crear enlace de invitación",
       timezoneLabel: "Zona horaria (IANA)",
       timezonePlaceholder: "p. ej. Europe/Berlin",
       timezoneHint:
@@ -832,6 +842,8 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       creatingBtn: "Creando...",
       createdInvitePrefix: "Enlace de invitación para",
       copyLinkBtn: "Copiar enlace",
+      shareLinkBtn: "Compartir enlace",
+      backToTodayBtn: "← Volver a Hoy",
       copyInviteSubject: "Enlace de invitación",
       invitesTitle: "Invitaciones",
       noInvites: "Aún no hay invitaciones.",

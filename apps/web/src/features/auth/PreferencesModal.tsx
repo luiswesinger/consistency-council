@@ -48,6 +48,7 @@ export interface PreferencesModalContentProps {
   onClose: () => void;
   onSave: (body: UpdatePreferencesBody) => Promise<void> | void;
   onOpenAdmin?: (() => void) | undefined;
+  onOpenInvites?: (() => void) | undefined;
   onExportJson?: (() => Promise<void>) | undefined;
   onImportPayload?:
     | ((payload: PrototypeImportPayload) => Promise<{
@@ -69,6 +70,7 @@ export function PreferencesModalContent({
   onClose,
   onSave,
   onOpenAdmin,
+  onOpenInvites,
   onExportJson,
   onImportPayload,
   isExporting = false,
@@ -416,18 +418,32 @@ export function PreferencesModalContent({
             </div>
           </div>
 
-          {user.role === "admin" && onOpenAdmin && (
-            <div className="pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenAdmin();
-                }}
-                className="w-full cursor-pointer rounded-xl border border-border-subtle bg-surface-elevated px-3.5 py-2 text-xs font-semibold text-accent transition hover:border-accent/60"
-              >
-                {copy.preferences.openAdminSystem}
-              </button>
+          {user.role === "admin" && (onOpenInvites || onOpenAdmin) && (
+            <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
+              {onOpenInvites && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenInvites();
+                  }}
+                  className="w-full cursor-pointer rounded-xl border border-accent/45 bg-accent/12 px-3.5 py-2 text-xs font-semibold text-accent transition hover:bg-accent/20"
+                >
+                  {copy.preferences.openAdminInvites}
+                </button>
+              )}
+              {onOpenAdmin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenAdmin();
+                  }}
+                  className="w-full cursor-pointer rounded-xl border border-border-subtle bg-surface-elevated px-3.5 py-2 text-xs font-semibold text-accent transition hover:border-accent/60"
+                >
+                  {copy.preferences.openAdminSystem}
+                </button>
+              )}
             </div>
           )}
 
@@ -562,6 +578,7 @@ export interface PreferencesModalProps {
   errorMessage?: string | null | undefined;
   onSave?: ((body: UpdatePreferencesBody) => Promise<void> | void) | undefined;
   onOpenAdmin?: (() => void) | undefined;
+  onOpenInvites?: (() => void) | undefined;
 }
 
 function ConnectedPreferencesModal({
@@ -569,11 +586,13 @@ function ConnectedPreferencesModal({
   onClose,
   locale,
   onOpenAdmin,
+  onOpenInvites,
 }: {
   open: boolean;
   onClose: () => void;
   locale?: Locale | undefined;
   onOpenAdmin?: (() => void) | undefined;
+  onOpenInvites?: (() => void) | undefined;
 }) {
   const { data: user } = useAuthMe();
   const updatePreferences = useUpdatePreferences();
@@ -643,6 +662,7 @@ function ConnectedPreferencesModal({
       onClose={onClose}
       onSave={handleSave}
       onOpenAdmin={onOpenAdmin}
+      onOpenInvites={onOpenInvites}
       onExportJson={handleExportJson}
       onImportPayload={handleImportPayload}
       isExporting={exportMutation.isPending}
@@ -670,6 +690,7 @@ export function PreferencesModal(props: PreferencesModalProps) {
         onClose={props.onClose}
         onSave={props.onSave ?? (() => {})}
         onOpenAdmin={props.onOpenAdmin}
+        onOpenInvites={props.onOpenInvites}
       />
     );
   }
@@ -680,6 +701,7 @@ export function PreferencesModal(props: PreferencesModalProps) {
       onClose={props.onClose}
       locale={props.locale}
       onOpenAdmin={props.onOpenAdmin}
+      onOpenInvites={props.onOpenInvites}
     />
   );
 }

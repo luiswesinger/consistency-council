@@ -23,6 +23,8 @@ export interface BaseCopy {
     preferences: string;
     editPreferences: string;
     analytics: string;
+    mobileInvitesBtn: string;
+    backToToday: string;
   };
   theme: {
     label: string;
@@ -60,6 +62,8 @@ export const BASE_I18N: Record<Locale, BaseCopy> = {
       preferences: "Einstellungen",
       editPreferences: "Profil & Einstellungen öffnen",
       analytics: "Analytics",
+      mobileInvitesBtn: "Einladungslink erstellen",
+      backToToday: "Zurück zu Heute",
     },
     theme: {
       label: "Darstellung",
@@ -98,6 +102,8 @@ export const BASE_I18N: Record<Locale, BaseCopy> = {
       preferences: "Preferences",
       editPreferences: "Open profile & preferences",
       analytics: "Analytics",
+      mobileInvitesBtn: "Create invite link",
+      backToToday: "Back to Today",
     },
     theme: {
       label: "Appearance",
@@ -136,6 +142,8 @@ export const BASE_I18N: Record<Locale, BaseCopy> = {
       preferences: "Preferencias",
       editPreferences: "Abrir perfil y preferencias",
       analytics: "Analítica",
+      mobileInvitesBtn: "Crear invitación",
+      backToToday: "Volver a Hoy",
     },
     theme: {
       label: "Apariencia",
