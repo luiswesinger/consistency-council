@@ -21,6 +21,7 @@ import { ApiClientError } from "../../lib/api-client.js";
 import { useAdvancedMode } from "../../lib/preferences.js";
 import { useIsMobileViewport } from "../../lib/viewport.js";
 import { useAuthMe } from "../auth/index.js";
+import { OnboardingModal } from "./OnboardingModal.js";
 import {
   AntiGoalModal,
   CalendarPopover,
@@ -44,6 +45,7 @@ import {
   resolveHabitEditableNote,
   resolveLocalTodayIso,
   shiftIsoDate,
+  shouldShowOnboarding,
   WEEKDAY_CODES,
 } from "./tracking-helpers.js";
 import { useTrackingI18n } from "./tracking-i18n.js";
@@ -220,6 +222,21 @@ export interface TodayViewProps {
   initialExpandedNoteHabitId?: string | undefined;
   initialAdvancedMode?: boolean | undefined;
   initialIsMobile?: boolean | undefined;
+  initialShowOnboarding?: boolean | undefined;
+}
+
+function readOnboardingDismissed(userId: string | undefined): boolean {
+  if (typeof window === "undefined" || !userId) {
+    return true;
+  }
+  try {
+    return (
+      window.localStorage.getItem(`coherence.onboardingDismissed.${userId}`) ===
+      "1"
+    );
+  } catch {
+    return false;
+  }
 }
 
 export function TodayView({
@@ -227,6 +244,7 @@ export function TodayView({
   initialExpandedNoteHabitId,
   initialAdvancedMode,
   initialIsMobile,
+  initialShowOnboarding,
 }: TodayViewProps) {
   const { data: user } = useAuthMe();
   const { enabled: advancedMode } = useAdvancedMode(initialAdvancedMode);
@@ -294,7 +312,14 @@ export function TodayView({
   >(null);
   const [dismissedNudgeWeek, setDismissedNudgeWeek] =
     useState<IsoWeekId | null>(null);
+  const [onboardingDismissed, setOnboardingDismissed] = useState<boolean>(() =>
+    readOnboardingDismissed(user?.id),
+  );
   const calendarBtnRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    setOnboardingDismissed(readOnboardingDismissed(user?.id));
+  }, [user?.id]);
 
   const dailyQuery = useDaily(selectedDate);
   const specQuery = useSpec();
@@ -667,6 +692,30 @@ export function TodayView({
       setDeleteTarget(null);
     } catch (err) {
       setModalError(formatApiError(err, t.common.errorLoad));
+    }
+  }
+
+  async function handleCompleteOnboarding(nextSpec: SystemSpec) {
+    setModalError(null);
+    try {
+      await saveSpecJsonMutation.mutateAsync(nextSpec);
+      setOnboardingDismissed(true);
+    } catch (err) {
+      setModalError(formatApiError(err, t.common.errorLoad));
+    }
+  }
+
+  function handleSkipOnboarding() {
+    setOnboardingDismissed(true);
+    if (typeof window !== "undefined" && user?.id) {
+      try {
+        window.localStorage.setItem(
+          `coherence.onboardingDismissed.${user.id}`,
+          "1",
+        );
+      } catch {
+        // Ignore storage errors.
+      }
     }
   }
 
@@ -1164,6 +1213,16 @@ export function TodayView({
     nudgeWeekId !== null &&
     dismissedNudgeWeek !== nudgeWeekId &&
     !isNudgePersistedDismissed;
+  const showOnboarding =
+    initialShowOnboarding !== undefined
+      ? initialShowOnboarding
+      : typeof window !== "undefined" &&
+        specQuery.data !== undefined &&
+        shouldShowOnboarding({
+          spec: specQuery.data.spec,
+          specVersion: specQuery.data.version,
+          dismissed: onboardingDismissed,
+        });
 
   return (
     <div className="grid w-full min-w-0 grid-cols-1 gap-4 sm:gap-6">
@@ -1749,6 +1808,17 @@ export function TodayView({
             setDeleteTarget(null);
           }}
           onConfirm={() => void handleConfirmDelete()}
+        />
+      )}
+
+      {showOnboarding && (
+        <OnboardingModal
+          open={true}
+          startDateIso={localTodayIso}
+          isSaving={saveSpecJsonMutation.isPending}
+          errorMessage={modalError}
+          onComplete={(nextSpec) => void handleCompleteOnboarding(nextSpec)}
+          onSkip={handleSkipOnboarding}
         />
       )}
     </div>

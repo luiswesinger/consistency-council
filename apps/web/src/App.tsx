@@ -18,6 +18,7 @@ import {
   useNavigate,
 } from "react-router";
 import { DesktopOnlyNotice } from "./components/ui/DesktopOnlyNotice.js";
+import { IosInstallTip } from "./components/ui/IosInstallTip.js";
 import { ThemeSwitcher } from "./components/ui/ThemeSwitcher.js";
 import {
   AdminInvitesPage,
@@ -659,6 +660,9 @@ export function AuthenticatedShell({
       )}
 
       <main className="w-full min-w-0 overflow-x-clip pb-28 sm:pb-24">
+        {isMobile && !showDesktopOnlyNotice && (
+          <IosInstallTip locale={locale} />
+        )}
         <div key={location.pathname} className={`w-full min-w-0 ${stageClass}`}>
           {showDesktopOnlyNotice ? (
             <DesktopOnlyNotice locale={locale} />

@@ -11,6 +11,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
 import { AuthenticatedShell } from "../../App.js";
+import { IosInstallTip } from "../../components/ui/IosInstallTip.js";
 import { ApiClientError } from "../../lib/api-client.js";
 import { BASE_I18N } from "../../lib/i18n.js";
 import { DASHBOARD_I18N } from "../dashboard/i18n.js";
@@ -911,6 +912,7 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
       );
       expect(loginHtml).toContain(copy.login.title);
       expect(loginHtml).toContain(copy.login.registerLink);
+      expect(loginHtml).toContain(copy.login.forgotPasswordHint);
       expect(loginHtml).toContain('data-theme-toggle="cycle"');
       expect(loginHtml).toContain("DE");
       expect(loginHtml).toContain("EN");
@@ -931,8 +933,72 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
       );
       expect(registerHtml).toContain(copy.register.title);
       expect(registerHtml).toContain(copy.register.submit);
+      expect(registerHtml).toContain(copy.register.usernameHint);
+      expect(registerHtml).not.toContain('autoComplete="name"');
+      expect(registerHtml).not.toContain("<select");
+      expect(registerHtml).not.toContain('type="email"');
       expect(registerHtml).toContain('data-theme-toggle="cycle"');
       expect(registerHtml).toContain("samplecode12345678");
+
+      const validInviteClient = makeTestQueryClient();
+      validInviteClient.setQueryData(AUTH_QUERY_KEYS.me, null);
+      validInviteClient.setQueryData(
+        AUTH_QUERY_KEYS.inviteCheck("validcode12345678"),
+        { valid: true, label: "Friends", requiresEmailMatch: false },
+      );
+      const validInviteHtml = decodeBasicHtmlEntities(
+        renderToStaticMarkup(
+          createElement(
+            QueryClientProvider,
+            { client: validInviteClient },
+            createElement(
+              MemoryRouter,
+              { initialEntries: ["/register?code=validcode12345678"] },
+              createElement(RegisterPage, { locale }),
+            ),
+          ),
+        ),
+      );
+      expect(validInviteHtml).toContain(copy.register.changeInviteCodeBtn);
+      expect(validInviteHtml).not.toContain(copy.register.inviteCodeLabel);
+      expect(validInviteHtml).not.toContain('type="email"');
+
+      const emailInviteClient = makeTestQueryClient();
+      emailInviteClient.setQueryData(AUTH_QUERY_KEYS.me, null);
+      emailInviteClient.setQueryData(
+        AUTH_QUERY_KEYS.inviteCheck("emailcode12345678"),
+        { valid: true, label: "Private", requiresEmailMatch: true },
+      );
+      const emailInviteHtml = decodeBasicHtmlEntities(
+        renderToStaticMarkup(
+          createElement(
+            QueryClientProvider,
+            { client: emailInviteClient },
+            createElement(
+              MemoryRouter,
+              { initialEntries: ["/register?code=emailcode12345678"] },
+              createElement(RegisterPage, { locale }),
+            ),
+          ),
+        ),
+      );
+      expect(emailInviteHtml).toContain('type="email"');
+      expect(emailInviteHtml).toContain(copy.register.emailRequiredLabel);
+
+      const iosTipVisibleHtml = decodeBasicHtmlEntities(
+        renderToStaticMarkup(
+          createElement(IosInstallTip, { locale, initialVisible: true }),
+        ),
+      );
+      expect(iosTipVisibleHtml).toContain('data-ios-install-tip="true"');
+      expect(iosTipVisibleHtml).toContain(
+        BASE_I18N[locale].mobile.iosInstallTitle,
+      );
+      expect(
+        renderToStaticMarkup(
+          createElement(IosInstallTip, { locale, initialVisible: false }),
+        ),
+      ).toBe("");
 
       const resetHtml = decodeBasicHtmlEntities(
         renderToStaticMarkup(

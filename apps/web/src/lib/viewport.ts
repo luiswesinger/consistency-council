@@ -63,3 +63,29 @@ export function useIsMobileViewport(initialMobile?: boolean): boolean {
 
   return isMobile;
 }
+
+export function isIosSafariNonStandalone(
+  userAgent: string,
+  isStandalone: boolean,
+): boolean {
+  if (isStandalone) {
+    return false;
+  }
+  const isIosDevice = /iPhone|iPad|iPod/i.test(userAgent);
+  const isSafari = /Safari/i.test(userAgent);
+  const isAlternativeIosBrowser = /CriOS|FxiOS|EdgiOS|OPiOS/i.test(userAgent);
+  return isIosDevice && isSafari && !isAlternativeIosBrowser;
+}
+
+export function detectIosSafariNonStandalone(): boolean {
+  if (typeof window === "undefined" || typeof navigator === "undefined") {
+    return false;
+  }
+  const navWithStandalone = navigator as Navigator & {
+    standalone?: boolean;
+  };
+  const isStandalone =
+    navWithStandalone.standalone === true ||
+    window.matchMedia?.("(display-mode: standalone)").matches === true;
+  return isIosSafariNonStandalone(navigator.userAgent, isStandalone);
+}

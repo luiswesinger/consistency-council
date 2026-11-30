@@ -35,6 +35,9 @@ export interface BaseCopy {
     desktopOnlyTitle: string;
     desktopOnlySubtitle: string;
     backToLogging: string;
+    iosInstallTitle: string;
+    iosInstallHint: string;
+    iosInstallDismiss: string;
   };
   stubNotice: string;
 }
@@ -70,6 +73,10 @@ export const BASE_I18N: Record<Locale, BaseCopy> = {
       desktopOnlySubtitle:
         "Auf dem iPhone ist Consistency Council bewusst auf schnelles tägliches Logging und Analytics fokussiert. Weekly Review, Wochenplan, Kohärenzbaum und OKRs stehen am Laptop bereit.",
       backToLogging: "Zurück zum täglichen Logging",
+      iosInstallTitle: "Tipp: Als Home-App installieren",
+      iosInstallHint:
+        "Tippe unten in Safari auf Teilen (□↑) und wähle „Zum Home-Bildschirm“, für schnellen Vollbild-Zugriff.",
+      iosInstallDismiss: "Hinweis ausblenden",
     },
     stubNotice:
       "Modul-Grundgerüst aktiv. Feature-Implementierung folgt im zugewiesenen Git-Worktree.",
@@ -104,6 +111,10 @@ export const BASE_I18N: Record<Locale, BaseCopy> = {
       desktopOnlySubtitle:
         "On iPhone, Consistency Council focuses on fast daily habit logging and quick analytics. Weekly Review, Week Schedule, Coherence Tree, and OKRs are available on desktop.",
       backToLogging: "Back to Daily Logging",
+      iosInstallTitle: "Tip: Add to Home Screen",
+      iosInstallHint:
+        "Tap Share (□↑) in Safari and choose “Add to Home Screen” for instant app-like logging.",
+      iosInstallDismiss: "Dismiss tip",
     },
     stubNotice:
       "Module scaffold active. Feature implementation follows in the assigned Git worktree.",
@@ -138,6 +149,10 @@ export const BASE_I18N: Record<Locale, BaseCopy> = {
       desktopOnlySubtitle:
         "En iPhone, Consistency Council se centra en el registro diario rápido y analíticas. Weekly Review, Semana, Coherencia y OKRs están disponibles en escritorio.",
       backToLogging: "Volver al registro diario",
+      iosInstallTitle: "Consejo: Añadir a inicio",
+      iosInstallHint:
+        "Pulsa Compartir (□↑) en Safari y selecciona «Añadir a pantalla de inicio» para acceso directo.",
+      iosInstallDismiss: "Ocultar aviso",
     },
     stubNotice:
       "Estructura del módulo activa. La implementación sigue en el Git worktree asignado.",

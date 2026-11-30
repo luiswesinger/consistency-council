@@ -136,7 +136,11 @@ export function LoginPage({
           </button>
         </form>
 
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-4 text-xs text-muted">
+        <p className="mt-3 text-center text-[11px] text-muted">
+          {copy.login.forgotPasswordHint}
+        </p>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-4 text-xs text-muted">
           <span>{copy.login.invitePrompt}</span>
           <Link
             to="/register"

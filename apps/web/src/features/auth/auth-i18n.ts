@@ -65,6 +65,7 @@ export interface AuthCopy {
     submitting: string;
     invitePrompt: string;
     registerLink: string;
+    forgotPasswordHint: string;
     errorFallback: string;
   };
   register: {
@@ -76,8 +77,10 @@ export interface AuthCopy {
     inviteInvalid: string;
     inviteCodeLabel: string;
     inviteCodePlaceholder: string;
+    changeInviteCodeBtn: string;
     usernameLabel: string;
     usernamePlaceholder: string;
+    usernameHint: string;
     displayNameLabel: string;
     displayNamePlaceholder: string;
     emailRequiredLabel: string;
@@ -278,6 +281,8 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       submitting: "Anmelden...",
       invitePrompt: "Einladungscode erhalten?",
       registerLink: "Mit Einladung registrieren",
+      forgotPasswordHint:
+        "Passwort vergessen? Bitte deinen Administrator um einen einmaligen Reset-Link.",
       errorFallback: "Anmeldung fehlgeschlagen.",
     },
     register: {
@@ -292,8 +297,11 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
         "Dieser Einladungscode ist ungültig, abgelaufen oder bereits verwendet.",
       inviteCodeLabel: "Einladungscode",
       inviteCodePlaceholder: "Code aus deinem Einladungslink",
+      changeInviteCodeBtn: "Ändern",
       usernameLabel: "Benutzername",
       usernamePlaceholder: "z. B. anna",
+      usernameHint:
+        "Dient zur Anmeldung und als Anzeigename (später änderbar).",
       displayNameLabel: "Anzeigename",
       displayNamePlaceholder: "z. B. Anna",
       emailRequiredLabel: "E-Mail-Adresse (erforderlich)",
@@ -502,6 +510,8 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       submitting: "Signing in...",
       invitePrompt: "Received an invite code?",
       registerLink: "Register with invite",
+      forgotPasswordHint:
+        "Forgot your password? Ask your workspace admin for a one-time reset link.",
       errorFallback: "Sign-in failed.",
     },
     register: {
@@ -516,8 +526,11 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
         "This invite code is invalid, expired, or has already been used.",
       inviteCodeLabel: "Invite code",
       inviteCodePlaceholder: "Code from your invite link",
+      changeInviteCodeBtn: "Change",
       usernameLabel: "Username",
       usernamePlaceholder: "e.g. anna",
+      usernameHint:
+        "Used for sign-in and as your display name (editable later).",
       displayNameLabel: "Display name",
       displayNamePlaceholder: "e.g. Anna",
       emailRequiredLabel: "Email address (required)",
@@ -724,6 +737,8 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       submitting: "Iniciando sesión...",
       invitePrompt: "¿Recibiste un código de invitación?",
       registerLink: "Registrarse con invitación",
+      forgotPasswordHint:
+        "¿Olvidaste tu contraseña? Pide a tu administrador un enlace único de restablecimiento.",
       errorFallback: "Error al iniciar sesión.",
     },
     register: {
@@ -738,8 +753,11 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
         "Este código de invitación no es válido, ha caducado o ya se ha utilizado.",
       inviteCodeLabel: "Código de invitación",
       inviteCodePlaceholder: "Código de tu enlace de invitación",
+      changeInviteCodeBtn: "Cambiar",
       usernameLabel: "Usuario",
       usernamePlaceholder: "p. ej. anna",
+      usernameHint:
+        "Se usa para iniciar sesión y como nombre visible (editable luego).",
       displayNameLabel: "Nombre visible",
       displayNamePlaceholder: "p. ej. Anna",
       emailRequiredLabel: "Correo electrónico (obligatorio)",

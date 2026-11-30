@@ -10,6 +10,7 @@ import {
   type IsoWeekId,
   type LegacyPrototypeExport,
   LegacyPrototypeExportSchema,
+  type Locale,
   type RootCause,
   type SystemPatchItem,
   type SystemSpec,
@@ -1030,6 +1031,172 @@ export function getUnreviewedPreviousWeekNudge(input: {
     return null;
   }
   return prevWeekId;
+}
+
+export function shouldShowOnboarding(input: {
+  spec: SystemSpec;
+  specVersion: number;
+  dismissed: boolean;
+}): boolean {
+  return (
+    input.specVersion === 1 &&
+    input.spec.system_state.cycle_id === "STARTER-Q1" &&
+    !input.dismissed
+  );
+}
+
+const ONBOARDING_DEFAULT_COPY: Record<
+  Locale,
+  {
+    invTitle: string;
+    invRule: string;
+    visDomain: string;
+    visTarget: string;
+    objTitle: string;
+    krTitle: string;
+    krUnit: string;
+    fallbackHabit: string;
+  }
+> = {
+  de: {
+    invTitle: "Tägliche Konstanz",
+    invRule: "Jede Woche am Sonntag reflektieren und klein nachjustieren.",
+    visDomain: "Fokus & Balance",
+    visTarget: "Wichtige Routinen ruhig und nachhaltig im Alltag verankern.",
+    objTitle: "Kern-Routinen",
+    krTitle: "Wichtige Gewohnheiten verlässlich umsetzen",
+    krUnit: "Einheiten",
+    fallbackHabit: "Täglicher Fokus",
+  },
+  en: {
+    invTitle: "Daily Consistency",
+    invRule: "Review each Sunday and adjust obstacles cleanly.",
+    visDomain: "Focus & Balance",
+    visTarget: "Build steady, sustainable everyday routines without overload.",
+    objTitle: "Core Routines",
+    krTitle: "Complete key weekly habits reliably",
+    krUnit: "sessions",
+    fallbackHabit: "Daily Focus",
+  },
+  es: {
+    invTitle: "Constancia Diaria",
+    invRule: "Revisar cada domingo y ajustar el sistema con calma.",
+    visDomain: "Enfoque y Equilibrio",
+    visTarget: "Consolidar rutinas diarias sostenibles sin sobrecarga.",
+    objTitle: "Rutinas Clave",
+    krTitle: "Completar los hábitos clave cada semana",
+    krUnit: "sesiones",
+    fallbackHabit: "Enfoque Diario",
+  },
+};
+
+export function buildOnboardingSpec(input: {
+  habits: ReadonlyArray<{
+    name: string;
+    weeklyTargetDays: number;
+    durationMin?: number | undefined;
+  }>;
+  antiGoals: ReadonlyArray<{
+    target: string;
+    rule?: string | undefined;
+  }>;
+  startDateIso: IsoDate;
+  locale: Locale;
+}): SystemSpec {
+  const { year, month } = parseIsoDateParts(input.startDateIso);
+  const quarter = Math.ceil(month / 3);
+  const cycleId = `${String(year).padStart(4, "0")}-Q${quarter}`;
+  const endDateIso = shiftIsoDate(input.startDateIso, 90);
+  const defaults = ONBOARDING_DEFAULT_COPY[input.locale];
+
+  const validHabits = input.habits
+    .map((h) => ({
+      name: h.name.trim().slice(0, 120),
+      weeklyTargetDays: Math.max(
+        1,
+        Math.min(7, Math.round(h.weeklyTargetDays)),
+      ),
+      durationMin: Math.max(0, Math.min(480, Math.round(h.durationMin ?? 0))),
+    }))
+    .filter((h) => h.name.length >= 2);
+
+  const effectiveHabits =
+    validHabits.length > 0
+      ? validHabits
+      : [{ name: defaults.fallbackHabit, weeklyTargetDays: 5, durationMin: 0 }];
+
+  const totalWeeklyTarget = Math.max(
+    1,
+    Math.min(
+      100,
+      effectiveHabits.reduce((sum, h) => sum + h.weeklyTargetDays, 0),
+    ),
+  );
+
+  const validAntiGoals = input.antiGoals
+    .map((ag) => ({
+      target: ag.target.trim().slice(0, 120),
+      rule: (ag.rule ?? "").trim().slice(0, 500),
+    }))
+    .filter((ag) => ag.target.length >= 2);
+
+  return {
+    schema_version: "2.0",
+    system_state: {
+      cycle_id: cycleId,
+      start_date: input.startDateIso,
+      end_date: endDateIso,
+      weeks: 13,
+    },
+    layer_1_invariants: [
+      {
+        id: "INV-1",
+        title: defaults.invTitle,
+        rule: defaults.invRule,
+      },
+    ],
+    layer_2_vision: [
+      {
+        id: "VIS-1",
+        domain: defaults.visDomain,
+        target: defaults.visTarget,
+      },
+    ],
+    anti_goals: validAntiGoals.map((ag, idx) => ({
+      id: `ANTI-${String(idx + 1).padStart(2, "0")}`,
+      target: ag.target,
+      rule: ag.rule,
+    })),
+    objectives: [
+      {
+        id: "O1",
+        title: defaults.objTitle,
+        priority: 1,
+        parent_vision: "VIS-1",
+        key_results: [
+          {
+            id: "KR 1.1",
+            title: defaults.krTitle,
+            target_90d: Math.min(10000, totalWeeklyTarget * 12),
+            weekly_target: totalWeeklyTarget,
+            unit: defaults.krUnit,
+          },
+        ],
+      },
+    ],
+    weekly_schedule: [],
+    atomic_habits: effectiveHabits.map((h, idx) => ({
+      id: `HAB-${String(idx + 1).padStart(2, "0")}`,
+      name: h.name,
+      parent_kr: "KR 1.1",
+      trigger: "",
+      action: "",
+      duration_min: h.durationMin,
+      mve: "",
+      weekly_target_days: h.weeklyTargetDays,
+      friction_design: "",
+    })),
+  };
 }
 
 export function sortPatchesDescending(

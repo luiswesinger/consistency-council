@@ -5,6 +5,7 @@ import {
   STARTER_SPEC,
   type SystemPatchItem,
   type SystemSpec,
+  SystemSpecSchema,
   type WeeklyBlock,
   type WeeklyReviewRecord,
   type WeeklySummary,
@@ -13,6 +14,7 @@ import { describe, expect, it } from "vitest";
 import {
   areReviewDiagnosticsValid,
   buildDuplicateBlockDraft,
+  buildOnboardingSpec,
   buildTodayDraftKey,
   CAL_END_MIN,
   CAL_START_MIN,
@@ -52,6 +54,7 @@ import {
   resolveWeekAnchorDate,
   shiftIsoDate,
   shiftIsoWeekId,
+  shouldShowOnboarding,
   snap15,
   sortPatchesDescending,
   timeToMin,
@@ -1124,6 +1127,77 @@ describe("tracking-helpers", () => {
           isMobile: false,
         }),
       ).toBeNull();
+    });
+
+    it("gates 30-second onboarding cleanly and generates valid SystemSpec across locales", () => {
+      expect(
+        shouldShowOnboarding({
+          spec: STARTER_SPEC,
+          specVersion: 1,
+          dismissed: false,
+        }),
+      ).toBe(true);
+      expect(
+        shouldShowOnboarding({
+          spec: STARTER_SPEC,
+          specVersion: 2,
+          dismissed: false,
+        }),
+      ).toBe(false);
+      expect(
+        shouldShowOnboarding({
+          spec: {
+            ...STARTER_SPEC,
+            system_state: {
+              ...STARTER_SPEC.system_state,
+              cycle_id: "2026-Q4",
+            },
+          },
+          specVersion: 1,
+          dismissed: false,
+        }),
+      ).toBe(false);
+      expect(
+        shouldShowOnboarding({
+          spec: STARTER_SPEC,
+          specVersion: 1,
+          dismissed: true,
+        }),
+      ).toBe(false);
+
+      for (const locale of LocaleSchema.options satisfies readonly Locale[]) {
+        const specMinimal = SystemSpecSchema.parse(
+          buildOnboardingSpec({
+            habits: [
+              { name: "Daily Walk", weeklyTargetDays: 6 },
+              { name: "Read", weeklyTargetDays: 5, durationMin: 20 },
+            ],
+            antiGoals: [],
+            startDateIso: "2026-11-30",
+            locale,
+          }),
+        );
+        expect(specMinimal.system_state.cycle_id).toBe("2026-Q4");
+        expect(specMinimal.system_state.primary_invariant).toBeUndefined();
+        expect(specMinimal.weekly_schedule).toEqual([]);
+        expect(specMinimal.anti_goals).toEqual([]);
+        expect(specMinimal.atomic_habits).toHaveLength(2);
+
+        const specWithAntiGoals = SystemSpecSchema.parse(
+          buildOnboardingSpec({
+            habits: [],
+            antiGoals: [
+              { target: "No phone in bed" },
+              { target: "No snacks", rule: "After 21:00" },
+            ],
+            startDateIso: "2026-04-05",
+            locale,
+          }),
+        );
+        expect(specWithAntiGoals.system_state.cycle_id).toBe("2026-Q2");
+        expect(specWithAntiGoals.atomic_habits).toHaveLength(1);
+        expect(specWithAntiGoals.anti_goals).toHaveLength(2);
+      }
     });
   });
 });

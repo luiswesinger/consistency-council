@@ -291,7 +291,107 @@ export interface TrackingCopy {
     antiGoalRuleLabel: string;
     antiGoalRulePlaceholder: string;
   };
+  onboarding: {
+    title: string;
+    subtitle: string;
+    habitsStepTitle: string;
+    customHabitPlaceholder: string;
+    addCustomBtn: string;
+    antiGoalsStepTitle: string;
+    antiGoalsOptionalHint: string;
+    customAntiGoalPlaceholder: string;
+    startTrackingBtn: string;
+    skipForNowBtn: string;
+    atLeastOneHabitHint: string;
+    weeklyDaysShort: string;
+  };
 }
+
+export interface OnboardingHabitPreset {
+  name: string;
+  weeklyTargetDays: number;
+  durationMin: number;
+}
+
+export interface OnboardingAntiGoalPreset {
+  target: string;
+  rule: string;
+}
+
+export const ONBOARDING_HABIT_PRESETS: Record<
+  Locale,
+  readonly OnboardingHabitPreset[]
+> = {
+  de: [
+    { name: "Bewegung / Training", weeklyTargetDays: 3, durationMin: 30 },
+    { name: "Täglicher Spaziergang", weeklyTargetDays: 6, durationMin: 20 },
+    { name: "Lesen", weeklyTargetDays: 5, durationMin: 15 },
+    { name: "Deep Work Block", weeklyTargetDays: 5, durationMin: 45 },
+    { name: "Meditation / Atmung", weeklyTargetDays: 5, durationMin: 10 },
+    { name: "Wasser & Schlaf-Routine", weeklyTargetDays: 7, durationMin: 0 },
+  ],
+  en: [
+    { name: "Workout / Exercise", weeklyTargetDays: 3, durationMin: 30 },
+    { name: "Daily Walk", weeklyTargetDays: 6, durationMin: 20 },
+    { name: "Read", weeklyTargetDays: 5, durationMin: 15 },
+    { name: "Deep Work", weeklyTargetDays: 5, durationMin: 45 },
+    { name: "Meditate", weeklyTargetDays: 5, durationMin: 10 },
+    { name: "Hydration & Sleep", weeklyTargetDays: 7, durationMin: 0 },
+  ],
+  es: [
+    { name: "Ejercicio / Entreno", weeklyTargetDays: 3, durationMin: 30 },
+    { name: "Caminata Diaria", weeklyTargetDays: 6, durationMin: 20 },
+    { name: "Leer", weeklyTargetDays: 5, durationMin: 15 },
+    { name: "Bloque Deep Work", weeklyTargetDays: 5, durationMin: 45 },
+    { name: "Meditación", weeklyTargetDays: 5, durationMin: 10 },
+    { name: "Agua y Descanso", weeklyTargetDays: 7, durationMin: 0 },
+  ],
+};
+
+export const ONBOARDING_ANTIGOAL_PRESETS: Record<
+  Locale,
+  readonly OnboardingAntiGoalPreset[]
+> = {
+  de: [
+    {
+      target: "Kein Smartphone im Bett",
+      rule: "Handy bleibt abends außerhalb des Schlafzimmers.",
+    },
+    {
+      target: "Kein Doomscrolling",
+      rule: "Maximal 15 Min. Social Media am Tag.",
+    },
+    {
+      target: "Keine späten Snacks",
+      rule: "Nach 21:00 Uhr nichts mehr essen.",
+    },
+  ],
+  en: [
+    { target: "No phone in bed", rule: "Charge phone outside the bedroom." },
+    {
+      target: "No doomscrolling",
+      rule: "Keep recreational scrolling under 15 minutes.",
+    },
+    {
+      target: "No late-night snacks",
+      rule: "Kitchen closes after 21:00.",
+    },
+  ],
+  es: [
+    {
+      target: "Sin móvil en la cama",
+      rule: "Dejar el móvil fuera del dormitorio por la noche.",
+    },
+    {
+      target: "Sin scroll sin sentido",
+      rule: "Máximo 15 min de redes al día.",
+    },
+    {
+      target: "Sin snacks nocturnos",
+      rule: "No comer después de las 21:00.",
+    },
+  ],
+};
 
 export const DAY_LABELS: Record<Locale, readonly string[]> = {
   de: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
@@ -654,6 +754,21 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       antiGoalRuleLabel: "Konkrete Regel (optional)",
       antiGoalRulePlaceholder: "z. B. Ab 22:00 Uhr kein Smartphone im Bett",
     },
+    onboarding: {
+      title: "In 30 Sekunden startklar",
+      subtitle:
+        "Wähle deine ersten Habits (jederzeit anpassbar) — das System kümmert sich um den Rest.",
+      habitsStepTitle: "1. Welche Habits möchtest du verfolgen?",
+      customHabitPlaceholder: "Eigenes Habit eingeben (z. B. Tagebuch)...",
+      addCustomBtn: "Hinzufügen",
+      antiGoalsStepTitle: "2. Anti-Ziele — Was vermeiden?",
+      antiGoalsOptionalHint: "Optional",
+      customAntiGoalPlaceholder: "Eigenes Anti-Ziel eingeben...",
+      startTrackingBtn: "Tracking starten",
+      skipForNowBtn: "Erstmal überspringen",
+      atLeastOneHabitHint: "Bitte mindestens 1 Habit auswählen.",
+      weeklyDaysShort: "x/Woche",
+    },
   },
   en: {
     common: {
@@ -975,6 +1090,21 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       antiGoalTargetLabel: "Boundary / What to avoid?",
       antiGoalRuleLabel: "Concrete rule (optional)",
       antiGoalRulePlaceholder: "e.g. No phone in bed after 22:00",
+    },
+    onboarding: {
+      title: "Ready in 30 seconds",
+      subtitle:
+        "Pick the habits you want to track today — you can customize everything later.",
+      habitsStepTitle: "1. Choose your habits",
+      customHabitPlaceholder: "Add custom habit (e.g. Journal)...",
+      addCustomBtn: "Add",
+      antiGoalsStepTitle: "2. Anti-Goals — What to avoid?",
+      antiGoalsOptionalHint: "Optional",
+      customAntiGoalPlaceholder: "Add custom boundary...",
+      startTrackingBtn: "Start Tracking",
+      skipForNowBtn: "Skip for now",
+      atLeastOneHabitHint: "Select at least 1 habit to get started.",
+      weeklyDaysShort: "x/week",
     },
   },
   es: {
@@ -1301,6 +1431,21 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       antiGoalTargetLabel: "Límite / ¿Qué evitar?",
       antiGoalRuleLabel: "Regla concreta (opcional)",
       antiGoalRulePlaceholder: "ej. Sin móvil en la cama después de las 22:00",
+    },
+    onboarding: {
+      title: "Listo en 30 segundos",
+      subtitle:
+        "Elige los hábitos que quieres seguir hoy — podrás ajustarlos en cualquier momento.",
+      habitsStepTitle: "1. Elige tus hábitos",
+      customHabitPlaceholder: "Añadir hábito propio (ej. Diario)...",
+      addCustomBtn: "Añadir",
+      antiGoalsStepTitle: "2. Anti-Objetivos — ¿Qué evitar?",
+      antiGoalsOptionalHint: "Opcional",
+      customAntiGoalPlaceholder: "Añadir límite propio...",
+      startTrackingBtn: "Empezar a registrar",
+      skipForNowBtn: "Omitir por ahora",
+      atLeastOneHabitHint: "Elige al menos 1 hábito para empezar.",
+      weeklyDaysShort: "x/sem",
     },
   },
 };

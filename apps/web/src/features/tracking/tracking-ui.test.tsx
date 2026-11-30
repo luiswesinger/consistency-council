@@ -16,6 +16,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AUTH_QUERY_KEYS } from "../auth/use-auth.js";
+import { OnboardingModal } from "./OnboardingModal.js";
 import { AntiGoalLiquidSwitch, TodayView } from "./TodayView.js";
 import { AntiGoalModal, BlockModal, HabitModal } from "./TrackingModals.js";
 import { DAY_LABELS, getTrackingCopy } from "./tracking-i18n.js";
@@ -964,5 +965,53 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
     expect(step4ReportHtml).toContain("Watched stream late");
     expect(step4ReportHtml).toContain(copyEn.review.skippedHabitsTitle);
     expect(step4ReportHtml).toContain("Recovery week");
+
+    // 30-second OnboardingModal & TodayView trigger
+    const onboardingHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: skippedAndReportClient },
+        createElement(OnboardingModal, {
+          open: true,
+          startDateIso: "2026-11-30",
+          isSaving: false,
+          errorMessage: null,
+          onComplete: () => {},
+          onSkip: () => {},
+        }),
+      ),
+    );
+    expect(onboardingHtml).toContain('data-onboarding-modal="true"');
+    expect(onboardingHtml).toContain(copyEn.onboarding.title);
+    expect(onboardingHtml).toContain(copyEn.onboarding.startTrackingBtn);
+    expect(onboardingHtml).toContain(copyEn.onboarding.skipForNowBtn);
+    expect(onboardingHtml).toContain('aria-pressed="true"');
+
+    const todayWithOnboardingClient = makeTestQueryClient();
+    todayWithOnboardingClient.setQueryData(
+      AUTH_QUERY_KEYS.me,
+      makeUser({ locale: "en" }),
+    );
+    todayWithOnboardingClient.setQueryData(TRACKING_QUERY_KEYS.spec, {
+      spec: STARTER_SPEC,
+      version: 1,
+      updatedAt: "2026-11-30T10:00:00.000Z",
+    });
+    todayWithOnboardingClient.setQueryData(
+      TRACKING_QUERY_KEYS.daily("2026-03-11"),
+      makeDailyResponse("2026-03-11", "2026-W11"),
+    );
+    todayWithOnboardingClient.setQueryData(
+      TRACKING_QUERY_KEYS.weeklyReviews,
+      [],
+    );
+    const todayOnboardingHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: todayWithOnboardingClient },
+        createElement(TodayView, { initialShowOnboarding: true }),
+      ),
+    );
+    expect(todayOnboardingHtml).toContain('data-onboarding-modal="true"');
   });
 });
