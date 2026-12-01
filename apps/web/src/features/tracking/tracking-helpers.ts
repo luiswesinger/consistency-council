@@ -4,6 +4,7 @@ import {
   type ExecutionStatus,
   type ExportBundle,
   ExportBundleSchema,
+  type GetDailyResponse,
   type HabitDailyItem,
   type HabitTelemetry,
   type IsoDate,
@@ -11,6 +12,7 @@ import {
   type LegacyPrototypeExport,
   LegacyPrototypeExportSchema,
   type Locale,
+  type LogAntiGoalBody,
   type PrimaryInvariantConfig,
   type RootCause,
   type SystemPatchItem,
@@ -1265,6 +1267,45 @@ export function applyPrimaryInvariantToSpec(
     system_state: {
       ...spec.system_state,
       primary_invariant: next,
+    },
+  };
+}
+
+export function applyOptimisticAntiGoalUpdate(
+  daily: GetDailyResponse,
+  body: LogAntiGoalBody,
+): GetDailyResponse {
+  let deltaBreaches = 0;
+  const nextAntiGoals = daily.antiGoals.map((ag) => {
+    if (ag.id !== body.antiGoalId) {
+      return ag;
+    }
+    if (ag.breachedToday !== body.breached) {
+      deltaBreaches = body.breached ? 1 : -1;
+    }
+    return {
+      ...ag,
+      breachedToday: body.breached,
+      todayNote: body.breached ? (body.note ?? ag.todayNote) : "",
+    };
+  });
+
+  if (deltaBreaches === 0) {
+    return {
+      ...daily,
+      antiGoals: nextAntiGoals,
+    };
+  }
+
+  return {
+    ...daily,
+    antiGoals: nextAntiGoals,
+    weeklySummary: {
+      ...daily.weeklySummary,
+      antiGoalBreaches: Math.max(
+        0,
+        daily.weeklySummary.antiGoalBreaches + deltaBreaches,
+      ),
     },
   };
 }

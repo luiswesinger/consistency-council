@@ -104,6 +104,7 @@ export function AntiGoalLiquidSwitch({
   onToggle,
 }: AntiGoalLiquidSwitchProps) {
   const [dragPct, setDragPct] = useState<number | null>(null);
+  const [pendingBreached, setPendingBreached] = useState<boolean | null>(null);
   const dragSessionRef = useRef<{
     startX: number;
     startPct: number;
@@ -113,14 +114,52 @@ export function AntiGoalLiquidSwitch({
   } | null>(null);
   const suppressNextClickRef = useRef(false);
 
-  const visualPct = dragPct ?? (breached ? 100 : 0);
+  useEffect(() => {
+    if (pendingBreached === null) {
+      return;
+    }
+    if (breached === pendingBreached) {
+      setPendingBreached(null);
+      return;
+    }
+    if (typeof window === "undefined") {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setPendingBreached(null);
+    }, 1500);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [breached, pendingBreached]);
+
+  const effectiveBreached = pendingBreached ?? breached;
+  const visualPct = dragPct ?? (effectiveBreached ? 100 : 0);
   const showBreachTone = visualPct >= 50;
+
+  function triggerToggle(nextBreached: boolean) {
+    if (disabled || nextBreached === effectiveBreached) {
+      return;
+    }
+    setPendingBreached(nextBreached);
+    onToggle(nextBreached);
+  }
+
+  function safeReleasePointerCapture(el: HTMLButtonElement, pointerId: number) {
+    try {
+      if (el.hasPointerCapture?.(pointerId)) {
+        el.releasePointerCapture(pointerId);
+      }
+    } catch {
+      // Ignore already-released pointer captures on mobile browsers.
+    }
+  }
 
   function handlePointerDown(e: ReactPointerEvent<HTMLButtonElement>) {
     if (disabled || e.button !== 0) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const halfWidth = Math.max(1, (rect.width - 6) / 2);
-    const startPct = breached ? 100 : 0;
+    const startPct = effectiveBreached ? 100 : 0;
     dragSessionRef.current = {
       startX: e.clientX,
       startPct,
@@ -128,7 +167,11 @@ export function AntiGoalLiquidSwitch({
       didDrag: false,
       lastPct: startPct,
     };
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {
+      // Ignore pointer capture rejection.
+    }
   }
 
   function handlePointerMove(e: ReactPointerEvent<HTMLButtonElement>) {
@@ -150,12 +193,11 @@ export function AntiGoalLiquidSwitch({
     const session = dragSessionRef.current;
     if (!session) return;
     dragSessionRef.current = null;
-    setDragPct(null);
-    e.currentTarget.releasePointerCapture?.(e.pointerId);
+    safeReleasePointerCapture(e.currentTarget, e.pointerId);
     if (session.didDrag) {
       const nextBreached = session.lastPct >= 50;
-      if (nextBreached !== breached && !disabled) {
-        onToggle(nextBreached);
+      if (nextBreached !== effectiveBreached && !disabled) {
+        triggerToggle(nextBreached);
       }
       if (typeof window !== "undefined") {
         window.setTimeout(() => {
@@ -163,36 +205,48 @@ export function AntiGoalLiquidSwitch({
         }, 0);
       }
     }
+    setDragPct(null);
+  }
+
+  function cancelPointerDrag(e: ReactPointerEvent<HTMLButtonElement>) {
+    const session = dragSessionRef.current;
+    if (!session) return;
+    dragSessionRef.current = null;
+    safeReleasePointerCapture(e.currentTarget, e.pointerId);
+    setDragPct(null);
+    if (session.didDrag && typeof window !== "undefined") {
+      window.setTimeout(() => {
+        suppressNextClickRef.current = false;
+      }, 0);
+    }
   }
 
   return (
     <button
       type="button"
       role="switch"
-      aria-checked={breached}
+      aria-checked={effectiveBreached}
       aria-label={ariaLabel}
       disabled={disabled}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={finishPointerDrag}
-      onPointerCancel={finishPointerDrag}
+      onPointerCancel={cancelPointerDrag}
       onClick={() => {
         if (suppressNextClickRef.current) {
           suppressNextClickRef.current = false;
           return;
         }
-        if (!disabled) {
-          onToggle(!breached);
-        }
+        triggerToggle(!effectiveBreached);
       }}
       onKeyDown={(e) => {
         if (disabled) return;
         if (e.key === "ArrowLeft") {
           e.preventDefault();
-          if (breached) onToggle(false);
+          if (effectiveBreached) triggerToggle(false);
         } else if (e.key === "ArrowRight") {
           e.preventDefault();
-          if (!breached) onToggle(true);
+          if (!effectiveBreached) triggerToggle(true);
         }
       }}
       className={className ? `liquid-switch ${className}` : "liquid-switch"}
@@ -1705,10 +1759,7 @@ export function TodayView({
                       <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
                         <AntiGoalLiquidSwitch
                           breached={ag.breachedToday}
-                          disabled={
-                            logAntiGoalMutation.isPending ||
-                            dailyQuery.isPlaceholderData
-                          }
+                          disabled={dailyQuery.isPlaceholderData}
                           cleanLabel={t.today.antiGoalClean}
                           breachLabel={t.today.antiGoalBreach}
                           ariaLabel={`${t.today.antiGoalSwitchLabel}: ${ag.target}`}

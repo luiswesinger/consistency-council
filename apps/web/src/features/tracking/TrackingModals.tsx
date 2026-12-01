@@ -23,6 +23,7 @@ import { createPortal } from "react-dom";
 import { ConceptInfoButton } from "../../components/ui/ConceptInfoButton.js";
 import { LiquidArrowButton } from "../../components/ui/NavArrow.js";
 import { getHelpGlossary } from "../../lib/help-glossary.js";
+import { useBodyScrollLock } from "../../lib/scroll-lock.js";
 import {
   getHabitCatalog,
   HABIT_CATALOG_CATEGORIES,
@@ -67,13 +68,14 @@ function ModalShell({
 }) {
   const { t } = useTrackingI18n();
   const titleId = useId();
+  useBodyScrollLock(open);
   useEscapeClose(open, onClose);
 
   if (!open) return null;
 
   const modal = (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-[var(--backdrop-bg)] p-3 backdrop-blur-sm sm:p-4"
+      className="modal-overlay z-[100]"
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -83,10 +85,10 @@ function ModalShell({
         aria-label={t.common.close}
         tabIndex={-1}
         onClick={onClose}
-        className="fixed inset-0 cursor-default bg-transparent"
+        className="fixed inset-0 touch-none cursor-default bg-[var(--backdrop-bg)] backdrop-blur-sm"
       />
-      <div className="glass-surface relative z-10 max-h-[90vh] w-full max-w-lg overflow-x-hidden overflow-y-auto rounded-2xl p-4 sm:p-6">
-        <div className="mb-4 flex items-center justify-between gap-3 border-b border-border-subtle pb-3">
+      <div className="glass-surface modal-sheet relative z-10 max-w-lg rounded-2xl">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border-subtle bg-surface-elevated/90 px-4 py-3.5 backdrop-blur-md sm:px-6 sm:py-4">
           <h3
             id={titleId}
             className="min-w-0 flex-1 break-words text-base font-bold text-text"
@@ -102,7 +104,9 @@ function ModalShell({
             ✕
           </button>
         </div>
-        {children}
+        <div className="modal-scroll-body min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain p-4 sm:p-6">
+          {children}
+        </div>
       </div>
     </div>
   );

@@ -178,6 +178,65 @@ a {
   display: none;
 }
 
+.modal-scroll-body {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+/* Unified Mobile-Browser-Safe Modal Overlay & Sheet */
+.modal-overlay {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: var(--modal-vp-top, 0px);
+  height: var(--modal-vp-height, 100svh);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  overscroll-behavior: none;
+  padding-top: max(1rem, env(safe-area-inset-top));
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  padding-left: max(0.75rem, env(safe-area-inset-left));
+  padding-right: max(0.75rem, env(safe-area-inset-right));
+}
+
+@media (max-width: 639px) and (not (display-mode: standalone)) {
+  .modal-overlay {
+    padding-top: max(3rem, calc(env(safe-area-inset-top, 0px) + 1rem));
+    padding-bottom: max(
+      4.5rem,
+      calc(env(safe-area-inset-bottom, 0px) + 2.75rem)
+    );
+  }
+
+  :root[data-modal-keyboard="1"] .modal-overlay {
+    padding-top: max(0.75rem, env(safe-area-inset-top));
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
+}
+
+@media (min-width: 640px) {
+  .modal-overlay {
+    padding: 1.25rem;
+  }
+}
+
+.modal-sheet {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  width: 100%;
+  max-height: 100%;
+}
+
+@media (min-width: 640px) {
+  .modal-sheet {
+    max-height: min(90dvh, 100%);
+  }
+}
+
 @media (max-width: 767px) {
   input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
   select,

@@ -2,6 +2,7 @@ import type { Locale } from "@coherence/contracts";
 import { useEffect, useId } from "react";
 import { createPortal } from "react-dom";
 import { getHelpGlossary } from "../../lib/help-glossary.js";
+import { useBodyScrollLock } from "../../lib/scroll-lock.js";
 
 export interface SystemGuideModalProps {
   open: boolean;
@@ -22,6 +23,8 @@ export function SystemGuideModal({
   const titleId = useId();
   const glossary = getHelpGlossary(locale);
   const { guide } = glossary;
+
+  useBodyScrollLock(open);
 
   useEffect(() => {
     if (!open || typeof window === "undefined") return;
@@ -44,17 +47,17 @@ export function SystemGuideModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      className="fixed inset-0 z-[130] flex items-center justify-center bg-[var(--backdrop-bg)] p-3 backdrop-blur-sm sm:p-5"
+      className="modal-overlay z-[130]"
     >
       <button
         type="button"
         tabIndex={-1}
         aria-label={guide.doneBtn}
         onClick={onClose}
-        className="fixed inset-0 cursor-default bg-transparent"
+        className="fixed inset-0 touch-none cursor-default bg-[var(--backdrop-bg)] backdrop-blur-sm"
       />
 
-      <div className="glass-surface relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border-hover bg-surface/95 shadow-2xl">
+      <div className="glass-surface modal-sheet relative z-10 max-w-2xl rounded-2xl border border-border-hover bg-surface/95 shadow-2xl">
         {/* Sticky Top Header */}
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border-subtle px-4 py-3.5 sm:px-6 sm:py-4">
           <div className="min-w-0">
@@ -81,7 +84,7 @@ export function SystemGuideModal({
         </div>
 
         {/* Scrollable Body */}
-        <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-4 sm:p-6">
+        <div className="modal-scroll-body min-h-0 flex-1 space-y-6 overflow-x-hidden overflow-y-auto overscroll-contain p-4 sm:p-6">
           {/* 5-Layer Vertical Coherence Cascade */}
           <section data-guide-layers="true">
             <h3 className="mb-3 text-xs font-bold tracking-wide text-accent uppercase">

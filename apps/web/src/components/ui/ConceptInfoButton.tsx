@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { useAuthMe } from "../../features/auth/use-auth.js";
 import { getHelpGlossary, type HelpTopicId } from "../../lib/help-glossary.js";
 import { openSystemGuide, useHelpHints } from "../../lib/preferences.js";
+import { useBodyScrollLock } from "../../lib/scroll-lock.js";
 import { NavArrowIcon } from "./NavArrow.js";
 
 export interface ConceptInfoButtonProps {
@@ -36,6 +37,8 @@ export function ConceptInfoButton({
   const btnRef = useRef<HTMLButtonElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const titleId = useId();
+
+  useBodyScrollLock(open && isMobileLayout);
 
   useEffect(() => {
     if (!open || typeof window === "undefined") return;
@@ -117,85 +120,98 @@ export function ConceptInfoButton({
   const glossary = getHelpGlossary(locale);
   const entry = glossary.topics[topic];
 
-  const popoverNode = open ? (
-    <>
-      {isMobileLayout && (
+  const popoverCard = open ? (
+    <div
+      ref={popoverRef}
+      data-concept-popover={topic}
+      role="dialog"
+      aria-labelledby={titleId}
+      style={
+        !isMobileLayout && coords
+          ? { top: `${coords.top}px`, left: `${coords.left}px` }
+          : undefined
+      }
+      className={
+        isMobileLayout
+          ? "glass-surface modal-sheet relative z-10 max-w-sm rounded-2xl border border-border-hover bg-surface/95 p-4 shadow-2xl"
+          : "glass-surface fixed z-[125] w-[304px] max-w-[calc(100vw-24px)] rounded-2xl border border-border-hover bg-surface/95 p-4 shadow-2xl"
+      }
+    >
+      <div className="mb-2.5 flex shrink-0 items-start justify-between gap-2">
+        <h4 id={titleId} className="text-xs font-bold leading-snug text-text">
+          {entry.title}
+        </h4>
         <button
           type="button"
-          tabIndex={-1}
           aria-label={glossary.ui.closeLabel}
           onClick={() => setOpen(false)}
-          className="fixed inset-0 z-[124] cursor-default bg-[var(--backdrop-bg)] backdrop-blur-[2px]"
-        />
-      )}
+          className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border-subtle bg-surface-elevated text-[11px] text-muted transition hover:border-border-hover hover:text-text"
+        >
+          ✕
+        </button>
+      </div>
+
       <div
-        ref={popoverRef}
-        data-concept-popover={topic}
-        role="dialog"
-        aria-labelledby={titleId}
-        style={
-          !isMobileLayout && coords
-            ? { top: `${coords.top}px`, left: `${coords.left}px` }
-            : undefined
-        }
         className={
           isMobileLayout
-            ? "glass-surface fixed inset-x-3 top-1/2 z-[125] mx-auto max-w-sm -translate-y-1/2 rounded-2xl border border-border-hover bg-surface/95 p-4 shadow-2xl"
-            : "glass-surface fixed z-[125] w-[304px] max-w-[calc(100vw-24px)] rounded-2xl border border-border-hover bg-surface/95 p-4 shadow-2xl"
+            ? "modal-scroll-body min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain text-xs leading-relaxed"
+            : "grid gap-2 text-xs leading-relaxed"
         }
       >
-        <div className="mb-2.5 flex items-start justify-between gap-2">
-          <h4 id={titleId} className="text-xs font-bold leading-snug text-text">
-            {entry.title}
-          </h4>
-          <button
-            type="button"
-            aria-label={glossary.ui.closeLabel}
-            onClick={() => setOpen(false)}
-            className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border-subtle bg-surface-elevated text-[11px] text-muted transition hover:border-border-hover hover:text-text"
-          >
-            ✕
-          </button>
+        <div>
+          <span className="font-semibold text-accent">
+            {glossary.ui.whatLabel}:{" "}
+          </span>
+          <span className="text-text">{entry.what}</span>
         </div>
-
-        <div className="grid gap-2 text-xs leading-relaxed">
-          <div>
-            <span className="font-semibold text-accent">
-              {glossary.ui.whatLabel}:{" "}
-            </span>
-            <span className="text-text">{entry.what}</span>
-          </div>
-          <div>
-            <span className="font-semibold text-ok-fg">
-              {glossary.ui.whyLabel}:{" "}
-            </span>
-            <span className="text-muted">{entry.why}</span>
-          </div>
-          <div className="rounded-xl border border-accent/25 bg-accent/10 px-3 py-2 text-[11px] text-text">
-            <span className="font-semibold text-accent">
-              {glossary.ui.exampleLabel}:{" "}
-            </span>
-            <span>{entry.example}</span>
-          </div>
+        <div>
+          <span className="font-semibold text-ok-fg">
+            {glossary.ui.whyLabel}:{" "}
+          </span>
+          <span className="text-muted">{entry.why}</span>
         </div>
-
-        <div className="mt-3 border-t border-border-subtle pt-2.5">
-          <button
-            type="button"
-            data-open-system-guide="true"
-            onClick={() => {
-              setOpen(false);
-              openSystemGuide();
-            }}
-            className="inline-flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2 py-1.5 text-left text-[11px] font-semibold text-accent transition hover:bg-hover-surface"
-          >
-            <span>{glossary.ui.openGuideLink}</span>
-            <NavArrowIcon direction="right" size="sm" />
-          </button>
+        <div className="rounded-xl border border-accent/25 bg-accent/10 px-3 py-2 text-[11px] text-text">
+          <span className="font-semibold text-accent">
+            {glossary.ui.exampleLabel}:{" "}
+          </span>
+          <span>{entry.example}</span>
         </div>
       </div>
-    </>
+
+      <div className="mt-3 shrink-0 border-t border-border-subtle pt-2.5">
+        <button
+          type="button"
+          data-open-system-guide="true"
+          onClick={() => {
+            setOpen(false);
+            openSystemGuide();
+          }}
+          className="inline-flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2 py-1.5 text-left text-[11px] font-semibold text-accent transition hover:bg-hover-surface"
+        >
+          <span>{glossary.ui.openGuideLink}</span>
+          <NavArrowIcon direction="right" size="sm" />
+        </button>
+      </div>
+    </div>
   ) : null;
+
+  const popoverNode =
+    open && popoverCard ? (
+      isMobileLayout ? (
+        <div className="modal-overlay z-[125]">
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label={glossary.ui.closeLabel}
+            onClick={() => setOpen(false)}
+            className="fixed inset-0 touch-none cursor-default bg-[var(--backdrop-bg)] backdrop-blur-[2px]"
+          />
+          {popoverCard}
+        </div>
+      ) : (
+        popoverCard
+      )
+    ) : null;
 
   return (
     <>

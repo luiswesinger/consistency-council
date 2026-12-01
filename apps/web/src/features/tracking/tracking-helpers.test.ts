@@ -1,4 +1,5 @@
 import {
+  type GetDailyResponse,
   type HabitDailyItem,
   type Locale,
   LocaleSchema,
@@ -12,6 +13,7 @@ import {
 } from "@coherence/contracts";
 import { describe, expect, it } from "vitest";
 import {
+  applyOptimisticAntiGoalUpdate,
   applyPrimaryInvariantToSpec,
   areReviewDiagnosticsValid,
   buildDuplicateBlockDraft,
@@ -1261,6 +1263,66 @@ describe("tracking-helpers", () => {
       expect("primary_invariant" in removedSpec.system_state).toBe(false);
       expect(removedSpec.system_state.primary_invariant).toBeUndefined();
       expect(SystemSpecSchema.safeParse(removedSpec).success).toBe(true);
+    });
+
+    it("applyOptimisticAntiGoalUpdate toggles breached state, adjusts breach count, and clears note on clean", () => {
+      const baseDaily: GetDailyResponse = {
+        date: "2026-12-01",
+        weekId: "2026-W49",
+        habits: [],
+        antiGoals: [
+          {
+            id: "ANTI-01",
+            target: "No late phone",
+            rule: "Leave outside bedroom",
+            breachedToday: false,
+            todayNote: "",
+          },
+        ],
+        weeklySummary: {
+          weekId: "2026-W49",
+          startDate: "2026-11-30",
+          endDate: "2026-12-06",
+          averageRatePct: 80,
+          primaryInvariant: null,
+          antiGoalBreaches: 0,
+          habitRates: [],
+        },
+      };
+
+      const breached = applyOptimisticAntiGoalUpdate(baseDaily, {
+        logDate: "2026-12-01",
+        antiGoalId: "ANTI-01",
+        breached: true,
+        note: "Scrolled 10m",
+      });
+      expect(baseDaily.antiGoals[0]?.breachedToday).toBe(false);
+      expect(breached.antiGoals[0]).toMatchObject({
+        breachedToday: true,
+        todayNote: "Scrolled 10m",
+      });
+      expect(breached.weeklySummary.antiGoalBreaches).toBe(1);
+
+      const noteUpdated = applyOptimisticAntiGoalUpdate(breached, {
+        logDate: "2026-12-01",
+        antiGoalId: "ANTI-01",
+        breached: true,
+        note: "Scrolled 20m",
+      });
+      expect(noteUpdated.antiGoals[0]?.todayNote).toBe("Scrolled 20m");
+      expect(noteUpdated.weeklySummary.antiGoalBreaches).toBe(1);
+
+      const cleaned = applyOptimisticAntiGoalUpdate(noteUpdated, {
+        logDate: "2026-12-01",
+        antiGoalId: "ANTI-01",
+        breached: false,
+        note: "",
+      });
+      expect(cleaned.antiGoals[0]).toMatchObject({
+        breachedToday: false,
+        todayNote: "",
+      });
+      expect(cleaned.weeklySummary.antiGoalBreaches).toBe(0);
     });
   });
 });

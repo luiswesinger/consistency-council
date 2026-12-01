@@ -2,6 +2,7 @@ import type { AnalyticsOverview, IsoDate, Locale } from "@coherence/contracts";
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useAdvancedMode } from "../../lib/preferences.js";
+import { useBodyScrollLock } from "../../lib/scroll-lock.js";
 import { useAuthMe } from "../auth/use-auth.js";
 import { buildCurve14dModel, buildDonutSegments } from "./chart-math.js";
 import { getTodayInTimezone } from "./date-utils.js";
@@ -62,14 +63,11 @@ function AnalyticsModalContent({
   const copy = getDashboardCopy(locale);
   const { enabled: effectiveAdvancedMode } = useAdvancedMode(advancedMode);
 
+  useBodyScrollLock(open);
+
   useEffect(() => {
     if (!open) {
       return;
-    }
-    const previousOverflow =
-      typeof document !== "undefined" ? document.body.style.overflow : "";
-    if (typeof document !== "undefined") {
-      document.body.style.overflow = "hidden";
     }
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -78,9 +76,6 @@ function AnalyticsModalContent({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => {
-      if (typeof document !== "undefined") {
-        document.body.style.overflow = previousOverflow;
-      }
       window.removeEventListener("keydown", handleKeyDown);
     };
   }, [open, onClose]);
@@ -98,7 +93,7 @@ function AnalyticsModalContent({
 
   const modal = (
     <div
-      className="fixed inset-0 z-[100] flex items-end justify-center p-2 sm:items-center sm:p-4"
+      className="modal-overlay z-[100]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="analytics-modal-title"
@@ -107,12 +102,12 @@ function AnalyticsModalContent({
         type="button"
         aria-label={copy.analytics.closeLabel}
         onClick={onClose}
-        className="fixed inset-0 cursor-default bg-[var(--backdrop-bg)] backdrop-blur-sm"
+        className="fixed inset-0 touch-none cursor-default bg-[var(--backdrop-bg)] backdrop-blur-sm"
       />
 
       <div
         data-analytics-sheet="true"
-        className="glass-surface relative z-10 flex max-h-[calc(100dvh-1rem)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl sm:max-h-[90dvh] sm:rounded-3xl"
+        className="glass-surface modal-sheet relative z-10 max-w-5xl rounded-2xl sm:rounded-3xl"
       >
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border-subtle bg-surface-elevated/90 px-4 py-3.5 backdrop-blur-md sm:gap-4 sm:px-6 sm:py-4">
           <div className="min-w-0 flex-1">
@@ -139,7 +134,7 @@ function AnalyticsModalContent({
 
         <div
           data-analytics-body="true"
-          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pb-5 pt-0 sm:px-6 sm:pb-6"
+          className="modal-scroll-body min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pb-5 pt-0 sm:px-6 sm:pb-6"
         >
           {isLoading ? (
             <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -473,18 +468,6 @@ function AnalyticsModalContent({
               </section>
             </div>
           )}
-        </div>
-
-        <div className="shrink-0 border-t border-border-subtle bg-surface-elevated/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-md sm:hidden">
-          <button
-            type="button"
-            data-analytics-close="bottom"
-            onClick={onClose}
-            className="flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-subtle bg-bg px-4 py-2.5 text-sm font-semibold text-text transition hover:border-border-hover"
-          >
-            <span aria-hidden="true">✕</span>
-            <span>{copy.analytics.closeLabel}</span>
-          </button>
         </div>
       </div>
     </div>

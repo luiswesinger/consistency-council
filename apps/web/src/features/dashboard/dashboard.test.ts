@@ -380,9 +380,9 @@ describe("Dashboard SSR component smoke tests", () => {
     expect(htmlAdvanced).toContain('data-analytics-sheet="true"');
     expect(htmlAdvanced).toContain('data-analytics-body="true"');
     expect(htmlAdvanced).toContain('data-analytics-close="top"');
-    expect(htmlAdvanced).toContain('data-analytics-close="bottom"');
-    expect(htmlAdvanced).toContain("flex-col overflow-hidden");
-    expect(htmlAdvanced).toContain("100dvh");
+    expect(htmlAdvanced).not.toContain('data-analytics-close="bottom"');
+    expect(htmlAdvanced).toContain("modal-overlay");
+    expect(htmlAdvanced).toContain("modal-sheet");
     expect(htmlAdvanced).toContain("overscroll-contain");
   });
 });

@@ -861,6 +861,10 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
       ),
     );
     expect(mobilePrefsHtml).toContain('data-preferences-open-review="true"');
+    expect(mobilePrefsHtml).toContain("modal-overlay");
+    expect(mobilePrefsHtml).toContain("modal-sheet");
+    expect(mobilePrefsHtml).toContain('data-preferences-footer="true"');
+    expect(mobilePrefsHtml).toContain('form="');
     expect(mobilePrefsHtml).toContain('data-help-hints-toggle="true"');
     expect(mobilePrefsHtml).toContain('data-preferences-open-guide="true"');
     expect(mobilePrefsHtml).toContain(AUTH_I18N.en.preferences.helpHintsLabel);

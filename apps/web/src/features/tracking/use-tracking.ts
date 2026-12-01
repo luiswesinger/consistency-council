@@ -33,6 +33,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { apiRequest } from "../../lib/api-client.js";
+import { applyOptimisticAntiGoalUpdate } from "./tracking-helpers.js";
 
 export const TRACKING_QUERY_KEYS = {
   all: ["tracking"] as const,
@@ -198,7 +199,28 @@ export function useLogAntiGoal() {
         method: "POST",
         body: JSON.stringify(body),
       }),
-    onSuccess: () => {
+    onMutate: async (body) => {
+      const dailyKey = TRACKING_QUERY_KEYS.daily(body.logDate);
+      await queryClient.cancelQueries({ queryKey: dailyKey });
+      const previousDaily =
+        queryClient.getQueryData<GetDailyResponse>(dailyKey);
+      if (previousDaily) {
+        queryClient.setQueryData<GetDailyResponse>(
+          dailyKey,
+          applyOptimisticAntiGoalUpdate(previousDaily, body),
+        );
+      }
+      return { dailyKey, previousDaily };
+    },
+    onError: (_err, _body, context) => {
+      if (context?.previousDaily) {
+        queryClient.setQueryData<GetDailyResponse>(
+          context.dailyKey,
+          context.previousDaily,
+        );
+      }
+    },
+    onSettled: () => {
       invalidateTrackingAndAnalytics(queryClient);
     },
   });

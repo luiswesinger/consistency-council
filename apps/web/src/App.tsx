@@ -804,7 +804,7 @@ export function AuthenticatedShell({
 
 export function AppRoutes() {
   return (
-    <div className="safe-app-shell min-h-screen w-full overflow-x-clip bg-bg text-text">
+    <div className="safe-app-shell min-h-dvh w-full overflow-x-clip bg-bg text-text">
       <Routes>
         <Route element={<RedirectIfAuthenticated />}>
           <Route path="/login" element={<LoginPage />} />

@@ -1352,5 +1352,12 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
       'data-onboarding-more-antigoals="true"',
     );
     expect(onboardingGuideHtml).toContain(`${copy.onboarding.mvePrefix}:`);
+    expect(onboardingGuideHtml).toContain("modal-overlay");
+    expect(onboardingGuideHtml).toContain("modal-sheet");
+    expect(onboardingGuideHtml).toContain('data-onboarding-body="true"');
+    expect(onboardingGuideHtml).toContain("modal-scroll-body");
+    expect(onboardingGuideHtml).toContain("overscroll-contain");
+    expect(onboardingGuideHtml).toContain('data-onboarding-footer="true"');
+    expect(onboardingGuideHtml).toContain("touch-none");
   });
 });
