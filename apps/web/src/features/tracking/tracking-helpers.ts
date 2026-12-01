@@ -1096,6 +1096,10 @@ export function buildOnboardingSpec(input: {
     name: string;
     weeklyTargetDays: number;
     durationMin?: number | undefined;
+    trigger?: string | undefined;
+    action?: string | undefined;
+    mve?: string | undefined;
+    frictionDesign?: string | undefined;
   }>;
   antiGoals: ReadonlyArray<{
     target: string;
@@ -1118,13 +1122,27 @@ export function buildOnboardingSpec(input: {
         Math.min(7, Math.round(h.weeklyTargetDays)),
       ),
       durationMin: Math.max(0, Math.min(480, Math.round(h.durationMin ?? 0))),
+      trigger: (h.trigger ?? "").trim().slice(0, 400),
+      action: (h.action ?? "").trim().slice(0, 400),
+      mve: (h.mve ?? "").trim().slice(0, 300),
+      frictionDesign: (h.frictionDesign ?? "").trim().slice(0, 400),
     }))
     .filter((h) => h.name.length >= 2);
 
   const effectiveHabits =
     validHabits.length > 0
       ? validHabits
-      : [{ name: defaults.fallbackHabit, weeklyTargetDays: 5, durationMin: 0 }];
+      : [
+          {
+            name: defaults.fallbackHabit,
+            weeklyTargetDays: 5,
+            durationMin: 0,
+            trigger: "",
+            action: "",
+            mve: "",
+            frictionDesign: "",
+          },
+        ];
 
   const totalWeeklyTarget = Math.max(
     1,
@@ -1190,12 +1208,12 @@ export function buildOnboardingSpec(input: {
       id: `HAB-${String(idx + 1).padStart(2, "0")}`,
       name: h.name,
       parent_kr: "KR 1.1",
-      trigger: "",
-      action: "",
+      trigger: h.trigger,
+      action: h.action,
       duration_min: h.durationMin,
-      mve: "",
+      mve: h.mve,
       weekly_target_days: h.weeklyTargetDays,
-      friction_design: "",
+      friction_design: h.frictionDesign,
     })),
   };
 }

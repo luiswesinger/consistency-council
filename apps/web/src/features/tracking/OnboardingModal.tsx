@@ -4,12 +4,15 @@ import { createPortal } from "react-dom";
 import { NavArrowIcon } from "../../components/ui/NavArrow.js";
 import { getHelpGlossary } from "../../lib/help-glossary.js";
 import { openSystemGuide } from "../../lib/preferences.js";
-import { buildOnboardingSpec } from "./tracking-helpers.js";
 import {
-  ONBOARDING_ANTIGOAL_PRESETS,
-  ONBOARDING_HABIT_PRESETS,
-  useTrackingI18n,
-} from "./tracking-i18n.js";
+  getHabitCatalog,
+  getHighlightHabits,
+  HABIT_CATALOG_CATEGORIES,
+  type HabitCatalogCategory,
+  type StarterPackTemplate,
+} from "./habit-catalog.js";
+import { buildOnboardingSpec } from "./tracking-helpers.js";
+import { useTrackingI18n } from "./tracking-i18n.js";
 
 export interface OnboardingModalProps {
   open: boolean;
@@ -20,7 +23,18 @@ export interface OnboardingModalProps {
   onSkip: () => void;
 }
 
+interface OnboardingHabitSelection {
+  name: string;
+  weeklyTargetDays: number;
+  durationMin: number;
+  mve: string;
+  trigger: string;
+  action: string;
+  frictionDesign: string;
+}
+
 const TARGET_DAY_OPTIONS = [1, 2, 3, 4, 5, 6, 7] as const;
+const COMPACT_ANTIGOAL_COUNT = 5;
 
 export function OnboardingModal({
   open,
@@ -32,16 +46,26 @@ export function OnboardingModal({
 }: OnboardingModalProps) {
   const { locale, t } = useTrackingI18n();
   const titleId = useId();
-  const habitPresets = ONBOARDING_HABIT_PRESETS[locale];
-  const antiGoalPresets = ONBOARDING_ANTIGOAL_PRESETS[locale];
+  const catalog = getHabitCatalog(locale);
+  const highlightHabits = getHighlightHabits(locale);
+
+  const [activeCategory, setActiveCategory] = useState<
+    "highlights" | HabitCatalogCategory
+  >("highlights");
+  const [activePackId, setActivePackId] = useState<string | null>(null);
+  const [showAllAntiGoals, setShowAllAntiGoals] = useState(false);
 
   const [selectedHabits, setSelectedHabits] = useState<
-    Array<{ name: string; weeklyTargetDays: number; durationMin: number }>
+    OnboardingHabitSelection[]
   >(() =>
-    habitPresets.slice(0, 2).map((p) => ({
+    highlightHabits.slice(0, 2).map((p) => ({
       name: p.name,
       weeklyTargetDays: p.weeklyTargetDays,
       durationMin: p.durationMin,
+      mve: p.mve,
+      trigger: p.trigger,
+      action: p.action,
+      frictionDesign: p.frictionDesign,
     })),
   );
   const [customHabitName, setCustomHabitName] = useState("");
@@ -54,16 +78,55 @@ export function OnboardingModal({
     return null;
   }
 
+  const visibleHabitPresets =
+    activeCategory === "highlights"
+      ? highlightHabits
+      : catalog.habits.filter((h) => h.category === activeCategory);
+
+  const visibleAntiGoals = showAllAntiGoals
+    ? catalog.antiGoals
+    : catalog.antiGoals.slice(0, COMPACT_ANTIGOAL_COUNT);
+
   function isHabitSelected(name: string): boolean {
     const key = name.trim().toLowerCase();
     return selectedHabits.some((h) => h.name.trim().toLowerCase() === key);
+  }
+
+  function applyStarterPack(pack: StarterPackTemplate) {
+    const resolvedHabits = pack.habitIds
+      .map((id) => catalog.habits.find((h) => h.id === id))
+      .filter((h): h is NonNullable<typeof h> => h !== undefined)
+      .map((h) => ({
+        name: h.name,
+        weeklyTargetDays: h.weeklyTargetDays,
+        durationMin: h.durationMin,
+        mve: h.mve,
+        trigger: h.trigger,
+        action: h.action,
+        frictionDesign: h.frictionDesign,
+      }));
+    const resolvedAntiGoals = pack.antiGoalIds
+      .map((id) => catalog.antiGoals.find((ag) => ag.id === id))
+      .filter((ag): ag is NonNullable<typeof ag> => ag !== undefined)
+      .map((ag) => ({ target: ag.target, rule: ag.rule }));
+
+    if (resolvedHabits.length > 0) {
+      setSelectedHabits(resolvedHabits);
+    }
+    setSelectedAntiGoals(resolvedAntiGoals);
+    setActivePackId(pack.id);
   }
 
   function togglePresetHabit(preset: {
     name: string;
     weeklyTargetDays: number;
     durationMin: number;
+    mve: string;
+    trigger: string;
+    action: string;
+    frictionDesign: string;
   }) {
+    setActivePackId(null);
     const key = preset.name.trim().toLowerCase();
     setSelectedHabits((prev) =>
       prev.some((h) => h.name.trim().toLowerCase() === key)
@@ -74,6 +137,10 @@ export function OnboardingModal({
               name: preset.name,
               weeklyTargetDays: preset.weeklyTargetDays,
               durationMin: preset.durationMin,
+              mve: preset.mve,
+              trigger: preset.trigger,
+              action: preset.action,
+              frictionDesign: preset.frictionDesign,
             },
           ],
     );
@@ -82,10 +149,19 @@ export function OnboardingModal({
   function handleAddCustomHabit() {
     const clean = customHabitName.trim();
     if (clean.length < 2) return;
+    setActivePackId(null);
     if (!isHabitSelected(clean)) {
       setSelectedHabits((prev) => [
         ...prev,
-        { name: clean.slice(0, 120), weeklyTargetDays: 5, durationMin: 0 },
+        {
+          name: clean.slice(0, 120),
+          weeklyTargetDays: 5,
+          durationMin: 0,
+          mve: "",
+          trigger: "",
+          action: "",
+          frictionDesign: "",
+        },
       ]);
     }
     setCustomHabitName("");
@@ -99,6 +175,7 @@ export function OnboardingModal({
   }
 
   function togglePresetAntiGoal(preset: { target: string; rule: string }) {
+    setActivePackId(null);
     const key = preset.target.trim().toLowerCase();
     setSelectedAntiGoals((prev) =>
       prev.some((ag) => ag.target.trim().toLowerCase() === key)
@@ -110,6 +187,7 @@ export function OnboardingModal({
   function handleAddCustomAntiGoal() {
     const clean = customAntiGoal.trim();
     if (clean.length < 2) return;
+    setActivePackId(null);
     if (!isAntiGoalSelected(clean)) {
       setSelectedAntiGoals((prev) => [
         ...prev,
@@ -139,7 +217,7 @@ export function OnboardingModal({
       aria-modal="true"
       aria-labelledby={titleId}
     >
-      <div className="glass-surface relative z-10 max-h-[90vh] w-full max-w-xl overflow-x-hidden overflow-y-auto rounded-2xl p-4 sm:p-6">
+      <div className="glass-surface relative z-10 max-h-[90vh] w-full max-w-2xl overflow-x-hidden overflow-y-auto rounded-2xl p-4 sm:p-6">
         <div className="mb-4 flex items-start justify-between gap-3 border-b border-border-subtle pb-3">
           <div className="min-w-0 flex-1">
             <h2 id={titleId} className="text-base font-bold text-text">
@@ -173,18 +251,95 @@ export function OnboardingModal({
             </div>
           )}
 
-          {/* Section 1: Habits */}
-          <div className="grid min-w-0 gap-2.5">
+          {/* Starter Packs */}
+          <div className="grid min-w-0 gap-2">
             <h3 className="text-xs font-semibold text-text">
-              {t.onboarding.habitsStepTitle}
+              {t.onboarding.starterPacksTitle}
             </h3>
+            <div
+              data-onboarding-starter-packs="true"
+              className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+            >
+              {catalog.starterPacks.map((pack) => {
+                const isActive = activePackId === pack.id;
+                return (
+                  <button
+                    key={pack.id}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => applyStarterPack(pack)}
+                    className={`cursor-pointer rounded-xl border p-2.5 text-left transition ${
+                      isActive
+                        ? "border-accent bg-accent/15"
+                        : "border-border-subtle bg-surface-elevated/65 hover:border-border-hover"
+                    }`}
+                  >
+                    <div className="text-xs font-semibold text-text">
+                      {pack.title}
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-muted">
+                      {pack.subtitle}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Section 1: Browse & Select Habits */}
+          <div className="grid min-w-0 gap-2.5 border-t border-border-subtle pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold text-text">
+                {t.onboarding.habitsStepTitle}
+              </h3>
+              <span className="text-[11px] text-muted">
+                {t.onboarding.browseCategoriesTitle}
+              </span>
+            </div>
+
+            {/* Category Tabs */}
+            <div
+              data-onboarding-categories="true"
+              className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-1"
+            >
+              <button
+                type="button"
+                aria-pressed={activeCategory === "highlights"}
+                onClick={() => setActiveCategory("highlights")}
+                className={`shrink-0 cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
+                  activeCategory === "highlights"
+                    ? "border-accent bg-accent/20 text-accent-fg"
+                    : "border-border-subtle bg-surface-elevated text-muted hover:text-text"
+                }`}
+              >
+                {catalog.highlightsLabel}
+              </button>
+              {HABIT_CATALOG_CATEGORIES.map((cat) => {
+                const active = activeCategory === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setActiveCategory(cat)}
+                    className={`shrink-0 cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
+                      active
+                        ? "border-accent bg-accent/20 text-accent-fg"
+                        : "border-border-subtle bg-surface-elevated text-muted hover:text-text"
+                    }`}
+                  >
+                    {catalog.categoryLabels[cat]}
+                  </button>
+                );
+              })}
+            </div>
 
             <div className="flex flex-wrap gap-1.5">
-              {habitPresets.map((preset) => {
+              {visibleHabitPresets.map((preset) => {
                 const selected = isHabitSelected(preset.name);
                 return (
                   <button
-                    key={preset.name}
+                    key={preset.id}
                     type="button"
                     aria-pressed={selected}
                     onClick={() => togglePresetHabit(preset)}
@@ -226,6 +381,24 @@ export function OnboardingModal({
               </button>
             </div>
 
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <span className="text-[11px] font-semibold text-muted">
+                {t.onboarding.selectedHabitsTitle} ({selectedHabits.length})
+              </span>
+              <span className="rounded-md border border-border-subtle bg-surface-elevated px-2 py-0.5 text-[10px] text-muted">
+                {t.onboarding.sweetSpotBadge}
+              </span>
+            </div>
+
+            {selectedHabits.length >= 6 && (
+              <div
+                data-onboarding-sweet-spot-warn="true"
+                className="rounded-xl border border-warn/45 bg-warn/12 px-3 py-2 text-[11px] text-warn-fg"
+              >
+                {t.onboarding.tooManyHabitsWarn}
+              </div>
+            )}
+
             {selectedHabits.length === 0 ? (
               <p className="text-xs text-warn-fg">
                 {t.onboarding.atLeastOneHabitHint}
@@ -237,9 +410,16 @@ export function OnboardingModal({
                     key={h.name}
                     className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-elevated/70 px-2.5 py-1.5 text-xs"
                   >
-                    <span className="min-w-0 flex-1 truncate font-medium text-text">
-                      {h.name}
-                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-medium text-text">
+                        {h.name}
+                      </div>
+                      {h.mve && (
+                        <div className="truncate text-[10px] text-muted">
+                          {t.onboarding.mvePrefix}: {h.mve}
+                        </div>
+                      )}
+                    </div>
                     <div className="flex items-center gap-2">
                       <select
                         aria-label={`${h.name} ${t.onboarding.weeklyDaysShort}`}
@@ -294,11 +474,11 @@ export function OnboardingModal({
             </div>
 
             <div className="flex flex-wrap gap-1.5">
-              {antiGoalPresets.map((preset) => {
+              {visibleAntiGoals.map((preset) => {
                 const selected = isAntiGoalSelected(preset.target);
                 return (
                   <button
-                    key={preset.target}
+                    key={preset.id}
                     type="button"
                     aria-pressed={selected}
                     onClick={() => togglePresetAntiGoal(preset)}
@@ -313,6 +493,18 @@ export function OnboardingModal({
                   </button>
                 );
               })}
+              {catalog.antiGoals.length > COMPACT_ANTIGOAL_COUNT && (
+                <button
+                  type="button"
+                  data-onboarding-more-antigoals="true"
+                  onClick={() => setShowAllAntiGoals((prev) => !prev)}
+                  className="cursor-pointer rounded-xl border border-border-subtle bg-bg/60 px-2.5 py-1.5 text-[11px] font-semibold text-accent transition hover:border-accent/50"
+                >
+                  {showAllAntiGoals
+                    ? t.onboarding.fewerAntiGoalsBtn
+                    : `+${catalog.antiGoals.length - COMPACT_ANTIGOAL_COUNT} ${t.onboarding.moreAntiGoalsBtn}`}
+                </button>
+              )}
             </div>
 
             <div className="flex gap-2">

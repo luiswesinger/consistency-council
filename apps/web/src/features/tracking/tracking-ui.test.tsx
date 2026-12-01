@@ -1251,6 +1251,83 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
       ),
     );
     expect(habitModalConceptHtml).toContain('data-concept-info="habitDesign"');
+    expect(habitModalConceptHtml).toContain(
+      'data-habit-template-picker="true"',
+    );
+
+    const habitEditModalHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(HabitModal, {
+          open: true,
+          mode: "edit",
+          initialHabit: {
+            id: "HAB-99",
+            name: "Read",
+            parent_kr: "KR 1.1",
+            trigger: "",
+            action: "",
+            duration_min: 15,
+            mve: "",
+            weekly_target_days: 5,
+            friction_design: "",
+          },
+          keyResults: [],
+          isSaving: false,
+          errorMessage: null,
+          onClose: () => {},
+          onSave: () => {},
+        }),
+      ),
+    );
+    expect(habitEditModalHtml).not.toContain(
+      'data-habit-template-picker="true"',
+    );
+
+    const antiGoalAddHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(AntiGoalModal, {
+          open: true,
+          mode: "add",
+          initialAntiGoal: {
+            id: "ANTI-99",
+            target: "",
+            rule: "",
+          },
+          isSaving: false,
+          errorMessage: null,
+          onClose: () => {},
+          onSave: () => {},
+        }),
+      ),
+    );
+    expect(antiGoalAddHtml).toContain('data-antigoal-template-picker="true"');
+
+    const antiGoalEditHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(AntiGoalModal, {
+          open: true,
+          mode: "edit",
+          initialAntiGoal: {
+            id: "ANTI-01",
+            target: "No phone",
+            rule: "Charge outside bedroom",
+          },
+          isSaving: false,
+          errorMessage: null,
+          onClose: () => {},
+          onSave: () => {},
+        }),
+      ),
+    );
+    expect(antiGoalEditHtml).not.toContain(
+      'data-antigoal-template-picker="true"',
+    );
 
     const onboardingGuideHtml = renderToStaticMarkup(
       createElement(
@@ -1267,5 +1344,13 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
       ),
     );
     expect(onboardingGuideHtml).toContain('data-onboarding-open-guide="true"');
+    expect(onboardingGuideHtml).toContain(
+      'data-onboarding-starter-packs="true"',
+    );
+    expect(onboardingGuideHtml).toContain('data-onboarding-categories="true"');
+    expect(onboardingGuideHtml).toContain(
+      'data-onboarding-more-antigoals="true"',
+    );
+    expect(onboardingGuideHtml).toContain(`${copy.onboarding.mvePrefix}:`);
   });
 });

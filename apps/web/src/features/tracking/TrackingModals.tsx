@@ -24,6 +24,12 @@ import { ConceptInfoButton } from "../../components/ui/ConceptInfoButton.js";
 import { LiquidArrowButton } from "../../components/ui/NavArrow.js";
 import { getHelpGlossary } from "../../lib/help-glossary.js";
 import {
+  getHabitCatalog,
+  HABIT_CATALOG_CATEGORIES,
+  type HabitCatalogCategory,
+  type HabitTemplate,
+} from "./habit-catalog.js";
+import {
   CAL_END_MIN,
   CAL_START_MIN,
   compareKrId,
@@ -413,6 +419,12 @@ export function HabitModal({
 }: HabitModalProps) {
   const { locale, t } = useTrackingI18n();
   const helpGlossary = getHelpGlossary(locale);
+  const catalog = getHabitCatalog(locale);
+  const [templateCategory, setTemplateCategory] =
+    useState<HabitCatalogCategory>("body");
+  const [appliedTemplateId, setAppliedTemplateId] = useState<string | null>(
+    null,
+  );
   const [name, setName] = useState(initialHabit.name);
   const [parentKr, setParentKr] = useState(initialHabit.parent_kr);
   const [trigger, setTrigger] = useState(initialHabit.trigger);
@@ -436,6 +448,8 @@ export function HabitModal({
 
   useEffect(() => {
     if (open) {
+      setTemplateCategory("body");
+      setAppliedTemplateId(null);
       setName(initialHabit.name);
       setParentKr(initialHabit.parent_kr);
       setTrigger(initialHabit.trigger);
@@ -449,6 +463,22 @@ export function HabitModal({
       setFrictionDesign(initialHabit.friction_design);
     }
   }, [open, initialHabit]);
+
+  function applyHabitTemplate(tpl: HabitTemplate) {
+    setName(tpl.name);
+    setWeeklyTargetDays(tpl.weeklyTargetDays);
+    const hasDur = tpl.durationMin > 0;
+    setTrackDuration(hasDur);
+    if (hasDur) {
+      setDurationMin(tpl.durationMin);
+      setDurationDraft(String(tpl.durationMin));
+    }
+    setMve(tpl.mve);
+    setTrigger(tpl.trigger);
+    setAction(tpl.action);
+    setFrictionDesign(tpl.frictionDesign);
+    setAppliedTemplateId(tpl.id);
+  }
 
   const sortedKrs = useMemo(
     () => [...keyResults].sort((a, b) => compareKrId(a.id, b.id)),
@@ -492,6 +522,77 @@ export function HabitModal({
           <div className="rounded-xl border border-bad/60 bg-bad/15 px-3 py-2 text-xs text-bad-fg">
             {errorMessage}
           </div>
+        )}
+
+        {mode === "add" && (
+          <details
+            data-habit-template-picker="true"
+            className="rounded-xl border border-border-subtle bg-surface-elevated/50 p-3"
+          >
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold text-accent">
+              <span>{t.modals.habitTemplatePickerToggle}</span>
+              <span className="rounded-md border border-border-subtle bg-bg/60 px-2 py-0.5 font-mono text-[10px] text-muted">
+                {catalog.habits.length}
+              </span>
+            </summary>
+
+            <div className="mt-2.5 grid gap-2 border-t border-border-subtle pt-2.5">
+              <div className="no-scrollbar flex items-center gap-1 overflow-x-auto pb-0.5">
+                {HABIT_CATALOG_CATEGORIES.map((cat) => {
+                  const active = templateCategory === cat;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setTemplateCategory(cat)}
+                      className={`shrink-0 cursor-pointer rounded-full border px-2 py-0.5 text-[10px] font-semibold transition ${
+                        active
+                          ? "border-accent bg-accent/20 text-accent-fg"
+                          : "border-border-subtle bg-bg/60 text-muted hover:text-text"
+                      }`}
+                    >
+                      {catalog.categoryLabels[cat]}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                {catalog.habits
+                  .filter((h) => h.category === templateCategory)
+                  .map((tpl) => {
+                    const selected = appliedTemplateId === tpl.id;
+                    return (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => applyHabitTemplate(tpl)}
+                        className={`flex cursor-pointer items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs transition ${
+                          selected
+                            ? "border-accent bg-accent/15 text-text"
+                            : "border-border-subtle bg-surface text-text hover:border-border-hover"
+                        }`}
+                      >
+                        <span className="min-w-0 truncate font-medium">
+                          {tpl.name}
+                        </span>
+                        <span className="shrink-0 font-mono text-[10px] text-muted">
+                          {tpl.weeklyTargetDays}
+                          {t.modals.weeklyDaysUnitShort}
+                        </span>
+                      </button>
+                    );
+                  })}
+              </div>
+
+              {appliedTemplateId && (
+                <p className="text-[11px] text-ok-fg">
+                  {t.modals.templateAppliedHint}
+                </p>
+              )}
+            </div>
+          </details>
         )}
 
         <label className="grid min-w-0 gap-1 text-xs text-muted">
@@ -742,12 +843,17 @@ export function AntiGoalModal({
   onClose,
   onSave,
 }: AntiGoalModalProps) {
-  const { t } = useTrackingI18n();
+  const { locale, t } = useTrackingI18n();
+  const catalog = getHabitCatalog(locale);
+  const [appliedTemplateId, setAppliedTemplateId] = useState<string | null>(
+    null,
+  );
   const [target, setTarget] = useState(initialAntiGoal.target);
   const [rule, setRule] = useState(initialAntiGoal.rule);
 
   useEffect(() => {
     if (open) {
+      setAppliedTemplateId(null);
       setTarget(initialAntiGoal.target);
       setRule(initialAntiGoal.rule);
     }
@@ -775,6 +881,52 @@ export function AntiGoalModal({
           <div className="rounded-xl border border-bad/60 bg-bad/15 px-3 py-2 text-xs text-bad-fg">
             {errorMessage}
           </div>
+        )}
+
+        {mode === "add" && (
+          <details
+            data-antigoal-template-picker="true"
+            className="rounded-xl border border-border-subtle bg-surface-elevated/50 p-3"
+          >
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold text-warn-fg">
+              <span>{t.modals.antiGoalTemplatePickerToggle}</span>
+              <span className="rounded-md border border-border-subtle bg-bg/60 px-2 py-0.5 font-mono text-[10px] text-muted">
+                {catalog.antiGoals.length}
+              </span>
+            </summary>
+
+            <div className="mt-2.5 grid gap-2 border-t border-border-subtle pt-2.5">
+              <div className="flex flex-wrap gap-1.5">
+                {catalog.antiGoals.map((tpl) => {
+                  const selected = appliedTemplateId === tpl.id;
+                  return (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => {
+                        setTarget(tpl.target);
+                        setRule(tpl.rule);
+                        setAppliedTemplateId(tpl.id);
+                      }}
+                      className={`cursor-pointer rounded-lg border px-2.5 py-1 text-left text-[11px] font-medium transition ${
+                        selected
+                          ? "border-warn bg-warn/20 text-warn-fg"
+                          : "border-border-subtle bg-surface text-text hover:border-border-hover"
+                      }`}
+                    >
+                      {tpl.target}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {appliedTemplateId && (
+                <p className="text-[11px] text-ok-fg">
+                  {t.modals.templateAppliedHint}
+                </p>
+              )}
+            </div>
+          </details>
         )}
 
         <label className="grid min-w-0 gap-1 text-xs text-muted">

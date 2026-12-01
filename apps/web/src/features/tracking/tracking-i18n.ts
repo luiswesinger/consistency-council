@@ -302,10 +302,21 @@ export interface TrackingCopy {
     primaryInvariantConfigureBtn: string;
     primaryInvariantEditAria: string;
     primaryInvariantNoHabitsHint: string;
+    habitTemplatePickerToggle: string;
+    antiGoalTemplatePickerToggle: string;
+    templateAppliedHint: string;
   };
   onboarding: {
     title: string;
     subtitle: string;
+    starterPacksTitle: string;
+    browseCategoriesTitle: string;
+    selectedHabitsTitle: string;
+    sweetSpotBadge: string;
+    tooManyHabitsWarn: string;
+    moreAntiGoalsBtn: string;
+    fewerAntiGoalsBtn: string;
+    mvePrefix: string;
     habitsStepTitle: string;
     customHabitPlaceholder: string;
     addCustomBtn: string;
@@ -779,11 +790,24 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       primaryInvariantEditAria: "Primäre Invariante bearbeiten",
       primaryInvariantNoHabitsHint:
         "Lege zuerst mindestens ein Habit an, um eine primäre Invariante zu wählen.",
+      habitTemplatePickerToggle: "Ideen & Vorlagen nutzen",
+      antiGoalTemplatePickerToggle: "Anti-Ziel-Ideen nutzen",
+      templateAppliedHint:
+        "Vorlage übernommen — alle Felder bleiben anpassbar.",
     },
     onboarding: {
       title: "In 30 Sekunden startklar",
       subtitle:
-        "Wähle deine ersten Habits (jederzeit anpassbar) — das System kümmert sich um den Rest.",
+        "Wähle ein Starter-Paket oder mische Habits aus verschiedenen Lebensbereichen — jederzeit anpassbar.",
+      starterPacksTitle: "Schnellstart-Pakete (optional)",
+      browseCategoriesTitle: "Oder stöbere nach Lebensbereich",
+      selectedHabitsTitle: "Deine Auswahl",
+      sweetSpotBadge: "Empfohlen: 2–4 zum Start",
+      tooManyHabitsWarn:
+        "Tipp: Starte lieber mit 2–4 Habits — weitere kannst du jederzeit später ergänzen.",
+      moreAntiGoalsBtn: "Mehr Ideen",
+      fewerAntiGoalsBtn: "Weniger anzeigen",
+      mvePrefix: "MVE",
       habitsStepTitle: "1. Welche Habits möchtest du verfolgen?",
       customHabitPlaceholder: "Eigenes Habit eingeben (z. B. Tagebuch)...",
       addCustomBtn: "Hinzufügen",
@@ -1129,11 +1153,24 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       primaryInvariantEditAria: "Edit primary invariant",
       primaryInvariantNoHabitsHint:
         "Create at least one habit first to configure a primary invariant.",
+      habitTemplatePickerToggle: "Browse ideas & templates",
+      antiGoalTemplatePickerToggle: "Browse anti-goal ideas",
+      templateAppliedHint:
+        "Template applied — feel free to customize any field.",
     },
     onboarding: {
       title: "Ready in 30 seconds",
       subtitle:
-        "Pick the habits you want to track today — you can customize everything later.",
+        "Pick a starter pack or mix habits across life areas — everything stays customizable.",
+      starterPacksTitle: "Quick-start packs (optional)",
+      browseCategoriesTitle: "Or browse by life area",
+      selectedHabitsTitle: "Your selection",
+      sweetSpotBadge: "Recommended: 2–4 to start",
+      tooManyHabitsWarn:
+        "Tip: Starting with 2–4 habits works best — you can always add more later.",
+      moreAntiGoalsBtn: "More ideas",
+      fewerAntiGoalsBtn: "Show fewer",
+      mvePrefix: "MVE",
       habitsStepTitle: "1. Choose your habits",
       customHabitPlaceholder: "Add custom habit (e.g. Journal)...",
       addCustomBtn: "Add",
@@ -1484,11 +1521,24 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       primaryInvariantEditAria: "Editar invariante primaria",
       primaryInvariantNoHabitsHint:
         "Crea primero al menos un hábito para configurar una invariante primaria.",
+      habitTemplatePickerToggle: "Explorar ideas y plantillas",
+      antiGoalTemplatePickerToggle: "Explorar ideas de anti-objetivos",
+      templateAppliedHint:
+        "Plantilla aplicada — puedes editar cualquier campo.",
     },
     onboarding: {
       title: "Listo en 30 segundos",
       subtitle:
-        "Elige los hábitos que quieres seguir hoy — podrás ajustarlos en cualquier momento.",
+        "Elige un pack inicial o combina hábitos de varias áreas — todo es editable después.",
+      starterPacksTitle: "Packs de inicio rápido (opcional)",
+      browseCategoriesTitle: "O explora por área de vida",
+      selectedHabitsTitle: "Tu selección",
+      sweetSpotBadge: "Recomendado: 2–4 al empezar",
+      tooManyHabitsWarn:
+        "Consejo: Mejor empezar con 2–4 hábitos — siempre podrás añadir más después.",
+      moreAntiGoalsBtn: "Más ideas",
+      fewerAntiGoalsBtn: "Ver menos",
+      mvePrefix: "MVE",
       habitsStepTitle: "1. Elige tus hábitos",
       customHabitPlaceholder: "Añadir hábito propio (ej. Diario)...",
       addCustomBtn: "Añadir",

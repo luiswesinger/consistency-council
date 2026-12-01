@@ -1198,6 +1198,31 @@ describe("tracking-helpers", () => {
         expect(specWithAntiGoals.system_state.cycle_id).toBe("2026-Q2");
         expect(specWithAntiGoals.atomic_habits).toHaveLength(1);
         expect(specWithAntiGoals.anti_goals).toHaveLength(2);
+
+        const specWithTemplates = SystemSpecSchema.parse(
+          buildOnboardingSpec({
+            habits: [
+              {
+                name: "Deep Work",
+                weeklyTargetDays: 5,
+                durationMin: 45,
+                mve: "10 min uninterrupted focus",
+                trigger: "After morning coffee",
+                action: "Work 45m without distractions",
+                frictionDesign: "Put phone in another room",
+              },
+            ],
+            antiGoals: [],
+            startDateIso: "2026-12-01",
+            locale,
+          }),
+        );
+        expect(specWithTemplates.atomic_habits[0]).toMatchObject({
+          mve: "10 min uninterrupted focus",
+          trigger: "After morning coffee",
+          action: "Work 45m without distractions",
+          friction_design: "Put phone in another room",
+        });
       }
     });
 
