@@ -13,6 +13,7 @@ import { createPortal } from "react-dom";
 import { Link, useInRouterContext } from "react-router";
 import { NavArrowIcon } from "../../components/ui/NavArrow.js";
 import { ApiClientError } from "../../lib/api-client.js";
+import { parseClampedInt } from "../../lib/number-input.js";
 import { type AuthCopy, useAuthI18n } from "./auth-i18n.js";
 import {
   useAdminInvites,
@@ -130,7 +131,7 @@ export function AdminInvitesPage({
   const [label, setLabel] = useState("");
   const [allowedEmail, setAllowedEmail] = useState("");
   const [role, setRole] = useState<UserRole>("member");
-  const [maxUses, setMaxUses] = useState(1);
+  const [maxUsesInput, setMaxUsesInput] = useState("1");
   const [expiresInHours, setExpiresInHours] = useState<number | null>(null);
 
   // User search & filter
@@ -145,8 +146,9 @@ export function AdminInvitesPage({
   const [maxAccountsInput, setMaxAccountsInput] = useState("");
   const [defaultLocale, setDefaultLocale] = useState<Locale>("en");
   const [defaultTimezone, setDefaultTimezone] = useState("Europe/Berlin");
-  const [sessionTtlDays, setSessionTtlDays] = useState(30);
-  const [defaultUserInviteQuota, setDefaultUserInviteQuota] = useState(2);
+  const [sessionTtlDaysInput, setSessionTtlDaysInput] = useState("30");
+  const [defaultUserInviteQuotaInput, setDefaultUserInviteQuotaInput] =
+    useState("2");
   const [announcementBanner, setAnnouncementBanner] = useState("");
 
   useEffect(() => {
@@ -156,8 +158,8 @@ export function AdminInvitesPage({
     setMaxAccountsInput(s.maxAccounts !== null ? String(s.maxAccounts) : "");
     setDefaultLocale(s.defaultLocale);
     setDefaultTimezone(s.defaultTimezone);
-    setSessionTtlDays(s.sessionTtlDays);
-    setDefaultUserInviteQuota(s.defaultUserInviteQuota);
+    setSessionTtlDaysInput(String(s.sessionTtlDays));
+    setDefaultUserInviteQuotaInput(String(s.defaultUserInviteQuota));
     setAnnouncementBanner(s.announcementBanner ?? "");
   }, [settingsQuery.data?.settings]);
 
@@ -244,6 +246,8 @@ export function AdminInvitesPage({
     e.preventDefault();
     setErrorMsg(null);
     setCreatedInvite(null);
+    const resolvedMaxUses = parseClampedInt(maxUsesInput, 1, 1, 100);
+    setMaxUsesInput(String(resolvedMaxUses));
 
     try {
       const res = await createInvite.mutateAsync({
@@ -252,7 +256,7 @@ export function AdminInvitesPage({
           ? { allowedEmail: allowedEmail.trim().toLowerCase() }
           : {}),
         role,
-        maxUses,
+        maxUses: resolvedMaxUses,
         expiresInHours,
       });
       setCreatedInvite(res);
@@ -272,6 +276,20 @@ export function AdminInvitesPage({
     setErrorMsg(null);
     const trimmedMax = maxAccountsInput.trim();
     const parsedMax = trimmedMax === "" ? null : Number(trimmedMax);
+    const resolvedSessionTtlDays = parseClampedInt(
+      sessionTtlDaysInput,
+      30,
+      1,
+      365,
+    );
+    const resolvedDefaultQuota = parseClampedInt(
+      defaultUserInviteQuotaInput,
+      2,
+      0,
+      100,
+    );
+    setSessionTtlDaysInput(String(resolvedSessionTtlDays));
+    setDefaultUserInviteQuotaInput(String(resolvedDefaultQuota));
 
     try {
       await updateSettings.mutateAsync({
@@ -282,8 +300,8 @@ export function AdminInvitesPage({
             : null,
         defaultLocale,
         defaultTimezone: defaultTimezone.trim(),
-        sessionTtlDays,
-        defaultUserInviteQuota,
+        sessionTtlDays: resolvedSessionTtlDays,
+        defaultUserInviteQuota: resolvedDefaultQuota,
         announcementBanner: announcementBanner.trim() || null,
       });
       showNotice(copy.admin.settingsSaved);
@@ -1154,10 +1172,17 @@ export function AdminInvitesPage({
                 {copy.admin.maxUsesLabel}
                 <input
                   type="number"
+                  inputMode="numeric"
+                  required
                   min={1}
                   max={100}
-                  value={maxUses}
-                  onChange={(e) => setMaxUses(Number(e.target.value) || 1)}
+                  value={maxUsesInput}
+                  onChange={(e) => setMaxUsesInput(e.target.value)}
+                  onBlur={() =>
+                    setMaxUsesInput(
+                      String(parseClampedInt(maxUsesInput, 1, 1, 100)),
+                    )
+                  }
                   className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
                 />
               </label>
@@ -1437,12 +1462,16 @@ export function AdminInvitesPage({
               {copy.admin.settingSessionTtlLabel}
               <input
                 type="number"
+                inputMode="numeric"
                 min={1}
                 max={365}
                 required
-                value={sessionTtlDays}
-                onChange={(e) =>
-                  setSessionTtlDays(Number(e.target.value) || 30)
+                value={sessionTtlDaysInput}
+                onChange={(e) => setSessionTtlDaysInput(e.target.value)}
+                onBlur={() =>
+                  setSessionTtlDaysInput(
+                    String(parseClampedInt(sessionTtlDaysInput, 30, 1, 365)),
+                  )
                 }
                 className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
               />
@@ -1480,18 +1509,19 @@ export function AdminInvitesPage({
               {copy.admin.settingDefaultInviteQuotaLabel}
               <input
                 type="number"
+                inputMode="numeric"
                 min={0}
                 max={100}
                 required
-                value={defaultUserInviteQuota}
-                onChange={(e) => {
-                  const parsed = Number.parseInt(e.target.value, 10);
-                  setDefaultUserInviteQuota(
-                    Number.isFinite(parsed)
-                      ? Math.max(0, Math.min(100, parsed))
-                      : 0,
-                  );
-                }}
+                value={defaultUserInviteQuotaInput}
+                onChange={(e) => setDefaultUserInviteQuotaInput(e.target.value)}
+                onBlur={() =>
+                  setDefaultUserInviteQuotaInput(
+                    String(
+                      parseClampedInt(defaultUserInviteQuotaInput, 2, 0, 100),
+                    ),
+                  )
+                }
                 className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent sm:max-w-xs"
               />
               <span className="text-[11px] text-muted">

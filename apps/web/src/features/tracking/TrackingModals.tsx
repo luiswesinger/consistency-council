@@ -23,6 +23,7 @@ import { createPortal } from "react-dom";
 import { ConceptInfoButton } from "../../components/ui/ConceptInfoButton.js";
 import { LiquidArrowButton } from "../../components/ui/NavArrow.js";
 import { getHelpGlossary } from "../../lib/help-glossary.js";
+import { parseClampedInt } from "../../lib/number-input.js";
 import { useBodyScrollLock } from "../../lib/scroll-lock.js";
 import {
   getHabitCatalog,
@@ -1022,6 +1023,9 @@ export function PrimaryInvariantModal({
   const initial = resolveInitialPrimaryInvariantState(initialInvariant, habits);
   const [habitId, setHabitId] = useState(initial.habitId);
   const [minWeekly, setMinWeekly] = useState(initial.minWeekly);
+  const [minWeeklyDraft, setMinWeeklyDraft] = useState(
+    String(initial.minWeekly),
+  );
   const [label, setLabel] = useState(initial.label);
 
   useEffect(() => {
@@ -1032,6 +1036,7 @@ export function PrimaryInvariantModal({
     );
     setHabitId(reset.habitId);
     setMinWeekly(reset.minWeekly);
+    setMinWeeklyDraft(String(reset.minWeekly));
     setLabel(reset.label);
   }, [open, initialInvariant]);
 
@@ -1064,7 +1069,9 @@ export function PrimaryInvariantModal({
         minWeekly > nextHabit.weekly_target_days &&
         nextHabit.weekly_target_days <= 7
       ) {
-        setMinWeekly(Math.max(1, nextHabit.weekly_target_days));
+        const clamped = Math.max(1, nextHabit.weekly_target_days);
+        setMinWeekly(clamped);
+        setMinWeeklyDraft(String(clamped));
       }
     }
   }
@@ -1072,6 +1079,11 @@ export function PrimaryInvariantModal({
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!selectedHabit) return;
+    const finalMinWeekly = parseClampedInt(minWeeklyDraft, minWeekly, 1, 14);
+    const finalTargetWeekly = Math.max(
+      1,
+      Math.min(14, Math.max(selectedHabit.weekly_target_days, finalMinWeekly)),
+    );
     const resolvedLabel = (label.trim() || selectedHabit.name.trim()).slice(
       0,
       60,
@@ -1079,8 +1091,8 @@ export function PrimaryInvariantModal({
     onSave({
       habit_id: selectedHabit.id,
       label: resolvedLabel,
-      min_weekly: safeMinWeekly,
-      target_weekly: computedTargetWeekly,
+      min_weekly: finalMinWeekly,
+      target_weekly: finalTargetWeekly,
     });
   }
 
@@ -1145,7 +1157,10 @@ export function PrimaryInvariantModal({
                       key={dayCount}
                       type="button"
                       aria-pressed={active}
-                      onClick={() => setMinWeekly(dayCount)}
+                      onClick={() => {
+                        setMinWeekly(dayCount);
+                        setMinWeeklyDraft(String(dayCount));
+                      }}
                       className={`min-h-8 min-w-8 cursor-pointer rounded-lg border px-2 font-mono text-xs font-semibold transition ${
                         active
                           ? "border-accent bg-accent/20 text-accent-fg"
@@ -1158,14 +1173,32 @@ export function PrimaryInvariantModal({
                 })}
                 <input
                   type="number"
+                  inputMode="numeric"
+                  required
                   min={1}
                   max={14}
-                  value={safeMinWeekly}
-                  onChange={(e) =>
-                    setMinWeekly(
-                      Math.max(1, Math.min(14, Number(e.target.value) || 1)),
-                    )
-                  }
+                  value={minWeeklyDraft}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setMinWeeklyDraft(raw);
+                    const trimmed = raw.trim();
+                    if (trimmed !== "") {
+                      const parsed = Number.parseInt(trimmed, 10);
+                      if (Number.isFinite(parsed)) {
+                        setMinWeekly(Math.max(1, Math.min(14, parsed)));
+                      }
+                    }
+                  }}
+                  onBlur={() => {
+                    const next = parseClampedInt(
+                      minWeeklyDraft,
+                      minWeekly,
+                      1,
+                      14,
+                    );
+                    setMinWeekly(next);
+                    setMinWeeklyDraft(String(next));
+                  }}
                   aria-label={t.modals.primaryInvariantMinWeeklyLabel}
                   className="ml-auto w-16 rounded-lg border border-border-subtle bg-surface-elevated px-2.5 py-1.5 text-center font-mono text-xs text-text outline-none focus:border-accent"
                 />
@@ -1254,27 +1287,43 @@ export function KrModal({
   const { t } = useTrackingI18n();
   const [krId, setKrId] = useState(initialKr.id);
   const [title, setTitle] = useState(initialKr.title);
-  const [target90d, setTarget90d] = useState(initialKr.target_90d);
-  const [weeklyTarget, setWeeklyTarget] = useState(initialKr.weekly_target);
+  const [target90dInput, setTarget90dInput] = useState(
+    String(initialKr.target_90d),
+  );
+  const [weeklyTargetInput, setWeeklyTargetInput] = useState(
+    String(initialKr.weekly_target),
+  );
   const [unit, setUnit] = useState(initialKr.unit);
 
   useEffect(() => {
     if (open) {
       setKrId(initialKr.id);
       setTitle(initialKr.title);
-      setTarget90d(initialKr.target_90d);
-      setWeeklyTarget(initialKr.weekly_target);
+      setTarget90dInput(String(initialKr.target_90d));
+      setWeeklyTargetInput(String(initialKr.weekly_target));
       setUnit(initialKr.unit);
     }
   }, [open, initialKr]);
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    const finalTarget90d = parseClampedInt(
+      target90dInput,
+      initialKr.target_90d,
+      1,
+      10000,
+    );
+    const finalWeeklyTarget = parseClampedInt(
+      weeklyTargetInput,
+      initialKr.weekly_target,
+      1,
+      100,
+    );
     onSave({
       id: krId.trim(),
       title: title.trim(),
-      target_90d: Math.max(1, Math.min(10000, Math.round(target90d))),
-      weekly_target: Math.max(1, Math.min(100, Math.round(weeklyTarget))),
+      target_90d: finalTarget90d,
+      weekly_target: finalWeeklyTarget,
       unit: unit.trim(),
     });
   }
@@ -1325,11 +1374,24 @@ export function KrModal({
             {t.modals.krTarget90dLabel}
             <input
               type="number"
+              inputMode="numeric"
               required
               min={1}
               max={10000}
-              value={target90d}
-              onChange={(e) => setTarget90d(Number(e.target.value) || 1)}
+              value={target90dInput}
+              onChange={(e) => setTarget90dInput(e.target.value)}
+              onBlur={() =>
+                setTarget90dInput(
+                  String(
+                    parseClampedInt(
+                      target90dInput,
+                      initialKr.target_90d,
+                      1,
+                      10000,
+                    ),
+                  ),
+                )
+              }
               className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
             />
           </label>
@@ -1338,11 +1400,24 @@ export function KrModal({
             {t.modals.krWeeklyTargetLabel}
             <input
               type="number"
+              inputMode="numeric"
               required
               min={1}
               max={100}
-              value={weeklyTarget}
-              onChange={(e) => setWeeklyTarget(Number(e.target.value) || 1)}
+              value={weeklyTargetInput}
+              onChange={(e) => setWeeklyTargetInput(e.target.value)}
+              onBlur={() =>
+                setWeeklyTargetInput(
+                  String(
+                    parseClampedInt(
+                      weeklyTargetInput,
+                      initialKr.weekly_target,
+                      1,
+                      100,
+                    ),
+                  ),
+                )
+              }
               className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
             />
           </label>
