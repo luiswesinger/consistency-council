@@ -6,6 +6,7 @@ import {
   stringifySpecYaml,
 } from "@coherence/contracts";
 import { type ChangeEvent, useEffect, useMemo, useState } from "react";
+import { ConceptInfoButton } from "../../components/ui/ConceptInfoButton.js";
 import { ApiClientError } from "../../lib/api-client.js";
 import {
   ConfirmDeleteModal,
@@ -436,7 +437,12 @@ export function CoherenceTreeView() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
-          <h2 className="text-base font-bold text-text">{t.coherence.title}</h2>
+          <div className="flex items-center gap-1.5">
+            <h2 className="text-base font-bold text-text">
+              {t.coherence.title}
+            </h2>
+            <ConceptInfoButton topic="verticalCoherence" />
+          </div>
           {specData && (
             <>
               <span className="rounded-md border border-ok/50 bg-ok/15 px-2.5 py-0.5 font-mono text-[11px] font-bold text-ok-fg">
@@ -470,9 +476,12 @@ export function CoherenceTreeView() {
           {/* Layer 1, Layer 2, Anti-Goals */}
           <div className="grid gap-4 lg:grid-cols-3">
             <section className="glass-surface rounded-2xl p-5">
-              <h3 className="mb-3 text-sm font-bold text-accent">
-                {t.coherence.invariantsTitle}
-              </h3>
+              <div className="mb-3 flex items-center gap-1.5">
+                <h3 className="text-sm font-bold text-accent">
+                  {t.coherence.invariantsTitle}
+                </h3>
+                <ConceptInfoButton topic="invariants" />
+              </div>
 
               {(() => {
                 const prim = spec.system_state.primary_invariant;
@@ -545,9 +554,12 @@ export function CoherenceTreeView() {
             </section>
 
             <section className="glass-surface rounded-2xl p-5">
-              <h3 className="mb-3 text-sm font-bold text-purple">
-                {t.coherence.visionTitle}
-              </h3>
+              <div className="mb-3 flex items-center gap-1.5">
+                <h3 className="text-sm font-bold text-purple">
+                  {t.coherence.visionTitle}
+                </h3>
+                <ConceptInfoButton topic="vision" />
+              </div>
               <ul className="grid gap-2.5">
                 {spec.layer_2_vision.map((vis) => (
                   <li
@@ -591,9 +603,12 @@ export function CoherenceTreeView() {
 
           {/* Layer 3 -> 5 Coherence Graph */}
           <section className="glass-surface rounded-2xl p-5">
-            <h3 className="mb-4 text-sm font-bold text-text">
-              {t.coherence.graphTitle}
-            </h3>
+            <div className="mb-4 flex items-center gap-1.5">
+              <h3 className="text-sm font-bold text-text">
+                {t.coherence.graphTitle}
+              </h3>
+              <ConceptInfoButton topic="okrs" />
+            </div>
 
             <div className="grid gap-5">
               {sortedObjectives.map((obj) => {

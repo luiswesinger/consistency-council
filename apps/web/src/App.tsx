@@ -21,6 +21,7 @@ import {
 import { DesktopOnlyNotice } from "./components/ui/DesktopOnlyNotice.js";
 import { IosInstallTip } from "./components/ui/IosInstallTip.js";
 import { NavArrowIcon } from "./components/ui/NavArrow.js";
+import { SystemGuideModal } from "./components/ui/SystemGuideModal.js";
 import { ThemeSwitcher } from "./components/ui/ThemeSwitcher.js";
 import {
   AdminInvitesPage,
@@ -43,7 +44,7 @@ import {
   WeekScheduleView,
 } from "./features/tracking/index.js";
 import { getBaseCopy } from "./lib/i18n.js";
-import { useAdvancedMode } from "./lib/preferences.js";
+import { useAdvancedMode, useSystemGuideTrigger } from "./lib/preferences.js";
 import { createQueryClient } from "./lib/query-client.js";
 import {
   clampNavPillLeft,
@@ -87,7 +88,8 @@ export function AuthenticatedShell({
   initialAdvancedMode?: boolean | undefined;
 }) {
   const { data: user } = useAuthMe();
-  const { enabled: advancedMode } = useAdvancedMode(initialAdvancedMode);
+  const { enabled: advancedMode, setAdvancedMode } =
+    useAdvancedMode(initialAdvancedMode);
   const { data: announcementBanner } = useAnnouncementBanner();
   const [dismissedBanner, setDismissedBanner] = useState<string | null>(null);
   const logout = useLogout();
@@ -97,6 +99,8 @@ export function AuthenticatedShell({
     initialPreferencesOpen,
   );
   const [analyticsOpen, setAnalyticsOpen] = useState(initialAnalyticsOpen);
+  const [systemGuideOpen, setSystemGuideOpen] = useState(false);
+  useSystemGuideTrigger(() => setSystemGuideOpen(true));
   const [systemMenuOpen, setSystemMenuOpen] = useState(initialSystemMenuOpen);
   const systemMenuId = useId();
   const systemMenuWrapRef = useRef<HTMLDivElement | null>(null);
@@ -609,6 +613,17 @@ export function AuthenticatedShell({
             </div>
           )}
 
+          <button
+            type="button"
+            data-header-system-guide="true"
+            aria-label={copy.nav.systemGuide}
+            title={copy.nav.systemGuide}
+            onClick={() => setSystemGuideOpen(true)}
+            className="hidden h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-border-subtle bg-surface font-mono text-xs font-bold text-muted transition hover:border-accent/50 hover:text-accent sm:inline-flex"
+          >
+            ?
+          </button>
+
           <ThemeSwitcher
             variant="cycle"
             preference={themePref}
@@ -771,6 +786,17 @@ export function AuthenticatedShell({
           user?.role === "admin" ? () => navigate("/admin/invites") : undefined
         }
         onOpenReview={isMobile ? () => navigate("/review") : undefined}
+      />
+
+      <SystemGuideModal
+        open={systemGuideOpen}
+        locale={locale}
+        advancedMode={advancedMode}
+        onClose={() => setSystemGuideOpen(false)}
+        onEnableAdvancedMode={() => {
+          setAdvancedMode(true);
+          setSystemGuideOpen(false);
+        }}
       />
     </div>
   );

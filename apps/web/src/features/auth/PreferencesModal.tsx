@@ -21,7 +21,11 @@ import {
 import { createPortal } from "react-dom";
 import { NavArrowIcon } from "../../components/ui/NavArrow.js";
 import { ThemeSwitcher } from "../../components/ui/ThemeSwitcher.js";
-import { useAdvancedMode } from "../../lib/preferences.js";
+import {
+  openSystemGuide,
+  useAdvancedMode,
+  useHelpHints,
+} from "../../lib/preferences.js";
 import { useTheme } from "../../lib/theme.js";
 import { getTodayInTimezone } from "../dashboard/date-utils.js";
 import {
@@ -182,6 +186,7 @@ export function PreferencesModalContent({
   const copy = getAuthCopy(activeLocale);
   const { preference: themePref, setTheme } = useTheme();
   const { enabled: advancedMode, setAdvancedMode } = useAdvancedMode();
+  const { enabled: helpHints, setHelpHints } = useHelpHints();
   const titleId = useId();
   const tzListId = useId();
   const backupFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -618,6 +623,65 @@ export function PreferencesModalContent({
               </button>
             </div>
           </div>
+
+          <div className="grid min-w-0 grid-cols-1 gap-1.5 rounded-xl border border-border-subtle bg-surface-elevated/60 p-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-text">
+                  {copy.preferences.helpHintsLabel}
+                </div>
+                <div className="mt-0.5 text-[11px] text-muted">
+                  {copy.preferences.helpHintsHint}
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={helpHints}
+                aria-label={copy.preferences.helpHintsLabel}
+                data-help-hints-toggle="true"
+                onClick={() => setHelpHints(!helpHints)}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border p-0.5 transition-colors ${
+                  helpHints
+                    ? "border-accent bg-accent/30"
+                    : "border-border-subtle bg-surface-elevated"
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`h-4 w-4 rounded-full transition-transform ${
+                    helpHints
+                      ? "translate-x-5 bg-accent"
+                      : "translate-x-0 bg-muted"
+                  }`}
+                />
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            data-preferences-open-guide="true"
+            onClick={() => {
+              onClose();
+              openSystemGuide();
+            }}
+            className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface-elevated/70 px-3.5 py-2.5 text-left transition hover:border-accent/50"
+          >
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-text">
+                {copy.preferences.openSystemGuide}
+              </div>
+              <div className="mt-0.5 text-[11px] text-muted">
+                {copy.preferences.openSystemGuideHint}
+              </div>
+            </div>
+            <NavArrowIcon
+              direction="right"
+              size="sm"
+              className="shrink-0 text-accent"
+            />
+          </button>
 
           {user.role === "admin" && (onOpenInvites || onOpenAdmin) && (
             <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">

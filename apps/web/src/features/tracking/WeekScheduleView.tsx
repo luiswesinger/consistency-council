@@ -9,6 +9,7 @@ import type {
   WeeklyBlock,
 } from "@coherence/contracts";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ConceptInfoButton } from "../../components/ui/ConceptInfoButton.js";
 import { LiquidArrowButton } from "../../components/ui/NavArrow.js";
 import { ApiClientError } from "../../lib/api-client.js";
 import { useAuthMe } from "../auth/index.js";
@@ -448,8 +449,9 @@ export function WeekScheduleView({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-base font-bold text-text">{t.week.title}</h2>
-            <span className="rounded-md border border-ok/40 bg-ok/12 px-2 py-0.5 text-[11px] font-semibold text-ok-fg">
-              {t.week.statusPlanned}
+            <span className="inline-flex items-center gap-1 rounded-md border border-ok/40 bg-ok/12 px-2 py-0.5 text-[11px] font-semibold text-ok-fg">
+              <span>{t.week.statusPlanned}</span>
+              <ConceptInfoButton topic="orthogonality" />
             </span>
             {scheduledLoad && (
               <span

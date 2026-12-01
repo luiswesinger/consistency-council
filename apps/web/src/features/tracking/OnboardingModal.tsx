@@ -1,6 +1,9 @@
 import type { IsoDate, SystemSpec } from "@coherence/contracts";
 import { type FormEvent, useId, useState } from "react";
 import { createPortal } from "react-dom";
+import { NavArrowIcon } from "../../components/ui/NavArrow.js";
+import { getHelpGlossary } from "../../lib/help-glossary.js";
+import { openSystemGuide } from "../../lib/preferences.js";
 import { buildOnboardingSpec } from "./tracking-helpers.js";
 import {
   ONBOARDING_ANTIGOAL_PRESETS,
@@ -143,6 +146,15 @@ export function OnboardingModal({
               {t.onboarding.title}
             </h2>
             <p className="mt-0.5 text-xs text-muted">{t.onboarding.subtitle}</p>
+            <button
+              type="button"
+              data-onboarding-open-guide="true"
+              onClick={() => openSystemGuide()}
+              className="mt-1.5 inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-accent transition hover:underline"
+            >
+              <span>{getHelpGlossary(locale).ui.openGuideLink}</span>
+              <NavArrowIcon direction="right" size="sm" />
+            </button>
           </div>
           <button
             type="button"

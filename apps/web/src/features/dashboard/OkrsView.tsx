@@ -1,3 +1,4 @@
+import { ConceptInfoButton } from "../../components/ui/ConceptInfoButton.js";
 import { useAuthMe } from "../auth/use-auth.js";
 import {
   buildTrendChartModel,
@@ -76,9 +77,12 @@ export function OkrsView() {
       {/* 90-Day Objectives & Key Results */}
       <section className="glass-surface rounded-2xl p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold text-text">
-            {copy.okrs.sectionTitle}
-          </h2>
+          <div className="flex items-center gap-1.5">
+            <h2 className="text-base font-semibold text-text">
+              {copy.okrs.sectionTitle}
+            </h2>
+            <ConceptInfoButton topic="okrs" locale={locale} />
+          </div>
           {cyclePacing !== null ? (
             <span className="text-xs text-muted">{copy.okrs.pacingLegend}</span>
           ) : null}

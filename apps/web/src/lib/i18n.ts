@@ -25,6 +25,7 @@ export interface BaseCopy {
     analytics: string;
     mobileInvitesBtn: string;
     backToToday: string;
+    systemGuide: string;
   };
   theme: {
     label: string;
@@ -64,6 +65,7 @@ export const BASE_I18N: Record<Locale, BaseCopy> = {
       analytics: "Analytics",
       mobileInvitesBtn: "Einladungslink erstellen",
       backToToday: "Zurück zu Heute",
+      systemGuide: "So funktioniert das System",
     },
     theme: {
       label: "Darstellung",
@@ -104,6 +106,7 @@ export const BASE_I18N: Record<Locale, BaseCopy> = {
       analytics: "Analytics",
       mobileInvitesBtn: "Create invite link",
       backToToday: "Back to Today",
+      systemGuide: "How the system works",
     },
     theme: {
       label: "Appearance",
@@ -144,6 +147,7 @@ export const BASE_I18N: Record<Locale, BaseCopy> = {
       analytics: "Analítica",
       mobileInvitesBtn: "Crear invitación",
       backToToday: "Volver a Hoy",
+      systemGuide: "Cómo funciona el sistema",
     },
     theme: {
       label: "Apariencia",

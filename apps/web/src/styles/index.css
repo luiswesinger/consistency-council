@@ -642,6 +642,54 @@ input[type="range"].modern-slider::-moz-range-thumb {
   cursor: not-allowed;
 }
 
+/* Liquid Glass Concept Info Button (borderless at rest, frosted lens on hover/active/open) */
+.liquid-info-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--color-muted);
+  opacity: 0.82;
+  cursor: pointer;
+  vertical-align: middle;
+  transition:
+    background 0.2s ease,
+    box-shadow 0.22s ease,
+    color 0.18s ease,
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.18s ease;
+}
+
+.liquid-info-btn:hover,
+.liquid-info-btn:focus-visible,
+.liquid-info-btn[aria-expanded="true"] {
+  background: var(--liquid-arrow-hover-bg);
+  backdrop-filter: blur(14px) saturate(1.7);
+  -webkit-backdrop-filter: blur(14px) saturate(1.7);
+  box-shadow: var(--liquid-arrow-shadow);
+  color: var(--color-accent);
+  opacity: 1;
+  transform: scale(1.06);
+  outline: none;
+}
+
+.liquid-info-btn:focus-visible {
+  box-shadow:
+    var(--liquid-arrow-shadow),
+    0 0 0 2px var(--color-accent);
+}
+
+.liquid-info-btn:active {
+  background: var(--liquid-arrow-active-bg);
+  transform: scale(0.92);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .nav-pill,
   .nav-pill.is-dragging,
@@ -654,6 +702,7 @@ input[type="range"].modern-slider::-moz-range-thumb {
   .liquid-switch-thumb,
   .liquid-arrow-btn,
   .liquid-arrow-btn svg,
+  .liquid-info-btn,
   .swipe-next,
   .swipe-prev {
     animation: none;

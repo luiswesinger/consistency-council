@@ -44,6 +44,10 @@ export interface AuthCopy {
     errSaveFailed: string;
     advancedModeLabel: string;
     advancedModeHint: string;
+    helpHintsLabel: string;
+    helpHintsHint: string;
+    openSystemGuide: string;
+    openSystemGuideHint: string;
     backupSectionTitle: string;
     backupExportBtn: string;
     backupExportingBtn: string;
@@ -297,6 +301,12 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       advancedModeLabel: "Erweiterter Modus (Superuser)",
       advancedModeHint:
         "Zeigt System / Plan (Wochenplan, Kohärenzbaum, OKRs), Habit-Details, Patch-Historie und Zusatz-Metriken.",
+      helpHintsLabel: "Erklär-Hinweise anzeigen",
+      helpHintsHint:
+        "Blendet kleine (i)-Hilfen neben Fachbegriffen wie MVE, 70-%-Regel oder Invarianten ein.",
+      openSystemGuide: "So funktioniert das System (60 Sek.)",
+      openSystemGuideHint:
+        "5 Ebenen der Vertikalen Kohärenz, MVE, 70-%-Regel & Superuser-Modus kurz erklärt.",
       backupSectionTitle: "Daten & Backup",
       backupExportBtn: "JSON-Backup exportieren",
       backupExportingBtn: "Exportiere...",
@@ -565,6 +575,12 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       advancedModeLabel: "Advanced Mode (Superuser)",
       advancedModeHint:
         "Shows System / Plan (Week Schedule, Coherence Tree, OKRs), habit codes, patch lifecycle, and extra analytics.",
+      helpHintsLabel: "Show concept explanations",
+      helpHintsHint:
+        "Shows subtle (i) info buttons next to concepts like MVE, 70% Rule, or Invariants.",
+      openSystemGuide: "How the system works (60 sec)",
+      openSystemGuideHint:
+        "5 Layers of Vertical Coherence, MVE, 70% rule & Superuser mode explained simply.",
       backupSectionTitle: "Data & Backup",
       backupExportBtn: "Export JSON backup",
       backupExportingBtn: "Exporting...",
@@ -831,6 +847,12 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       advancedModeLabel: "Modo avanzado (Superusuario)",
       advancedModeHint:
         "Muestra Sistema / Plan (Semana, Coherencia, OKRs), códigos técnicos, historial de parches y métricas extra.",
+      helpHintsLabel: "Mostrar explicaciones de conceptos",
+      helpHintsHint:
+        "Muestra botones discretos (i) junto a conceptos como MVE, regla del 70 % o invariantes.",
+      openSystemGuide: "Cómo funciona el sistema (60 s)",
+      openSystemGuideHint:
+        "5 niveles de coherencia vertical, MVE, regla del 70 % y modo superusuario en resumen.",
       backupSectionTitle: "Datos y Copia de Seguridad",
       backupExportBtn: "Exportar copia JSON",
       backupExportingBtn: "Exportando...",

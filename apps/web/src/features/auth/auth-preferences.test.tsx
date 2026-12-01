@@ -804,6 +804,7 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
         ),
       );
       expect(desktopAdminHtml).not.toContain("fab-analytics");
+      expect(desktopAdminHtml).toContain('data-header-system-guide="true"');
     }
 
     const standaloneInvitesHtml = decodeBasicHtmlEntities(
@@ -860,6 +861,10 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
       ),
     );
     expect(mobilePrefsHtml).toContain('data-preferences-open-review="true"');
+    expect(mobilePrefsHtml).toContain('data-help-hints-toggle="true"');
+    expect(mobilePrefsHtml).toContain('data-preferences-open-guide="true"');
+    expect(mobilePrefsHtml).toContain(AUTH_I18N.en.preferences.helpHintsLabel);
+    expect(mobilePrefsHtml).toContain(AUTH_I18N.en.preferences.openSystemGuide);
     expect(mobilePrefsHtml).toContain(
       AUTH_I18N.en.preferences.openWeeklyReview,
     );
@@ -952,6 +957,7 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
 
     expect(okrsHtml.match(/fab-analytics/g)?.length ?? 0).toBe(1);
     expect(okrsHtml).toContain(BASE_I18N.en.nav.analytics);
+    expect(okrsHtml).toContain('data-concept-info="okrs"');
 
     const analyticsOpenHtml = decodeBasicHtmlEntities(
       renderToStaticMarkup(

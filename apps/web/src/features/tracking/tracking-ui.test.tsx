@@ -1168,5 +1168,104 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
     expect(unconfiguredModalHtml).not.toContain(
       'data-remove-primary-invariant="true"',
     );
+
+    // Curated contextual ConceptInfoButtons & Onboarding Guide trigger
+    expect(todayAdvHtml).toContain('data-concept-info="mve"');
+    expect(todayAdvHtml).toContain('data-concept-info="primaryInvariant"');
+    expect(todayAdvHtml).toContain('data-concept-info="antiGoals"');
+    expect(weekHtml).toContain('data-concept-info="orthogonality"');
+    expect(coherenceHtml).toContain('data-concept-info="verticalCoherence"');
+    expect(coherenceHtml).toContain('data-concept-info="invariants"');
+    expect(coherenceHtml).toContain('data-concept-info="vision"');
+    expect(coherenceHtml).toContain('data-concept-info="okrs"');
+
+    const debugTelemetryForConcepts: GetWeeklyTelemetryResponse = {
+      ...dailyFixture.weeklySummary,
+      averageRatePct: 55,
+      habitRates: dailyFixture.weeklySummary.habitRates.map((hr, idx) =>
+        idx === 0
+          ? {
+              ...hr,
+              completedCount: 1,
+              fullCount: 1,
+              mveCount: 0,
+              targetDays: 5,
+              ratePct: 20,
+              needsDebug: true,
+            }
+          : hr,
+      ),
+    };
+    const debugClient = makeTestQueryClient();
+    debugClient.setQueryData(AUTH_QUERY_KEYS.me, makeUser({ locale: "de" }));
+    debugClient.setQueryData(
+      TRACKING_QUERY_KEYS.weeklyTelemetry("2026-W11"),
+      debugTelemetryForConcepts,
+    );
+    debugClient.setQueryData(TRACKING_QUERY_KEYS.weeklyReviews, []);
+    debugClient.setQueryData(TRACKING_QUERY_KEYS.patches, []);
+
+    const step2ConceptsHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: debugClient },
+        createElement(WeeklyReviewView, { initialStep: 2 }),
+      ),
+    );
+    expect(step2ConceptsHtml).toContain('data-concept-info="systemPatch"');
+    expect(step2ConceptsHtml).toContain('data-concept-info="rule70"');
+
+    const step4ConceptsHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(WeeklyReviewView, { initialStep: 4 }),
+      ),
+    );
+    expect(step4ConceptsHtml).toContain('data-concept-info="patchLifecycle"');
+
+    const habitModalConceptHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(HabitModal, {
+          open: true,
+          mode: "add",
+          initialHabit: {
+            id: "HAB-99",
+            name: "Read",
+            parent_kr: "KR 1.1",
+            trigger: "",
+            action: "",
+            duration_min: 15,
+            mve: "",
+            weekly_target_days: 5,
+            friction_design: "",
+          },
+          keyResults: [],
+          isSaving: false,
+          errorMessage: null,
+          onClose: () => {},
+          onSave: () => {},
+        }),
+      ),
+    );
+    expect(habitModalConceptHtml).toContain('data-concept-info="habitDesign"');
+
+    const onboardingGuideHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(OnboardingModal, {
+          open: true,
+          startDateIso: "2026-11-30",
+          isSaving: false,
+          errorMessage: null,
+          onComplete: () => {},
+          onSkip: () => {},
+        }),
+      ),
+    );
+    expect(onboardingGuideHtml).toContain('data-onboarding-open-guide="true"');
   });
 });

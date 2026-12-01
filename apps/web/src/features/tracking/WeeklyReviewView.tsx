@@ -11,6 +11,7 @@ import {
 } from "@coherence/contracts";
 import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { ConceptInfoButton } from "../../components/ui/ConceptInfoButton.js";
 import { LiquidArrowButton } from "../../components/ui/NavArrow.js";
 import { ApiClientError } from "../../lib/api-client.js";
 import { useAdvancedMode } from "../../lib/preferences.js";
@@ -883,9 +884,12 @@ export function WeeklyReviewView({
             <div className="grid min-w-0 gap-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <h3 className="text-sm font-bold text-warn">
-                    {t.review.diagnosticsTitle}
-                  </h3>
+                  <div className="flex items-center gap-1.5">
+                    <h3 className="text-sm font-bold text-warn">
+                      {t.review.diagnosticsTitle}
+                    </h3>
+                    <ConceptInfoButton topic="rule70" />
+                  </div>
                   <p className="mt-0.5 text-xs text-muted">
                     {t.review.diagnosticsRequiredHint}
                   </p>
@@ -1029,14 +1033,20 @@ export function WeeklyReviewView({
                             </div>
                           </div>
 
-                          <label className="grid min-w-0 gap-1 text-xs text-muted sm:col-span-3">
-                            <span className="flex items-center justify-between gap-2">
-                              <span>{t.review.systemPatchLabel}</span>
+                          <div className="grid min-w-0 gap-1 text-xs text-muted sm:col-span-3">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1">
+                                <label htmlFor={`patch-${hr.habitId}`}>
+                                  {t.review.systemPatchLabel}
+                                </label>
+                                <ConceptInfoButton topic="systemPatch" />
+                              </div>
                               <span className="font-mono text-[10px] text-muted/75 tabular-nums">
                                 {trimmedLen}/500
                               </span>
-                            </span>
+                            </div>
                             <input
+                              id={`patch-${hr.habitId}`}
                               type="text"
                               required
                               minLength={5}
@@ -1061,7 +1071,7 @@ export function WeeklyReviewView({
                                 {t.review.systemPatchMinLen}
                               </span>
                             )}
-                          </label>
+                          </div>
                         </>
                       )}
                     </div>
@@ -1488,30 +1498,33 @@ export function WeeklyReviewView({
 
           {/* Collapsible Patch Lifecycle Table */}
           <section className="glass-surface grid min-w-0 rounded-2xl">
-            <button
-              type="button"
-              data-patch-lifecycle-toggle="true"
-              aria-expanded={patchesOpen}
-              onClick={() => setPatchesOpen((prev) => !prev)}
-              className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl px-4 py-3.5 text-left transition hover:bg-hover-surface sm:px-5"
-            >
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-sm font-bold text-text">
-                  {t.review.patchLogTitle}
-                </h3>
-                <span className="rounded-md border border-border-subtle bg-surface-elevated px-2 py-0.5 font-mono text-[11px] font-semibold text-accent">
-                  {sortedPatches.length}
-                </span>
-              </div>
-              <span
-                aria-hidden="true"
-                className={`text-sm text-muted transition-transform ${
-                  patchesOpen ? "rotate-180" : ""
-                }`}
+            <div className="flex items-center justify-between gap-2 px-4 py-3.5 sm:px-5">
+              <button
+                type="button"
+                data-patch-lifecycle-toggle="true"
+                aria-expanded={patchesOpen}
+                onClick={() => setPatchesOpen((prev) => !prev)}
+                className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 rounded-xl text-left transition hover:text-accent"
               >
-                ▾
-              </span>
-            </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-bold text-text">
+                    {t.review.patchLogTitle}
+                  </h3>
+                  <span className="rounded-md border border-border-subtle bg-surface-elevated px-2 py-0.5 font-mono text-[11px] font-semibold text-accent">
+                    {sortedPatches.length}
+                  </span>
+                </div>
+                <span
+                  aria-hidden="true"
+                  className={`text-sm text-muted transition-transform ${
+                    patchesOpen ? "rotate-180" : ""
+                  }`}
+                >
+                  ▾
+                </span>
+              </button>
+              <ConceptInfoButton topic="patchLifecycle" />
+            </div>
 
             {patchesOpen && (
               <>

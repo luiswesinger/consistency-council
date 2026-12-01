@@ -18,6 +18,7 @@ import {
   useState,
 } from "react";
 import { Link, useInRouterContext } from "react-router";
+import { ConceptInfoButton } from "../../components/ui/ConceptInfoButton.js";
 import { LiquidArrowButton } from "../../components/ui/NavArrow.js";
 import { ApiClientError } from "../../lib/api-client.js";
 import { useAdvancedMode } from "../../lib/preferences.js";
@@ -1472,8 +1473,11 @@ export function TodayView({
         </div>
 
         <div className="glass-surface min-w-0 rounded-2xl p-3.5 sm:p-4">
-          <div className="text-xs font-medium leading-snug text-muted break-words">
-            {t.kpi.weeklyRate} ({summary.weekId})
+          <div className="flex items-center justify-between gap-1.5">
+            <span className="text-xs font-medium leading-snug text-muted break-words">
+              {t.kpi.weeklyRate} ({summary.weekId})
+            </span>
+            <ConceptInfoButton topic="mve" />
           </div>
           <div className="mt-1 flex flex-wrap items-baseline justify-between gap-2">
             <span
@@ -1495,10 +1499,13 @@ export function TodayView({
         {advancedMode && (
           <div className="glass-surface col-span-2 min-w-0 rounded-2xl p-3.5 sm:col-span-1 sm:p-4">
             <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0 text-xs font-medium leading-snug text-muted break-words">
-                {summary.primaryInvariant
-                  ? `${summary.primaryInvariant.label} (${t.kpi.invariantMinPrefix} ${summary.primaryInvariant.minWeekly})`
-                  : t.kpi.primaryInvariant}
+              <div className="flex min-w-0 items-center gap-1 text-xs font-medium leading-snug text-muted">
+                <span className="min-w-0 break-words">
+                  {summary.primaryInvariant
+                    ? `${summary.primaryInvariant.label} (${t.kpi.invariantMinPrefix} ${summary.primaryInvariant.minWeekly})`
+                    : t.kpi.primaryInvariant}
+                </span>
+                <ConceptInfoButton topic="primaryInvariant" />
               </div>
               {spec && (
                 <button
@@ -1645,9 +1652,12 @@ export function TodayView({
         {/* Anti-Goals Card */}
         <section className="glass-surface w-full min-w-0 rounded-2xl p-4 sm:p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-bold text-text">
-              {t.today.antiGoalsTitle}
-            </h3>
+            <div className="flex items-center gap-1.5">
+              <h3 className="text-sm font-bold text-text">
+                {t.today.antiGoalsTitle}
+              </h3>
+              <ConceptInfoButton topic="antiGoals" />
+            </div>
             <button
               type="button"
               onClick={openAddAntiGoalModal}

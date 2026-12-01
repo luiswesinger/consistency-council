@@ -20,7 +20,9 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { ConceptInfoButton } from "../../components/ui/ConceptInfoButton.js";
 import { LiquidArrowButton } from "../../components/ui/NavArrow.js";
+import { getHelpGlossary } from "../../lib/help-glossary.js";
 import {
   CAL_END_MIN,
   CAL_START_MIN,
@@ -409,7 +411,8 @@ export function HabitModal({
   onClose,
   onSave,
 }: HabitModalProps) {
-  const { t } = useTrackingI18n();
+  const { locale, t } = useTrackingI18n();
+  const helpGlossary = getHelpGlossary(locale);
   const [name, setName] = useState(initialHabit.name);
   const [parentKr, setParentKr] = useState(initialHabit.parent_kr);
   const [trigger, setTrigger] = useState(initialHabit.trigger);
@@ -633,6 +636,11 @@ export function HabitModal({
           </summary>
 
           <div className="mt-3 grid min-w-0 gap-3 border-t border-border-subtle pt-3">
+            <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-muted">
+              <span>{helpGlossary.topics.habitDesign.title}</span>
+              <ConceptInfoButton topic="habitDesign" locale={locale} />
+            </div>
+
             <label className="grid min-w-0 gap-1 text-xs text-muted">
               {t.modals.parentKrLabel}
               <select
