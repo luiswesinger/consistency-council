@@ -1,9 +1,13 @@
 import {
   type AuthUser,
+  type InviteItem,
   type Locale,
   LocaleSchema,
   type PrototypeImportPayload,
   type UpdatePreferencesBody,
+  type UserCreateReferralBody,
+  type UserCreateReferralResponse,
+  type UserReferralsResponse,
 } from "@coherence/contracts";
 import {
   type ChangeEvent,
@@ -28,16 +32,95 @@ import {
   useExportBundle,
   useImportBundle,
 } from "../dashboard/use-dashboard.js";
-import { getAuthCopy } from "./auth-i18n.js";
+import { type AuthCopy, getAuthCopy } from "./auth-i18n.js";
 import {
   formatPreferencesApiError,
   getBrowserTimezone,
   getSupportedTimezones,
   normalizeAndValidatePreferences,
 } from "./preferences-helpers.js";
-import { useAuthMe, useUpdatePreferences } from "./use-auth.js";
+import {
+  useAuthMe,
+  useCreateUserReferral,
+  useRequestMoreReferrals,
+  useRevokeUserReferral,
+  useUpdatePreferences,
+  useUserReferrals,
+} from "./use-auth.js";
 
 const LOCALE_OPTIONS: readonly Locale[] = ["en", "de", "es"];
+
+const REFERRAL_EXPIRY_PRESETS = [
+  { hours: 24 as const, key: "referralsExpiry24h" as const },
+  { hours: 168 as const, key: "referralsExpiry7d" as const },
+  { hours: 720 as const, key: "referralsExpiry30d" as const },
+];
+
+async function copyReferralTextSafe(text: string): Promise<boolean> {
+  try {
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall through to iOS-safe textarea copy fallback
+  }
+
+  if (typeof document === "undefined") {
+    return false;
+  }
+
+  const textarea = document.createElement("textarea");
+  textarea.value = text;
+  textarea.setAttribute("readonly", "");
+  textarea.style.position = "fixed";
+  textarea.style.top = "-9999px";
+  textarea.style.left = "-9999px";
+  document.body.appendChild(textarea);
+  try {
+    textarea.focus();
+    textarea.select();
+    textarea.setSelectionRange(0, text.length);
+    return document.execCommand("copy");
+  } catch {
+    return false;
+  } finally {
+    document.body.removeChild(textarea);
+  }
+}
+
+function getReferralItemStatus(
+  inv: InviteItem,
+  prefsCopy: AuthCopy["preferences"],
+  nowIso: string,
+): { label: string; tone: string; canRevoke: boolean } {
+  if (inv.revokedAt !== null) {
+    return {
+      label: prefsCopy.referralsStatusRevoked,
+      tone: "border-bad/40 text-bad-fg",
+      canRevoke: false,
+    };
+  }
+  if (inv.usesCount >= inv.maxUses) {
+    return {
+      label: prefsCopy.referralsStatusUsed,
+      tone: "border-accent/40 text-accent-fg",
+      canRevoke: false,
+    };
+  }
+  if (inv.expiresAt !== null && inv.expiresAt <= nowIso) {
+    return {
+      label: prefsCopy.referralsStatusExpired,
+      tone: "border-warn/40 text-warn-fg",
+      canRevoke: false,
+    };
+  }
+  return {
+    label: prefsCopy.referralsStatusActive,
+    tone: "border-ok/40 text-ok-fg",
+    canRevoke: true,
+  };
+}
 
 export interface PreferencesModalContentProps {
   open: boolean;
@@ -50,6 +133,15 @@ export interface PreferencesModalContentProps {
   onOpenAdmin?: (() => void) | undefined;
   onOpenInvites?: (() => void) | undefined;
   onOpenReview?: (() => void) | undefined;
+  referrals?: UserReferralsResponse | null | undefined;
+  onCreateReferral?:
+    | ((body: UserCreateReferralBody) => Promise<UserCreateReferralResponse>)
+    | undefined;
+  onRevokeReferral?: ((inviteId: string) => Promise<void>) | undefined;
+  onRequestMoreReferrals?: (() => Promise<void>) | undefined;
+  isCreatingReferral?: boolean | undefined;
+  isRevokingReferral?: boolean | undefined;
+  isRequestingMoreReferrals?: boolean | undefined;
   onExportJson?: (() => Promise<void>) | undefined;
   onImportPayload?:
     | ((payload: PrototypeImportPayload) => Promise<{
@@ -73,6 +165,13 @@ export function PreferencesModalContent({
   onOpenAdmin,
   onOpenInvites,
   onOpenReview,
+  referrals,
+  onCreateReferral,
+  onRevokeReferral,
+  onRequestMoreReferrals,
+  isCreatingReferral = false,
+  isRevokingReferral = false,
+  isRequestingMoreReferrals = false,
   onExportJson,
   onImportPayload,
   isExporting = false,
@@ -101,6 +200,16 @@ export function PreferencesModalContent({
     dailyLogsCount: number;
     reviewsCount: number;
   } | null>(null);
+  const [referralLabel, setReferralLabel] = useState("");
+  const [referralExpiresInHours, setReferralExpiresInHours] = useState<
+    24 | 168 | 720
+  >(168);
+  const [createdReferral, setCreatedReferral] =
+    useState<UserCreateReferralResponse | null>(null);
+  const [referralNotice, setReferralNotice] = useState<{
+    kind: "ok" | "err";
+    text: string;
+  } | null>(null);
 
   useEffect(() => {
     if (!open) {
@@ -112,6 +221,10 @@ export function PreferencesModalContent({
     setClientError(null);
     setBackupNotice(null);
     setPendingReplaceImport(null);
+    setReferralLabel("");
+    setReferralExpiresInHours(168);
+    setCreatedReferral(null);
+    setReferralNotice(null);
   }, [open, user.displayName, user.locale, user.timezone]);
 
   useEffect(() => {
@@ -240,6 +353,91 @@ export function PreferencesModalContent({
     }
     await submitBackupImport(parsed.payload);
   }
+
+  const canShareReferral =
+    typeof navigator !== "undefined" && typeof navigator.share === "function";
+
+  async function handleCreateReferral(e: FormEvent) {
+    e.preventDefault();
+    if (!onCreateReferral) return;
+    const trimmed = referralLabel.trim();
+    if (!trimmed) return;
+    setReferralNotice(null);
+    setCreatedReferral(null);
+    try {
+      const res = await onCreateReferral({
+        label: trimmed,
+        expiresInHours: referralExpiresInHours,
+      });
+      setCreatedReferral(res);
+      setReferralLabel("");
+    } catch (err) {
+      setReferralNotice({
+        kind: "err",
+        text:
+          err instanceof Error ? err.message : copy.preferences.errSaveFailed,
+      });
+    }
+  }
+
+  async function handleCopyReferralUrl(url: string) {
+    const ok = await copyReferralTextSafe(url);
+    setReferralNotice({
+      kind: ok ? "ok" : "err",
+      text: ok
+        ? copy.preferences.referralsCopiedMsg
+        : copy.preferences.referralsCopyFailed,
+    });
+  }
+
+  async function handleShareReferralUrl(url: string, label: string) {
+    if (
+      typeof navigator === "undefined" ||
+      typeof navigator.share !== "function"
+    ) {
+      return;
+    }
+    try {
+      await navigator.share({ title: label, url });
+    } catch (err) {
+      if (!(err instanceof Error && err.name === "AbortError")) {
+        await handleCopyReferralUrl(url);
+      }
+    }
+  }
+
+  async function handleRevokeReferral(inviteId: string) {
+    if (!onRevokeReferral) return;
+    setReferralNotice(null);
+    try {
+      await onRevokeReferral(inviteId);
+      setCreatedReferral((prev) =>
+        prev?.invite.id === inviteId ? null : prev,
+      );
+    } catch (err) {
+      setReferralNotice({
+        kind: "err",
+        text:
+          err instanceof Error ? err.message : copy.preferences.errSaveFailed,
+      });
+    }
+  }
+
+  async function handleRequestMoreReferrals() {
+    if (!onRequestMoreReferrals) return;
+    setReferralNotice(null);
+    try {
+      await onRequestMoreReferrals();
+    } catch (err) {
+      setReferralNotice({
+        kind: "err",
+        text:
+          err instanceof Error ? err.message : copy.preferences.errSaveFailed,
+      });
+    }
+  }
+
+  const nowIso = new Date().toISOString();
 
   const modal = (
     <div
@@ -497,6 +695,213 @@ export function PreferencesModalContent({
           </div>
         )}
 
+        {referrals && (
+          <details
+            data-preferences-referrals="true"
+            className="mt-4 rounded-xl border border-border-subtle bg-surface-elevated/55 px-3.5 py-2.5"
+          >
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold text-text">
+              <div className="min-w-0">
+                <span>{copy.preferences.referralsTitle}</span>
+                <div className="text-[11px] font-normal text-muted">
+                  {copy.preferences.referralsHint}
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <span
+                  className={`rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold ${
+                    referrals.remainingCount > 0
+                      ? "border-accent/40 bg-accent/15 text-accent"
+                      : "border-warn/45 bg-warn/15 text-warn-fg"
+                  }`}
+                >
+                  {referrals.remainingCount} / {referrals.quota}{" "}
+                  {copy.preferences.referralsRemainingSuffix}
+                </span>
+                <span aria-hidden="true" className="text-muted">
+                  ▾
+                </span>
+              </div>
+            </summary>
+
+            <div className="mt-3 grid min-w-0 gap-3 border-t border-border-subtle pt-3">
+              {!referrals.registrationEnabled && (
+                <div className="rounded-lg border border-warn/45 bg-warn/12 px-3 py-2 text-xs text-warn-fg">
+                  {copy.preferences.referralsDisabledNote}
+                </div>
+              )}
+
+              {referralNotice && (
+                <div
+                  className={`rounded-lg border px-3 py-2 text-xs ${
+                    referralNotice.kind === "ok"
+                      ? "border-ok/45 bg-ok/12 text-ok-fg"
+                      : "border-bad/50 bg-bad/15 text-bad-fg"
+                  }`}
+                >
+                  {referralNotice.text}
+                </div>
+              )}
+
+              {referrals.remainingCount > 0 &&
+                referrals.registrationEnabled &&
+                onCreateReferral && (
+                  <form
+                    onSubmit={(e) => void handleCreateReferral(e)}
+                    className="grid min-w-0 gap-2"
+                  >
+                    <input
+                      type="text"
+                      required
+                      maxLength={80}
+                      value={referralLabel}
+                      onChange={(e) => setReferralLabel(e.target.value)}
+                      placeholder={copy.preferences.referralsLabelPlaceholder}
+                      className="w-full min-w-0 rounded-lg border border-border-subtle bg-bg px-3 py-2 text-xs text-text outline-none focus:border-accent"
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap gap-1">
+                        {REFERRAL_EXPIRY_PRESETS.map((preset) => {
+                          const selected =
+                            referralExpiresInHours === preset.hours;
+                          return (
+                            <button
+                              key={preset.hours}
+                              type="button"
+                              onClick={() =>
+                                setReferralExpiresInHours(preset.hours)
+                              }
+                              className={`cursor-pointer rounded-lg border px-2 py-1 text-[11px] font-semibold transition ${
+                                selected
+                                  ? "border-accent bg-accent/20 text-accent-fg"
+                                  : "border-border-subtle bg-bg text-muted hover:text-text"
+                              }`}
+                            >
+                              {copy.preferences[preset.key]}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={isCreatingReferral}
+                        className="min-h-9 cursor-pointer rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink transition hover:brightness-110 disabled:opacity-50"
+                      >
+                        {isCreatingReferral
+                          ? copy.preferences.referralsCreatingBtn
+                          : copy.preferences.referralsCreateBtn}
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+              {createdReferral && (
+                <div className="grid gap-2 rounded-lg border border-ok/45 bg-ok/10 p-2.5 text-xs">
+                  <code className="block w-full min-w-0 break-all rounded bg-bg px-2.5 py-1.5 font-mono text-[11px] text-text">
+                    {`${typeof window !== "undefined" ? window.location.origin : ""}${createdReferral.invitePath}`}
+                  </code>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleCopyReferralUrl(
+                          `${typeof window !== "undefined" ? window.location.origin : ""}${createdReferral.invitePath}`,
+                        )
+                      }
+                      className="min-h-9 flex-1 cursor-pointer rounded-lg border border-border-subtle bg-surface-elevated px-2.5 py-1 text-xs font-semibold text-text hover:border-accent"
+                    >
+                      {copy.preferences.referralsCopyBtn}
+                    </button>
+                    {canShareReferral && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handleShareReferralUrl(
+                            `${typeof window !== "undefined" ? window.location.origin : ""}${createdReferral.invitePath}`,
+                            createdReferral.invite.label,
+                          )
+                        }
+                        className="min-h-9 flex-1 cursor-pointer rounded-lg border border-accent/40 bg-accent/15 px-2.5 py-1 text-xs font-semibold text-accent-fg hover:bg-accent/25"
+                      >
+                        {copy.preferences.referralsShareBtn}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {referrals.remainingCount === 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warn/40 bg-warn/10 px-3 py-2 text-xs">
+                  <span className="font-medium text-warn-fg">
+                    {referrals.quotaRequestedAt
+                      ? copy.preferences.referralsRequestPending
+                      : copy.preferences.referralsQuotaExhausted}
+                  </span>
+                  {!referrals.quotaRequestedAt && onRequestMoreReferrals && (
+                    <button
+                      type="button"
+                      data-referrals-request-more="true"
+                      disabled={isRequestingMoreReferrals}
+                      onClick={() => void handleRequestMoreReferrals()}
+                      className="min-h-9 cursor-pointer rounded-lg border border-warn/50 bg-warn/20 px-3 py-1 text-xs font-semibold text-warn-fg hover:bg-warn/30 disabled:opacity-50"
+                    >
+                      {isRequestingMoreReferrals
+                        ? copy.preferences.referralsRequestingMoreBtn
+                        : copy.preferences.referralsRequestMoreBtn}
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {referrals.invites.length > 0 && (
+                <div className="grid gap-1.5">
+                  {referrals.invites.map((inv) => {
+                    const status = getReferralItemStatus(
+                      inv,
+                      copy.preferences,
+                      nowIso,
+                    );
+                    return (
+                      <div
+                        key={inv.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-subtle/80 bg-bg/60 px-2.5 py-2 text-xs"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate font-medium text-text">
+                            {inv.label}
+                          </div>
+                          {inv.expiresAt && (
+                            <div className="font-mono text-[10px] text-muted">
+                              {inv.expiresAt.slice(0, 10)}
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <span
+                            className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${status.tone}`}
+                          >
+                            {status.label}
+                          </span>
+                          {status.canRevoke && onRevokeReferral && (
+                            <button
+                              type="button"
+                              disabled={isRevokingReferral}
+                              onClick={() => void handleRevokeReferral(inv.id)}
+                              className="cursor-pointer rounded border border-bad/40 px-2 py-0.5 text-[10px] font-semibold text-bad-fg hover:bg-bad/15 disabled:opacity-50"
+                            >
+                              {copy.preferences.referralsRevokeBtn}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </details>
+        )}
+
         {(onExportJson || onImportPayload) && (
           <section
             data-preferences-backup="true"
@@ -611,6 +1016,12 @@ export interface PreferencesModalProps {
   onOpenAdmin?: (() => void) | undefined;
   onOpenInvites?: (() => void) | undefined;
   onOpenReview?: (() => void) | undefined;
+  referrals?: UserReferralsResponse | null | undefined;
+  onCreateReferral?:
+    | ((body: UserCreateReferralBody) => Promise<UserCreateReferralResponse>)
+    | undefined;
+  onRevokeReferral?: ((inviteId: string) => Promise<void>) | undefined;
+  onRequestMoreReferrals?: (() => Promise<void>) | undefined;
 }
 
 function ConnectedPreferencesModal({
@@ -632,6 +1043,11 @@ function ConnectedPreferencesModal({
   const updatePreferences = useUpdatePreferences();
   const exportMutation = useExportBundle();
   const importMutation = useImportBundle();
+  const referralsEnabled = Boolean(open && user && user.role !== "admin");
+  const referralsQuery = useUserReferrals(referralsEnabled);
+  const createReferralMutation = useCreateUserReferral();
+  const revokeReferralMutation = useRevokeUserReferral();
+  const requestMoreMutation = useRequestMoreReferrals();
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -698,6 +1114,31 @@ function ConnectedPreferencesModal({
       onOpenAdmin={onOpenAdmin}
       onOpenInvites={onOpenInvites}
       onOpenReview={onOpenReview}
+      referrals={
+        activeUser.role !== "admin" ? (referralsQuery.data ?? null) : undefined
+      }
+      onCreateReferral={
+        activeUser.role !== "admin"
+          ? (body) => createReferralMutation.mutateAsync(body)
+          : undefined
+      }
+      onRevokeReferral={
+        activeUser.role !== "admin"
+          ? async (inviteId) => {
+              await revokeReferralMutation.mutateAsync(inviteId);
+            }
+          : undefined
+      }
+      onRequestMoreReferrals={
+        activeUser.role !== "admin"
+          ? async () => {
+              await requestMoreMutation.mutateAsync();
+            }
+          : undefined
+      }
+      isCreatingReferral={createReferralMutation.isPending}
+      isRevokingReferral={revokeReferralMutation.isPending}
+      isRequestingMoreReferrals={requestMoreMutation.isPending}
       onExportJson={handleExportJson}
       onImportPayload={handleImportPayload}
       isExporting={exportMutation.isPending}
@@ -727,6 +1168,10 @@ export function PreferencesModal(props: PreferencesModalProps) {
         onOpenAdmin={props.onOpenAdmin}
         onOpenInvites={props.onOpenInvites}
         onOpenReview={props.onOpenReview}
+        referrals={props.referrals}
+        onCreateReferral={props.onCreateReferral}
+        onRevokeReferral={props.onRevokeReferral}
+        onRequestMoreReferrals={props.onRequestMoreReferrals}
       />
     );
   }

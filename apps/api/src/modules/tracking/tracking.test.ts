@@ -1463,7 +1463,7 @@ describe("Tracking HTTP routes, domain rules, and multi-tenant isolation", () =>
         (h) => h.id === "HAB-01",
       );
       expect(hab1Yesterday?.todayStatus).toBe("MISSED");
-      expect(hab1Yesterday?.todayNote).toBe("auto-missed");
+      expect(hab1Yesterday?.todayNote).toBe("");
       expect(hab1Yesterday?.todayIsAutoMissed).toBe(true);
       expect(hab1Yesterday?.todayDurationMin).toBeNull();
 
@@ -2320,6 +2320,21 @@ describe("Tracking HTTP routes, domain rules, and multi-tenant isolation", () =>
           }),
         });
         expect(legacyRes.status).toBe(200);
+
+        const importedAutoMissed = db
+          .select()
+          .from(dailyLogs)
+          .where(
+            and(
+              eq(dailyLogs.userId, aliceId),
+              eq(dailyLogs.logDate, "2026-03-08"),
+              eq(dailyLogs.habitId, "HAB-01"),
+            ),
+          )
+          .get();
+        expect(importedAutoMissed?.status).toBe("MISSED");
+        expect(importedAutoMissed?.isAutoMissed).toBe(true);
+        expect(importedAutoMissed?.note).toBe("");
 
         await app.request(TRACKING_ROUTES.dailyLog, {
           method: "POST",

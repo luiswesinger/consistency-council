@@ -23,8 +23,13 @@ import type {
   LogoutResponse,
   RegisterBody,
   RegisterResponse,
+  RequestMoreInvitesResponse,
   UpdatePreferencesBody,
   UpdatePreferencesResponse,
+  UserCreateReferralBody,
+  UserCreateReferralResponse,
+  UserReferralsResponse,
+  UserRevokeReferralResponse,
 } from "@coherence/contracts";
 import { AUTH_ROUTES } from "@coherence/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -34,6 +39,7 @@ import { invalidateNonAuthQueries } from "./preferences-helpers.js";
 export const AUTH_QUERY_KEYS = {
   me: ["auth", "me"] as const,
   announcement: ["auth", "announcement"] as const,
+  referrals: ["auth", "referrals"] as const,
   invites: ["auth", "admin", "invites"] as const,
   users: ["auth", "admin", "users"] as const,
   overview: ["auth", "admin", "overview"] as const,
@@ -228,6 +234,9 @@ export function useUpdateAdminUser() {
       void queryClient.invalidateQueries({
         queryKey: AUTH_QUERY_KEYS.overview,
       });
+      void queryClient.invalidateQueries({
+        queryKey: AUTH_QUERY_KEYS.referrals,
+      });
     },
   });
 }
@@ -243,6 +252,9 @@ export function useDeleteAdminUser() {
       void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEYS.users });
       void queryClient.invalidateQueries({
         queryKey: AUTH_QUERY_KEYS.overview,
+      });
+      void queryClient.invalidateQueries({
+        queryKey: AUTH_QUERY_KEYS.referrals,
       });
     },
   });
@@ -315,6 +327,9 @@ export function useUpdateAdminSettings() {
       void queryClient.invalidateQueries({
         queryKey: AUTH_QUERY_KEYS.overview,
       });
+      void queryClient.invalidateQueries({
+        queryKey: AUTH_QUERY_KEYS.referrals,
+      });
     },
   });
 }
@@ -326,5 +341,71 @@ export function useCreatePasswordReset() {
         AUTH_ROUTES.adminCreatePasswordReset(userId),
         { method: "POST" },
       ),
+  });
+}
+
+export function useUserReferrals(enabled = true) {
+  return useQuery<UserReferralsResponse>({
+    queryKey: AUTH_QUERY_KEYS.referrals,
+    queryFn: () => apiRequest<UserReferralsResponse>(AUTH_ROUTES.referrals),
+    enabled,
+  });
+}
+
+export function useCreateUserReferral() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: UserCreateReferralBody) =>
+      apiRequest<UserCreateReferralResponse>(AUTH_ROUTES.referrals, {
+        method: "POST",
+        body: JSON.stringify(body),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: AUTH_QUERY_KEYS.referrals,
+      });
+      void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEYS.invites });
+      void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEYS.users });
+      void queryClient.invalidateQueries({
+        queryKey: AUTH_QUERY_KEYS.overview,
+      });
+    },
+  });
+}
+
+export function useRevokeUserReferral() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (inviteId: string) =>
+      apiRequest<UserRevokeReferralResponse>(
+        AUTH_ROUTES.revokeReferral(inviteId),
+        { method: "DELETE" },
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: AUTH_QUERY_KEYS.referrals,
+      });
+      void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEYS.invites });
+      void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEYS.users });
+      void queryClient.invalidateQueries({
+        queryKey: AUTH_QUERY_KEYS.overview,
+      });
+    },
+  });
+}
+
+export function useRequestMoreReferrals() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      apiRequest<RequestMoreInvitesResponse>(AUTH_ROUTES.requestMoreReferrals, {
+        method: "POST",
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: AUTH_QUERY_KEYS.referrals,
+      });
+      void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEYS.users });
+    },
   });
 }

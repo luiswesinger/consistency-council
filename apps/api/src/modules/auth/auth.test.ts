@@ -3,9 +3,12 @@ import {
   type AdminCreatePasswordResetResponse,
   type AdminListInvitesResponse,
   type AdminListUsersResponse,
+  type AdminSystemSettingsResponse,
   type AuthMeResponse,
   type CheckInviteResponse,
   SystemSpecSchema,
+  type UserCreateReferralResponse,
+  type UserReferralsResponse,
 } from "@coherence/contracts";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
@@ -838,6 +841,363 @@ describe("Auth sessions, invites, password resets & access control", () => {
         deleted: true,
         userId: ninaUser?.id,
       });
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  it("enforces per-user referral quotas (default 2), atomic single-use invites, IDOR protections, request-more approvals, and rate limits", async () => {
+    const env = loadEnv({
+      NODE_ENV: "test",
+      DATABASE_PATH: ":memory:",
+      APP_ORIGIN: "http://localhost:5173",
+      COOKIE_SECURE: "false",
+    });
+    const { sqlite, db } = createDbClient(env.DATABASE_PATH);
+    runMigrations(db);
+    const repo = new DrizzleAuthRepository(db);
+    const adminUser = await repo.createBootstrapAdmin({
+      id: generateEntityId(),
+      username: "adminref",
+      email: "adminref@example.com",
+      displayName: "Admin Ref",
+      passwordHash: await hashPassword("admin-strong-password-2026"),
+      role: "admin",
+      timezone: "Europe/Berlin",
+      locale: "de",
+    });
+    const app = createApp({
+      db,
+      sqlite,
+      env,
+    });
+
+    try {
+      // Unauthenticated requests are rejected
+      expect((await app.request("/api/auth/referrals")).status).toBe(401);
+      expect(
+        (
+          await app.request("/api/auth/referrals", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ label: "Test" }),
+          })
+        ).status,
+      ).toBe(401);
+      expect(
+        (
+          await app.request("/api/auth/referrals/inv-1", {
+            method: "DELETE",
+          })
+        ).status,
+      ).toBe(401);
+      expect(
+        (
+          await app.request("/api/auth/referrals/request-more", {
+            method: "POST",
+          })
+        ).status,
+      ).toBe(401);
+
+      const adminLogin = await app.request("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: adminUser.username,
+          password: "admin-strong-password-2026",
+        }),
+      });
+      const adminCookie = extractSessionCookie(adminLogin);
+
+      // Invite & register member Alice (inherits defaultUserInviteQuota = 2)
+      const adminInvRes = await app.request("/api/admin/invites", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: adminCookie,
+        },
+        body: JSON.stringify({
+          label: "Alice Seed",
+          role: "member",
+          maxUses: 1,
+        }),
+      });
+      const adminInv = (await adminInvRes.json()) as AdminCreateInviteResponse;
+      const regAlice = await app.request("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          inviteCode: adminInv.inviteCode,
+          username: "alice",
+          displayName: "Alice",
+          password: "alice-super-secret-password",
+        }),
+      });
+      expect(regAlice.status).toBe(201);
+      const aliceCookie = extractSessionCookie(regAlice);
+
+      const initialRefsRes = await app.request("/api/auth/referrals", {
+        headers: { Cookie: aliceCookie },
+      });
+      expect(initialRefsRes.status).toBe(200);
+      const initialRefs =
+        (await initialRefsRes.json()) as UserReferralsResponse;
+      expect(initialRefs).toMatchObject({
+        quota: 2,
+        usedCount: 0,
+        remainingCount: 2,
+        unlimited: false,
+        quotaRequestedAt: null,
+        registrationEnabled: true,
+        invites: [],
+      });
+
+      // Request-more fails while quota still has free slots
+      const prematureReq = await app.request(
+        "/api/auth/referrals/request-more",
+        {
+          method: "POST",
+          headers: { Cookie: aliceCookie },
+        },
+      );
+      expect(prematureReq.status).toBe(400);
+
+      // Alice creates 2 referrals (role/maxUses strictly forced to member + 1 even if caller tampers body)
+      const ref1Res = await app.request("/api/auth/referrals", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: aliceCookie,
+        },
+        body: JSON.stringify({
+          label: "Friend 1",
+          role: "admin",
+          maxUses: 99,
+        }),
+      });
+      expect(ref1Res.status).toBe(201);
+      const ref1 = (await ref1Res.json()) as UserCreateReferralResponse;
+      expect(ref1.invite.role).toBe("member");
+      expect(ref1.invite.maxUses).toBe(1);
+
+      const ref2Res = await app.request("/api/auth/referrals", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: aliceCookie,
+        },
+        body: JSON.stringify({ label: "Friend 2" }),
+      });
+      expect(ref2Res.status).toBe(201);
+      const ref2 = (await ref2Res.json()) as UserCreateReferralResponse;
+
+      // 3rd creation is blocked (quota 2 exhausted)
+      const ref3Res = await app.request("/api/auth/referrals", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: aliceCookie,
+        },
+        body: JSON.stringify({ label: "Friend 3" }),
+      });
+      expect(ref3Res.status).toBe(403);
+
+      // Revoking unused ref2 refunds slot and allows replacement ref2b
+      const revokeUnused = await app.request(
+        `/api/auth/referrals/${ref2.invite.id}`,
+        { method: "DELETE", headers: { Cookie: aliceCookie } },
+      );
+      expect(revokeUnused.status).toBe(200);
+
+      const ref2bRes = await app.request("/api/auth/referrals", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: aliceCookie,
+        },
+        body: JSON.stringify({ label: "Friend 2B" }),
+      });
+      expect(ref2bRes.status).toBe(201);
+      const ref2b = (await ref2bRes.json()) as UserCreateReferralResponse;
+
+      // Bob registers using Alice's ref1; used ref1 cannot be revoked and stays counted
+      const regBob = await app.request("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          inviteCode: ref1.inviteCode,
+          username: "bob",
+          displayName: "Bob",
+          password: "bob-super-secret-password",
+        }),
+      });
+      expect(regBob.status).toBe(201);
+      const bobCookie = extractSessionCookie(regBob);
+
+      const revokeUsed = await app.request(
+        `/api/auth/referrals/${ref1.invite.id}`,
+        { method: "DELETE", headers: { Cookie: aliceCookie } },
+      );
+      expect(revokeUsed.status).toBe(404);
+
+      // Cross-user IDOR: Bob cannot revoke Alice's unused ref2b
+      const idorRevoke = await app.request(
+        `/api/auth/referrals/${ref2b.invite.id}`,
+        { method: "DELETE", headers: { Cookie: bobCookie } },
+      );
+      expect(idorRevoke.status).toBe(404);
+
+      // Alice requests more links while exhausted
+      const requestMoreRes = await app.request(
+        "/api/auth/referrals/request-more",
+        { method: "POST", headers: { Cookie: aliceCookie } },
+      );
+      expect(requestMoreRes.status).toBe(200);
+
+      const usersBeforeApprove = (await (
+        await app.request("/api/admin/users", {
+          headers: { Cookie: adminCookie },
+        })
+      ).json()) as AdminListUsersResponse;
+      const aliceSummary = usersBeforeApprove.users.find(
+        (u) => u.username === "alice",
+      );
+      expect(aliceSummary?.inviteQuota).toBe(2);
+      expect(aliceSummary?.invitesUsedCount).toBe(2);
+      expect(aliceSummary?.inviteQuotaRequestedAt).not.toBeNull();
+
+      // Admin raises Alice's quota to 4 -> automatically clears quota request
+      const raiseRes = await app.request(
+        `/api/admin/users/${aliceSummary?.id ?? ""}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: adminCookie,
+          },
+          body: JSON.stringify({ inviteQuota: 4 }),
+        },
+      );
+      expect(raiseRes.status).toBe(200);
+
+      const aliceAfterApprove = (await (
+        await app.request("/api/auth/referrals", {
+          headers: { Cookie: aliceCookie },
+        })
+      ).json()) as UserReferralsResponse;
+      expect(aliceAfterApprove.quota).toBe(4);
+      expect(aliceAfterApprove.remainingCount).toBe(2);
+      expect(aliceAfterApprove.quotaRequestedAt).toBeNull();
+
+      // Admin lowers Bob's quota to 0 -> Bob cannot create invites
+      const bobSummary = usersBeforeApprove.users.find(
+        (u) => u.username === "bob",
+      );
+      await app.request(`/api/admin/users/${bobSummary?.id ?? ""}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: adminCookie,
+        },
+        body: JSON.stringify({ inviteQuota: 0 }),
+      });
+      const bobBlocked = await app.request("/api/auth/referrals", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: bobCookie,
+        },
+        body: JSON.stringify({ label: "Blocked" }),
+      });
+      expect(bobBlocked.status).toBe(403);
+
+      // Admin sets global defaultUserInviteQuota = 1 -> new user Clara inherits quota 1
+      const patchSettingsRes = await app.request("/api/admin/settings", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: adminCookie,
+        },
+        body: JSON.stringify({ defaultUserInviteQuota: 1 }),
+      });
+      expect(patchSettingsRes.status).toBe(200);
+      const patchedSettings =
+        (await patchSettingsRes.json()) as AdminSystemSettingsResponse;
+      expect(patchedSettings.settings.defaultUserInviteQuota).toBe(1);
+
+      const claraReg = await app.request("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          inviteCode: ref2b.inviteCode,
+          username: "clara",
+          displayName: "Clara",
+          password: "clara-super-secret-password",
+        }),
+      });
+      expect(claraReg.status).toBe(201);
+      const claraCookie = extractSessionCookie(claraReg);
+      const claraRefs = (await (
+        await app.request("/api/auth/referrals", {
+          headers: { Cookie: claraCookie },
+        })
+      ).json()) as UserReferralsResponse;
+      expect(claraRefs.quota).toBe(1);
+
+      // Disabling registration blocks referral creation
+      await app.request("/api/admin/settings", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: adminCookie,
+        },
+        body: JSON.stringify({ registrationEnabled: false }),
+      });
+      const pausedCreate = await app.request("/api/auth/referrals", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: aliceCookie,
+        },
+        body: JSON.stringify({ label: "While paused" }),
+      });
+      expect(pausedCreate.status).toBe(403);
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  it("rate-limits /api/auth/referrals creation with 429 RATE_LIMITED", async () => {
+    const { app, sqlite, adminUser, adminPassword, loginAs } =
+      await setupAuthTestApp();
+
+    try {
+      const { cookie: adminCookie } = await loginAs(
+        adminUser.username,
+        adminPassword,
+      );
+
+      let hitRateLimit = false;
+      for (let i = 1; i <= 18; i += 1) {
+        const res = await app.request("/api/auth/referrals", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Cookie: adminCookie,
+          },
+          body: JSON.stringify({ label: `RL ${i}` }),
+        });
+        if (res.status === 429) {
+          hitRateLimit = true;
+          const errBody = (await res.json()) as {
+            error: { code: string };
+          };
+          expect(errBody.error.code).toBe("RATE_LIMITED");
+          break;
+        }
+        expect(res.status).toBe(201);
+      }
+      expect(hitRateLimit).toBe(true);
     } finally {
       sqlite.close();
     }

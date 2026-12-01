@@ -145,6 +145,7 @@ export function AdminInvitesPage({
   const [defaultLocale, setDefaultLocale] = useState<Locale>("en");
   const [defaultTimezone, setDefaultTimezone] = useState("Europe/Berlin");
   const [sessionTtlDays, setSessionTtlDays] = useState(30);
+  const [defaultUserInviteQuota, setDefaultUserInviteQuota] = useState(2);
   const [announcementBanner, setAnnouncementBanner] = useState("");
 
   useEffect(() => {
@@ -155,6 +156,7 @@ export function AdminInvitesPage({
     setDefaultLocale(s.defaultLocale);
     setDefaultTimezone(s.defaultTimezone);
     setSessionTtlDays(s.sessionTtlDays);
+    setDefaultUserInviteQuota(s.defaultUserInviteQuota);
     setAnnouncementBanner(s.announcementBanner ?? "");
   }, [settingsQuery.data?.settings]);
 
@@ -280,6 +282,7 @@ export function AdminInvitesPage({
         defaultLocale,
         defaultTimezone: defaultTimezone.trim(),
         sessionTtlDays,
+        defaultUserInviteQuota,
         announcementBanner: announcementBanner.trim() || null,
       });
       showNotice(copy.admin.settingsSaved);
@@ -362,6 +365,101 @@ export function AdminInvitesPage({
         },
       });
     }
+  }
+
+  function renderUserQuotaControls(u: AdminUserSummary) {
+    if (u.role === "admin") {
+      return (
+        <span
+          data-admin-user-quota="true"
+          className="inline-flex rounded-md border border-accent/40 bg-accent/12 px-2 py-0.5 font-mono text-[11px] text-accent"
+        >
+          {copy.admin.quotaUnlimitedBadge}
+        </span>
+      );
+    }
+
+    return (
+      <div
+        data-admin-user-quota="true"
+        className="flex flex-wrap items-center gap-1.5"
+      >
+        <div className="inline-flex items-center gap-1 rounded-lg border border-border-subtle bg-bg/70 px-1.5 py-0.5">
+          <button
+            type="button"
+            aria-label={`${copy.admin.quotaDecreaseAria} @${u.username}`}
+            disabled={updateAdminUser.isPending || u.inviteQuota <= 0}
+            onClick={() =>
+              updateAdminUser.mutate({
+                userId: u.id,
+                body: { inviteQuota: Math.max(0, u.inviteQuota - 1) },
+              })
+            }
+            className="flex h-6 w-6 cursor-pointer items-center justify-center rounded border border-border-subtle bg-surface-elevated font-mono text-xs font-bold text-text hover:border-accent disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            −
+          </button>
+          <span className="min-w-[3.25rem] text-center font-mono text-xs text-text">
+            {u.invitesUsedCount} / {u.inviteQuota}
+          </span>
+          <button
+            type="button"
+            aria-label={`${copy.admin.quotaIncreaseAria} @${u.username}`}
+            disabled={updateAdminUser.isPending || u.inviteQuota >= 100}
+            onClick={() =>
+              updateAdminUser.mutate({
+                userId: u.id,
+                body: { inviteQuota: Math.min(100, u.inviteQuota + 1) },
+              })
+            }
+            className="flex h-6 w-6 cursor-pointer items-center justify-center rounded border border-border-subtle bg-surface-elevated font-mono text-xs font-bold text-text hover:border-accent disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            +
+          </button>
+        </div>
+
+        {u.inviteQuotaRequestedAt !== null && (
+          <div
+            data-admin-quota-request="true"
+            className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-warn/50 bg-warn/15 px-1.5 py-0.5"
+          >
+            <span className="text-[10px] font-semibold text-warn-fg">
+              {copy.admin.quotaRequestedBadge}
+            </span>
+            <button
+              type="button"
+              disabled={updateAdminUser.isPending}
+              onClick={() =>
+                updateAdminUser.mutate({
+                  userId: u.id,
+                  body: {
+                    inviteQuota: Math.min(100, u.inviteQuota + 2),
+                    clearInviteQuotaRequest: true,
+                  },
+                })
+              }
+              className="cursor-pointer rounded bg-warn/25 px-1.5 py-0.5 font-mono text-[10px] font-bold text-warn-fg hover:bg-warn/35 disabled:opacity-50"
+            >
+              {copy.admin.quotaApprovePlusTwo}
+            </button>
+            <button
+              type="button"
+              aria-label={`${copy.admin.quotaDismissRequestAria} @${u.username}`}
+              disabled={updateAdminUser.isPending}
+              onClick={() =>
+                updateAdminUser.mutate({
+                  userId: u.id,
+                  body: { clearInviteQuotaRequest: true },
+                })
+              }
+              className="cursor-pointer rounded px-1 text-[10px] text-muted hover:text-text"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+      </div>
+    );
   }
 
   const invites = invitesQuery.data?.invites ?? [];
@@ -798,6 +896,13 @@ export function AdminInvitesPage({
                     )}
                   </div>
 
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-muted">
+                      {copy.admin.colInviteQuota}
+                    </span>
+                    {renderUserQuotaControls(u)}
+                  </div>
+
                   <div className="grid grid-cols-2 gap-2 border-t border-border-subtle/70 pt-2.5">
                     <button
                       type="button"
@@ -861,6 +966,7 @@ export function AdminInvitesPage({
                   <th className="py-2 pr-3">{copy.admin.colUsername}</th>
                   <th className="py-2 pr-3">{copy.admin.colRole}</th>
                   <th className="py-2 pr-3">{copy.admin.colStatus}</th>
+                  <th className="py-2 pr-3">{copy.admin.colInviteQuota}</th>
                   <th className="py-2 pr-3">{copy.admin.colSessions}</th>
                   <th className="py-2 pr-3">{copy.admin.colLastSeen}</th>
                   <th className="py-2 text-right">{copy.admin.colActions}</th>
@@ -915,6 +1021,9 @@ export function AdminInvitesPage({
                             ? copy.admin.statusUserActive
                             : copy.admin.statusUserDisabled}
                         </span>
+                      </td>
+                      <td className="py-2.5 pr-3">
+                        {renderUserQuotaControls(u)}
                       </td>
                       <td className="py-2.5 pr-3 font-mono text-xs text-text">
                         {u.activeSessionsCount}
@@ -1364,6 +1473,29 @@ export function AdminInvitesPage({
                 placeholder="Europe/Berlin"
                 className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 font-mono text-sm text-text outline-none focus:border-accent"
               />
+            </label>
+
+            <label className="grid min-w-0 gap-1 text-xs text-muted sm:col-span-2">
+              {copy.admin.settingDefaultInviteQuotaLabel}
+              <input
+                type="number"
+                min={0}
+                max={100}
+                required
+                value={defaultUserInviteQuota}
+                onChange={(e) => {
+                  const parsed = Number.parseInt(e.target.value, 10);
+                  setDefaultUserInviteQuota(
+                    Number.isFinite(parsed)
+                      ? Math.max(0, Math.min(100, parsed))
+                      : 0,
+                  );
+                }}
+                className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent sm:max-w-xs"
+              />
+              <span className="text-[11px] text-muted">
+                {copy.admin.settingDefaultInviteQuotaHint}
+              </span>
             </label>
 
             <label className="grid min-w-0 gap-1 text-xs text-muted sm:col-span-2">

@@ -56,6 +56,29 @@ export interface AuthCopy {
     backupConfirmBtn: string;
     backupCancelBtn: string;
     backupError: string;
+    referralsTitle: string;
+    referralsHint: string;
+    referralsRemainingSuffix: string;
+    referralsDisabledNote: string;
+    referralsLabelPlaceholder: string;
+    referralsCreateBtn: string;
+    referralsCreatingBtn: string;
+    referralsCopyBtn: string;
+    referralsShareBtn: string;
+    referralsCopiedMsg: string;
+    referralsCopyFailed: string;
+    referralsRevokeBtn: string;
+    referralsStatusActive: string;
+    referralsStatusUsed: string;
+    referralsStatusExpired: string;
+    referralsStatusRevoked: string;
+    referralsQuotaExhausted: string;
+    referralsRequestMoreBtn: string;
+    referralsRequestingMoreBtn: string;
+    referralsRequestPending: string;
+    referralsExpiry24h: string;
+    referralsExpiry7d: string;
+    referralsExpiry30d: string;
   };
   login: {
     title: string;
@@ -180,7 +203,14 @@ export interface AuthCopy {
     colRole: string;
     colSessions: string;
     colLastSeen: string;
+    colInviteQuota: string;
     colActions: string;
+    quotaUnlimitedBadge: string;
+    quotaDecreaseAria: string;
+    quotaIncreaseAria: string;
+    quotaRequestedBadge: string;
+    quotaApprovePlusTwo: string;
+    quotaDismissRequestAria: string;
     statusUserActive: string;
     statusUserDisabled: string;
     createResetBtn: string;
@@ -201,6 +231,8 @@ export interface AuthCopy {
     settingDefaultLocaleLabel: string;
     settingDefaultTimezoneLabel: string;
     settingSessionTtlLabel: string;
+    settingDefaultInviteQuotaLabel: string;
+    settingDefaultInviteQuotaHint: string;
     settingBannerLabel: string;
     settingBannerPlaceholder: string;
     settingsSaved: string;
@@ -278,6 +310,29 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       backupConfirmBtn: "Ersetzen & importieren",
       backupCancelBtn: "Abbrechen",
       backupError: "Backup-Aktion fehlgeschlagen.",
+      referralsTitle: "Freunde einladen",
+      referralsHint: "Einmal-Links für Mitglieder (Standard: 2)",
+      referralsRemainingSuffix: "verfügbar",
+      referralsDisabledNote: "Registrierungen sind aktuell vom Admin pausiert.",
+      referralsLabelPlaceholder: "Name / Notiz (z. B. Lukas)",
+      referralsCreateBtn: "Link erstellen",
+      referralsCreatingBtn: "Erstelle...",
+      referralsCopyBtn: "Kopieren",
+      referralsShareBtn: "Teilen",
+      referralsCopiedMsg: "Einladungslink kopiert.",
+      referralsCopyFailed: "Kopieren fehlgeschlagen — bitte manuell markieren.",
+      referralsRevokeBtn: "Widerrufen",
+      referralsStatusActive: "Aktiv",
+      referralsStatusUsed: "Eingelöst",
+      referralsStatusExpired: "Abgelaufen",
+      referralsStatusRevoked: "Widerrufen",
+      referralsQuotaExhausted: "Kontingent ausgeschöpft",
+      referralsRequestMoreBtn: "Mehr Links anfragen",
+      referralsRequestingMoreBtn: "Anfrage senden...",
+      referralsRequestPending: "Anfrage beim Admin offen",
+      referralsExpiry24h: "24h",
+      referralsExpiry7d: "7T",
+      referralsExpiry30d: "30T",
     },
     login: {
       title: "Anmelden",
@@ -413,7 +468,14 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       colRole: "Rolle",
       colSessions: "Sessions",
       colLastSeen: "Zuletzt aktiv",
+      colInviteQuota: "Referral-Kontingent",
       colActions: "Aktionen",
+      quotaUnlimitedBadge: "∞ Admin",
+      quotaDecreaseAria: "Kontingent verringern",
+      quotaIncreaseAria: "Kontingent erhöhen",
+      quotaRequestedBadge: "Mehr angefragt",
+      quotaApprovePlusTwo: "+2 freigeben",
+      quotaDismissRequestAria: "Anfrage schließen",
       statusUserActive: "Aktiv",
       statusUserDisabled: "Deaktiviert",
       createResetBtn: "Reset-Link",
@@ -437,6 +499,9 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       settingDefaultLocaleLabel: "Standard-Sprache neuer Accounts",
       settingDefaultTimezoneLabel: "Standard-Zeitzone (IANA)",
       settingSessionTtlLabel: "Session-Laufzeit (Tage)",
+      settingDefaultInviteQuotaLabel: "Standard-Referral-Links pro neuem User",
+      settingDefaultInviteQuotaHint:
+        "0 deaktiviert Self-Service-Referrals für neue Accounts (Standard: 2).",
       settingBannerLabel: "System-Hinweisbanner (optional)",
       settingBannerPlaceholder:
         "z. B. Wartung am Sonntag um 03:00 Uhr (leer = kein Banner)",
@@ -513,6 +578,30 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       backupConfirmBtn: "Replace & Import",
       backupCancelBtn: "Cancel",
       backupError: "Backup operation failed.",
+      referralsTitle: "Invite friends",
+      referralsHint: "Single-use member links (default: 2)",
+      referralsRemainingSuffix: "available",
+      referralsDisabledNote:
+        "Registrations are currently paused by an administrator.",
+      referralsLabelPlaceholder: "Name / Note (e.g. Alex)",
+      referralsCreateBtn: "Create link",
+      referralsCreatingBtn: "Creating...",
+      referralsCopyBtn: "Copy",
+      referralsShareBtn: "Share",
+      referralsCopiedMsg: "Invite link copied.",
+      referralsCopyFailed: "Copy failed — please select manually.",
+      referralsRevokeBtn: "Revoke",
+      referralsStatusActive: "Active",
+      referralsStatusUsed: "Used",
+      referralsStatusExpired: "Expired",
+      referralsStatusRevoked: "Revoked",
+      referralsQuotaExhausted: "Invite limit reached",
+      referralsRequestMoreBtn: "Request more links",
+      referralsRequestingMoreBtn: "Requesting...",
+      referralsRequestPending: "Request pending admin approval",
+      referralsExpiry24h: "24h",
+      referralsExpiry7d: "7d",
+      referralsExpiry30d: "30d",
     },
     login: {
       title: "Sign In",
@@ -647,7 +736,14 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       colRole: "Role",
       colSessions: "Sessions",
       colLastSeen: "Last active",
+      colInviteQuota: "Invite quota",
       colActions: "Actions",
+      quotaUnlimitedBadge: "∞ Admin",
+      quotaDecreaseAria: "Decrease invite quota",
+      quotaIncreaseAria: "Increase invite quota",
+      quotaRequestedBadge: "Requested more",
+      quotaApprovePlusTwo: "+2 approve",
+      quotaDismissRequestAria: "Dismiss request",
       statusUserActive: "Active",
       statusUserDisabled: "Disabled",
       createResetBtn: "Reset link",
@@ -671,6 +767,9 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       settingDefaultLocaleLabel: "Default language for new accounts",
       settingDefaultTimezoneLabel: "Default timezone (IANA)",
       settingSessionTtlLabel: "Session lifetime (days)",
+      settingDefaultInviteQuotaLabel: "Default referral links per new user",
+      settingDefaultInviteQuotaHint:
+        "Set to 0 to disable self-service referrals for new accounts (default: 2).",
       settingBannerLabel: "System announcement banner (optional)",
       settingBannerPlaceholder:
         "e.g. Scheduled maintenance on Sunday 03:00 UTC (empty = hidden)",
@@ -745,6 +844,30 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       backupConfirmBtn: "Reemplazar e importar",
       backupCancelBtn: "Cancelar",
       backupError: "La operación de copia falló.",
+      referralsTitle: "Invitar amigos",
+      referralsHint: "Enlaces de un solo uso para miembros (predet.: 2)",
+      referralsRemainingSuffix: "disponibles",
+      referralsDisabledNote:
+        "Los registros están pausados temporalmente por el administrador.",
+      referralsLabelPlaceholder: "Nombre / Nota (p. ej. Alex)",
+      referralsCreateBtn: "Crear enlace",
+      referralsCreatingBtn: "Creando...",
+      referralsCopyBtn: "Copiar",
+      referralsShareBtn: "Compartir",
+      referralsCopiedMsg: "Enlace de invitación copiado.",
+      referralsCopyFailed: "Error al copiar — selecciona manualmente.",
+      referralsRevokeBtn: "Revocar",
+      referralsStatusActive: "Activa",
+      referralsStatusUsed: "Usada",
+      referralsStatusExpired: "Caducada",
+      referralsStatusRevoked: "Revocada",
+      referralsQuotaExhausted: "Límite alcanzado",
+      referralsRequestMoreBtn: "Solicitar más enlaces",
+      referralsRequestingMoreBtn: "Solicitando...",
+      referralsRequestPending: "Solicitud pendiente de aprobación",
+      referralsExpiry24h: "24h",
+      referralsExpiry7d: "7d",
+      referralsExpiry30d: "30d",
     },
     login: {
       title: "Iniciar sesión",
@@ -880,7 +1003,14 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       colRole: "Rol",
       colSessions: "Sesiones",
       colLastSeen: "Última actividad",
+      colInviteQuota: "Cuota de enlaces",
       colActions: "Acciones",
+      quotaUnlimitedBadge: "∞ Admin",
+      quotaDecreaseAria: "Reducir cuota",
+      quotaIncreaseAria: "Aumentar cuota",
+      quotaRequestedBadge: "Solicitó más",
+      quotaApprovePlusTwo: "+2 aprobar",
+      quotaDismissRequestAria: "Descartar solicitud",
       statusUserActive: "Activa",
       statusUserDisabled: "Desactivada",
       createResetBtn: "Enlace reset",
@@ -904,6 +1034,9 @@ export const AUTH_I18N: Record<Locale, AuthCopy> = {
       settingDefaultLocaleLabel: "Idioma predeterminado",
       settingDefaultTimezoneLabel: "Zona horaria predeterminada (IANA)",
       settingSessionTtlLabel: "Duración de sesión (días)",
+      settingDefaultInviteQuotaLabel: "Enlaces de invitación por defecto",
+      settingDefaultInviteQuotaHint:
+        "Usa 0 para desactivar invitaciones de usuarios nuevos (predet.: 2).",
       settingBannerLabel: "Aviso del sistema (opcional)",
       settingBannerPlaceholder:
         "p. ej. Mantenimiento el domingo a las 03:00 (vacío = oculto)",

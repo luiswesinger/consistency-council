@@ -15,6 +15,13 @@
       "when": 1795643458222,
       "tag": "0001_wide_kylun",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796124327635,
+      "tag": "0002_fearless_pet_avengers",
+      "breakpoints": true
     }
   ]
 }

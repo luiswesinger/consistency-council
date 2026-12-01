@@ -128,10 +128,23 @@ export type ConfirmPasswordResetRequest = z.infer<
   typeof ConfirmPasswordResetRequestSchema
 >;
 
-export const AdminUpdateUserRequestSchema = z.object({
-  isActive: z.boolean(),
-  role: UserRoleSchema.optional(),
-});
+export const AdminUpdateUserRequestSchema = z
+  .object({
+    isActive: z.boolean().optional(),
+    role: UserRoleSchema.optional(),
+    inviteQuota: z.number().int().min(0).max(100).optional(),
+    clearInviteQuotaRequest: z.boolean().optional(),
+  })
+  .refine(
+    (v) =>
+      v.isActive !== undefined ||
+      v.role !== undefined ||
+      v.inviteQuota !== undefined ||
+      v.clearInviteQuotaRequest !== undefined,
+    {
+      message: "At least one user field must be provided.",
+    },
+  );
 export type AdminUpdateUserRequest = z.infer<
   typeof AdminUpdateUserRequestSchema
 >;
@@ -139,6 +152,9 @@ export type AdminUpdateUserRequest = z.infer<
 export const AdminUserSummarySchema = AuthUserSchema.extend({
   activeSessionsCount: z.number().int().min(0),
   lastSeenAt: z.string().nullable(),
+  inviteQuota: z.number().int().min(0).max(100),
+  invitesUsedCount: z.number().int().min(0),
+  inviteQuotaRequestedAt: z.string().nullable(),
 });
 export type AdminUserSummary = z.infer<typeof AdminUserSummarySchema>;
 
@@ -148,6 +164,7 @@ export const SystemSettingsSchema = z.object({
   defaultLocale: LocaleSchema,
   defaultTimezone: z.string().min(2).max(64),
   sessionTtlDays: z.number().int().min(1).max(365),
+  defaultUserInviteQuota: z.number().int().min(0).max(100),
   announcementBanner: z.string().max(280).nullable(),
   updatedAt: z.string(),
 });
@@ -159,10 +176,44 @@ export const UpdateSystemSettingsRequestSchema = z.object({
   defaultLocale: LocaleSchema.optional(),
   defaultTimezone: z.string().trim().min(2).max(64).optional(),
   sessionTtlDays: z.number().int().min(1).max(365).optional(),
+  defaultUserInviteQuota: z.number().int().min(0).max(100).optional(),
   announcementBanner: z.string().trim().max(280).nullable().optional(),
 });
 export type UpdateSystemSettingsRequest = z.infer<
   typeof UpdateSystemSettingsRequestSchema
+>;
+
+export const CreateUserReferralRequestSchema = z.object({
+  label: z.string().trim().min(1).max(80),
+  allowedEmail: z.email().trim().toLowerCase().optional(),
+  expiresInHours: z
+    .number()
+    .int()
+    .min(1)
+    .max(24 * 30)
+    .default(24 * 7),
+});
+export type CreateUserReferralRequest = z.infer<
+  typeof CreateUserReferralRequestSchema
+>;
+
+export const UserReferralsSnapshotSchema = z.object({
+  quota: z.number().int().min(0).max(100),
+  usedCount: z.number().int().min(0),
+  remainingCount: z.number().int().min(0),
+  unlimited: z.boolean(),
+  quotaRequestedAt: z.string().nullable(),
+  registrationEnabled: z.boolean(),
+  invites: z.array(InviteItemSchema),
+});
+export type UserReferralsSnapshot = z.infer<typeof UserReferralsSnapshotSchema>;
+
+export const RequestMoreInvitesResultSchema = z.object({
+  requested: z.literal(true),
+  requestedAt: z.string(),
+});
+export type RequestMoreInvitesResult = z.infer<
+  typeof RequestMoreInvitesResultSchema
 >;
 
 export const AdminSystemOverviewSchema = z.object({

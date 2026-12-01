@@ -8,13 +8,16 @@ import type {
   CreateInviteRequest,
   CreateInviteResponse,
   CreatePasswordResetResponse,
+  CreateUserReferralRequest,
   InviteCheckResponse,
   InviteItem,
   LoginRequest,
   RegisterRequest,
+  RequestMoreInvitesResult,
   SystemSettings,
   UpdatePreferencesRequest,
   UpdateSystemSettingsRequest,
+  UserReferralsSnapshot,
 } from "../domain/auth.schema.js";
 
 export const AUTH_ROUTES = {
@@ -22,6 +25,9 @@ export const AUTH_ROUTES = {
   logout: "/api/auth/logout",
   me: "/api/auth/me",
   preferences: "/api/auth/me/preferences",
+  referrals: "/api/auth/referrals",
+  revokeReferral: (inviteId: string) => `/api/auth/referrals/${inviteId}`,
+  requestMoreReferrals: "/api/auth/referrals/request-more",
   checkInvite: "/api/auth/invites/check",
   register: "/api/auth/register",
   confirmPasswordReset: "/api/auth/password-reset/confirm",
@@ -80,3 +86,8 @@ export type AdminSystemSettingsResponse = { settings: SystemSettings };
 export type AdminUpdateSystemSettingsBody = UpdateSystemSettingsRequest;
 export type ConfirmPasswordResetBody = ConfirmPasswordResetRequest;
 export type ConfirmPasswordResetResponse = { reset: true };
+export type UserCreateReferralBody = CreateUserReferralRequest;
+export type UserCreateReferralResponse = CreateInviteResponse;
+export type UserRevokeReferralResponse = { revoked: true; inviteId: string };
+export type UserReferralsResponse = UserReferralsSnapshot;
+export type RequestMoreInvitesResponse = RequestMoreInvitesResult;

@@ -1,9 +1,11 @@
 import {
+  type AdminUserSummary,
   type AuthUser,
   type InviteItem,
   type Locale,
   LocaleSchema,
   UpdatePreferencesRequestSchema,
+  type UserReferralsResponse,
 } from "@coherence/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createElement } from "react";
@@ -677,6 +679,7 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
       expect(gatedHtml).toContain(BASE_I18N.en.mobile.backToLogging);
       expect(gatedHtml).toContain('href="/today"');
       expect(gatedHtml).not.toContain("desktop-view-hidden");
+      expect(gatedHtml).not.toContain("fab-analytics");
     }
   });
 
@@ -764,9 +767,43 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
       expect(mobileAdminHtml).toContain('href="/today"');
       expect(mobileAdminHtml).toContain('data-admin-back-to-today="true"');
       expect(mobileAdminHtml).toContain(AUTH_I18N.en.admin.backToTodayBtn);
+      expect(mobileAdminHtml).not.toContain("fab-analytics");
       if (tab === "invites") {
         expect(mobileAdminHtml).toContain(AUTH_I18N.en.admin.createTitle);
       }
+
+      const desktopAdminHtml = decodeBasicHtmlEntities(
+        renderToStaticMarkup(
+          createElement(
+            QueryClientProvider,
+            { client: adminClient },
+            createElement(
+              MemoryRouter,
+              { initialEntries: [routePath] },
+              createElement(
+                Routes,
+                null,
+                createElement(
+                  Route,
+                  {
+                    element: createElement(AuthenticatedShell, {
+                      initialMobile: false,
+                    }),
+                  },
+                  createElement(Route, {
+                    path: routePath,
+                    element: createElement(AdminInvitesPage, {
+                      locale: "en",
+                      initialTab: tab,
+                    }),
+                  }),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(desktopAdminHtml).not.toContain("fab-analytics");
     }
 
     const standaloneInvitesHtml = decodeBasicHtmlEntities(
@@ -1001,6 +1038,65 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
     );
     expect(errorHtml).toContain('role="alert"');
     expect(errorHtml).toContain("Invalid timezone &#x27;Mars/Olympus&#x27;.");
+
+    const availableReferrals: UserReferralsResponse = {
+      quota: 2,
+      usedCount: 0,
+      remainingCount: 2,
+      unlimited: false,
+      quotaRequestedAt: null,
+      registrationEnabled: true,
+      invites: [],
+    };
+    const refsAvailableHtml = decodeBasicHtmlEntities(
+      renderToStaticMarkup(
+        createElement(PreferencesModalContent, {
+          open: true,
+          user: { ...user, locale: "en", role: "member" },
+          isSaving: false,
+          errorMessage: null,
+          onClose: () => {},
+          onSave: () => {},
+          referrals: availableReferrals,
+          onCreateReferral: async () => {
+            throw new Error("noop");
+          },
+        }),
+      ),
+    );
+    expect(refsAvailableHtml).toContain('data-preferences-referrals="true"');
+    expect(refsAvailableHtml).toContain(
+      AUTH_I18N.en.preferences.referralsTitle,
+    );
+    expect(refsAvailableHtml).toContain("2 / 2");
+
+    const exhaustedReferrals: UserReferralsResponse = {
+      quota: 2,
+      usedCount: 2,
+      remainingCount: 0,
+      unlimited: false,
+      quotaRequestedAt: null,
+      registrationEnabled: true,
+      invites: [],
+    };
+    const refsExhaustedHtml = decodeBasicHtmlEntities(
+      renderToStaticMarkup(
+        createElement(PreferencesModalContent, {
+          open: true,
+          user: { ...user, locale: "en", role: "member" },
+          isSaving: false,
+          errorMessage: null,
+          onClose: () => {},
+          onSave: () => {},
+          referrals: exhaustedReferrals,
+          onRequestMoreReferrals: async () => {},
+        }),
+      ),
+    );
+    expect(refsExhaustedHtml).toContain('data-referrals-request-more="true"');
+    expect(refsExhaustedHtml).toContain(
+      AUTH_I18N.en.preferences.referralsRequestMoreBtn,
+    );
   });
 
   it("renders AuthLoadingScreen, AdminInvitesPage, LoginPage, RegisterPage, and ResetPasswordPage in de, en, es", () => {
@@ -1020,12 +1116,35 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
         createdAt: "2026-02-01T00:00:00.000Z",
       };
 
+      const adminSummary: AdminUserSummary = {
+        ...adminUser,
+        activeSessionsCount: 1,
+        lastSeenAt: "2026-11-30T10:00:00.000Z",
+        inviteQuota: 2,
+        invitesUsedCount: 0,
+        inviteQuotaRequestedAt: null,
+      };
+      const memberSummary: AdminUserSummary = {
+        ...makeUser({
+          id: "user-2",
+          username: "mia",
+          displayName: "Mia Member",
+          role: "member",
+          locale,
+        }),
+        activeSessionsCount: 1,
+        lastSeenAt: "2026-11-30T09:00:00.000Z",
+        inviteQuota: 2,
+        invitesUsedCount: 2,
+        inviteQuotaRequestedAt: "2026-11-30T11:00:00.000Z",
+      };
+
       queryClient.setQueryData(AUTH_QUERY_KEYS.me, adminUser);
       queryClient.setQueryData(AUTH_QUERY_KEYS.invites, {
         invites: [sampleInvite],
       });
       queryClient.setQueryData(AUTH_QUERY_KEYS.users, {
-        users: [adminUser],
+        users: [adminSummary, memberSummary],
       });
 
       const guardHtml = renderToStaticMarkup(
@@ -1078,6 +1197,12 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
       expect(adminUsersHtml).toContain(copy.admin.accountsTitle);
       expect(adminUsersHtml).toContain('data-admin-users-mobile="true"');
       expect(adminUsersHtml).toContain('data-admin-users-desktop="true"');
+      expect(adminUsersHtml).toContain('data-admin-user-quota="true"');
+      expect(adminUsersHtml).toContain('data-admin-quota-request="true"');
+      expect(adminUsersHtml).toContain(copy.admin.colInviteQuota);
+      expect(adminUsersHtml).toContain(copy.admin.quotaUnlimitedBadge);
+      expect(adminUsersHtml).toContain(copy.admin.quotaRequestedBadge);
+      expect(adminUsersHtml).toContain(copy.admin.quotaApprovePlusTwo);
       expect(adminUsersHtml).toContain("md:hidden");
       expect(adminUsersHtml).toContain("hidden overflow-x-auto md:block");
 
@@ -1091,6 +1216,12 @@ describe("Node SSR (renderToStaticMarkup) for shell, PreferencesModal, and auth 
         ),
       );
       expect(adminSettingsHtml).toContain(copy.admin.settingsTitle);
+      expect(adminSettingsHtml).toContain(
+        copy.admin.settingDefaultInviteQuotaLabel,
+      );
+      expect(adminSettingsHtml).toContain(
+        copy.admin.settingDefaultInviteQuotaHint,
+      );
 
       const guestClient = makeTestQueryClient();
       guestClient.setQueryData(AUTH_QUERY_KEYS.me, null);

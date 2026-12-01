@@ -21,6 +21,8 @@ export const users = sqliteTable("users", {
     .notNull()
     .default("de"),
   isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+  inviteQuota: integer("invite_quota").notNull().default(2),
+  inviteQuotaRequestedAt: text("invite_quota_requested_at"),
   createdAt: text("created_at")
     .notNull()
     .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
@@ -74,7 +76,10 @@ export const invites = sqliteTable(
       .notNull()
       .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`),
   },
-  (table) => [index("idx_invites_expires_at").on(table.expiresAt)],
+  (table) => [
+    index("idx_invites_expires_at").on(table.expiresAt),
+    index("idx_invites_created_by").on(table.createdBy),
+  ],
 );
 
 export const passwordResetTokens = sqliteTable(
@@ -240,6 +245,9 @@ export const systemSettings = sqliteTable("system_settings", {
     .default("de"),
   defaultTimezone: text("default_timezone").notNull().default("Europe/Berlin"),
   sessionTtlDays: integer("session_ttl_days").notNull().default(30),
+  defaultUserInviteQuota: integer("default_user_invite_quota")
+    .notNull()
+    .default(2),
   announcementBanner: text("announcement_banner"),
   updatedAt: text("updated_at")
     .notNull()

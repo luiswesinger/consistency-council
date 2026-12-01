@@ -109,9 +109,17 @@ export function AuthenticatedShell({
   const { preference: themePref, setTheme } = useTheme();
   const showDesktopOnlyNotice =
     isMobile && isMobileDesktopOnlyPath(location.pathname);
-  const isMobileAdminRoute = location.pathname.startsWith("/admin");
+  const isAdminRoute = location.pathname.startsWith("/admin");
+  const isMobileAdminRoute = isAdminRoute;
   const isMobileReviewRoute = location.pathname.startsWith("/review");
   const isMobileSubRoute = isMobileAdminRoute || isMobileReviewRoute;
+  const showAnalyticsFab = !isAdminRoute && !showDesktopOnlyNotice;
+
+  useEffect(() => {
+    if (isAdminRoute) {
+      setAnalyticsOpen(false);
+    }
+  }, [isAdminRoute]);
 
   useEffect(() => {
     if (typeof document !== "undefined") {
@@ -725,27 +733,31 @@ export function AuthenticatedShell({
 
       <div className="bottom-dock" aria-hidden="true" />
 
-      <button
-        type="button"
-        onClick={() => setAnalyticsOpen(true)}
-        className="fab-analytics fixed z-40 flex cursor-pointer items-center gap-2 rounded-full border border-accent/40 px-4 py-2.5 text-xs font-semibold text-accent hover:border-accent hover:bg-accent/15"
-      >
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 20 20"
-          fill="currentColor"
-          className="h-4 w-4"
-        >
-          <path d="M3 16.5a1 1 0 0 1-1-1v-4a1 1 0 1 1 2 0v4a1 1 0 0 1-1 1Zm5 0a1 1 0 0 1-1-1v-8a1 1 0 1 1 2 0v8a1 1 0 0 1-1 1Zm5 0a1 1 0 0 1-1-1v-5a1 1 0 1 1 2 0v5a1 1 0 0 1-1 1Zm5 0a1 1 0 0 1-1-1v-11a1 1 0 1 1 2 0v11a1 1 0 0 1-1 1Z" />
-        </svg>
-        <span>{copy.nav.analytics}</span>
-      </button>
+      {showAnalyticsFab && (
+        <>
+          <button
+            type="button"
+            onClick={() => setAnalyticsOpen(true)}
+            className="fab-analytics fixed z-40 flex cursor-pointer items-center gap-2 rounded-full border border-accent/40 px-4 py-2.5 text-xs font-semibold text-accent hover:border-accent hover:bg-accent/15"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 20 20"
+              fill="currentColor"
+              className="h-4 w-4"
+            >
+              <path d="M3 16.5a1 1 0 0 1-1-1v-4a1 1 0 1 1 2 0v4a1 1 0 0 1-1 1Zm5 0a1 1 0 0 1-1-1v-8a1 1 0 1 1 2 0v8a1 1 0 0 1-1 1Zm5 0a1 1 0 0 1-1-1v-5a1 1 0 1 1 2 0v5a1 1 0 0 1-1 1Zm5 0a1 1 0 0 1-1-1v-11a1 1 0 1 1 2 0v11a1 1 0 0 1-1 1Z" />
+            </svg>
+            <span>{copy.nav.analytics}</span>
+          </button>
 
-      <AnalyticsModal
-        open={analyticsOpen}
-        onClose={() => setAnalyticsOpen(false)}
-        advancedMode={advancedMode}
-      />
+          <AnalyticsModal
+            open={analyticsOpen}
+            onClose={() => setAnalyticsOpen(false)}
+            advancedMode={advancedMode}
+          />
+        </>
+      )}
 
       <PreferencesModal
         open={preferencesOpen}

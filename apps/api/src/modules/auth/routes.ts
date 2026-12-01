@@ -4,6 +4,7 @@ import {
   type AuthMeResponse,
   ConfirmPasswordResetRequestSchema,
   CreateInviteRequestSchema,
+  CreateUserReferralRequestSchema,
   InviteCheckQuerySchema,
   InviteIdParamSchema,
   LoginRequestSchema,
@@ -36,6 +37,8 @@ export interface AuthRateLimitOverrides {
   register?: { windowMs?: number; maxRequests?: number };
   checkInvite?: { windowMs?: number; maxRequests?: number };
   confirmPasswordReset?: { windowMs?: number; maxRequests?: number };
+  createReferral?: { windowMs?: number; maxRequests?: number };
+  requestMoreReferrals?: { windowMs?: number; maxRequests?: number };
 }
 
 export interface AuthRoutesDeps {
@@ -131,6 +134,22 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AppBindings> {
     trustProxy,
   });
 
+  const referralCreateLimiter = createRateLimiter({
+    windowMs: deps.rateLimitOverrides?.createReferral?.windowMs ?? 60 * 60_000,
+    maxRequests: deps.rateLimitOverrides?.createReferral?.maxRequests ?? 15,
+    keyPrefix: "auth:referral-create",
+    trustProxy,
+  });
+
+  const referralRequestLimiter = createRateLimiter({
+    windowMs:
+      deps.rateLimitOverrides?.requestMoreReferrals?.windowMs ?? 60 * 60_000,
+    maxRequests:
+      deps.rateLimitOverrides?.requestMoreReferrals?.maxRequests ?? 5,
+    keyPrefix: "auth:referral-request",
+    trustProxy,
+  });
+
   router.post(AUTH_ROUTES.login, async (c) => {
     const ipAddress = extractClientIp(c, trustProxy);
     loginIpLimiter.consume(`auth:login:ip:${ipAddress}`);
@@ -171,6 +190,44 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AppBindings> {
     const response = await service.updatePreferences(user.id, body);
     return c.json(response, 200);
   });
+
+  router.get(AUTH_ROUTES.referrals, requireAuth, async (c) => {
+    const user = getAuthUser(c);
+    const response = await service.listUserReferrals(user.id);
+    return c.json(response, 200);
+  });
+
+  router.post(
+    AUTH_ROUTES.referrals,
+    requireAuth,
+    referralCreateLimiter,
+    async (c) => {
+      const user = getAuthUser(c);
+      const body = await parseJsonBody(c, CreateUserReferralRequestSchema);
+      const response = await service.createUserReferral(user.id, body);
+      return c.json(response, 201);
+    },
+  );
+
+  router.delete("/api/auth/referrals/:inviteId", requireAuth, async (c) => {
+    const user = getAuthUser(c);
+    const { inviteId } = InviteIdParamSchema.parse({
+      inviteId: c.req.param("inviteId"),
+    });
+    const response = await service.revokeUserReferral(user.id, inviteId);
+    return c.json(response, 200);
+  });
+
+  router.post(
+    AUTH_ROUTES.requestMoreReferrals,
+    requireAuth,
+    referralRequestLimiter,
+    async (c) => {
+      const user = getAuthUser(c);
+      const response = await service.requestMoreReferrals(user.id);
+      return c.json(response, 200);
+    },
+  );
 
   router.get(AUTH_ROUTES.checkInvite, inviteCheckLimiter, async (c) => {
     const parsedQuery = InviteCheckQuerySchema.safeParse({

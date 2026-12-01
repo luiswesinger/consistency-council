@@ -655,7 +655,16 @@ export class DefaultTrackingService implements TrackingService {
       spec = bundle.spec;
       rawYaml = stringifySpecYaml(bundle.spec);
       dailyLogs = dedupeBy(
-        bundle.dailyLogs,
+        bundle.dailyLogs.map((log) => {
+          const isAutoMissedEntry =
+            log.isAutoMissed ||
+            (log.status === "MISSED" && log.note.trim() === "auto-missed");
+          return {
+            ...log,
+            note: isAutoMissedEntry ? "" : log.note,
+            isAutoMissed: isAutoMissedEntry,
+          };
+        }),
         (l) => `${l.logDate}\u0000${l.habitId}`,
       );
       antiGoalLogs = dedupeBy(
@@ -677,15 +686,19 @@ export class DefaultTrackingService implements TrackingService {
       rawYaml = stringifySpecYaml(bundle.spec);
 
       dailyLogs = dedupeBy(
-        bundle.daily_logs.map((log) => ({
-          logDate: log.log_date,
-          habitId: log.habit_id,
-          status: log.status,
-          durationMin: log.duration_min ?? null,
-          note: log.note,
-          isAutoMissed: log.note === "auto-missed" && log.status === "MISSED",
-          updatedAt: log.updated_at ?? nowIso,
-        })),
+        bundle.daily_logs.map((log) => {
+          const isAutoMissedEntry =
+            log.note.trim() === "auto-missed" && log.status === "MISSED";
+          return {
+            logDate: log.log_date,
+            habitId: log.habit_id,
+            status: log.status,
+            durationMin: log.duration_min ?? null,
+            note: isAutoMissedEntry ? "" : log.note,
+            isAutoMissed: isAutoMissedEntry,
+            updatedAt: log.updated_at ?? nowIso,
+          };
+        }),
         (l) => `${l.logDate}\u0000${l.habitId}`,
       );
 

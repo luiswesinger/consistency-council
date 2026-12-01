@@ -23,8 +23,13 @@ import type {
   LoginResponse,
   RegisterBody,
   RegisterResponse,
+  RequestMoreInvitesResponse,
   UpdatePreferencesBody,
   UpdatePreferencesResponse,
+  UserCreateReferralBody,
+  UserCreateReferralResponse,
+  UserReferralsResponse,
+  UserRevokeReferralResponse,
   UserRole,
 } from "@coherence/contracts";
 import type Database from "better-sqlite3";
@@ -68,6 +73,16 @@ export interface AuthService {
     body: ConfirmPasswordResetBody,
   ): Promise<ConfirmPasswordResetResponse>;
   listInvites(): Promise<AdminListInvitesResponse>;
+  listUserReferrals(userId: string): Promise<UserReferralsResponse>;
+  createUserReferral(
+    userId: string,
+    body: UserCreateReferralBody,
+  ): Promise<UserCreateReferralResponse>;
+  revokeUserReferral(
+    userId: string,
+    inviteId: string,
+  ): Promise<UserRevokeReferralResponse>;
+  requestMoreReferrals(userId: string): Promise<RequestMoreInvitesResponse>;
   createInvite(
     adminUserId: string,
     body: AdminCreateInviteBody,
@@ -309,6 +324,7 @@ export class DefaultAuthService implements AuthService {
       inviteId: invite.id,
       nowIso: new Date().toISOString(),
       maxAccounts: settings.maxAccounts,
+      defaultUserInviteQuota: settings.defaultUserInviteQuota,
       user: {
         id: generateEntityId(),
         username: body.username,
@@ -355,6 +371,106 @@ export class DefaultAuthService implements AuthService {
   async listInvites(): Promise<AdminListInvitesResponse> {
     const invites = await this.repo.listInvites();
     return { invites };
+  }
+
+  async listUserReferrals(userId: string): Promise<UserReferralsResponse> {
+    const user = await this.repo.findUserById(userId);
+    if (!user?.isActive) {
+      throw new AppError(401, "UNAUTHORIZED", "Authentication required.");
+    }
+    const nowIso = new Date().toISOString();
+    const [summary, settings] = await Promise.all([
+      this.repo.listUserReferrals(userId, nowIso),
+      this.repo.getSystemSettings(this.env.SESSION_TTL_DAYS),
+    ]);
+    if (!summary) {
+      throw new AppError(401, "UNAUTHORIZED", "Authentication required.");
+    }
+    const unlimited = user.role === "admin";
+    return {
+      quota: summary.quota,
+      usedCount: summary.usedCount,
+      remainingCount: unlimited
+        ? 100
+        : Math.max(0, summary.quota - summary.usedCount),
+      unlimited,
+      quotaRequestedAt: summary.quotaRequestedAt,
+      registrationEnabled: settings.registrationEnabled,
+      invites: summary.invites,
+    };
+  }
+
+  async createUserReferral(
+    userId: string,
+    body: UserCreateReferralBody,
+  ): Promise<UserCreateReferralResponse> {
+    const [user, settings] = await Promise.all([
+      this.repo.findUserById(userId),
+      this.repo.getSystemSettings(this.env.SESSION_TTL_DAYS),
+    ]);
+    if (!user?.isActive) {
+      throw new AppError(401, "UNAUTHORIZED", "Authentication required.");
+    }
+    if (!settings.registrationEnabled) {
+      throw new AppError(
+        403,
+        "FORBIDDEN",
+        "New registrations are currently disabled by the administrator.",
+      );
+    }
+
+    const inviteCode = generateOpaqueToken();
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const expiresAt = new Date(
+      nowMs + body.expiresInHours * 3_600_000,
+    ).toISOString();
+
+    const invite = await this.repo.createUserReferralInviteAtomic(userId, {
+      id: generateEntityId(),
+      codeHash: hashToken(inviteCode),
+      label: body.label,
+      allowedEmail: body.allowedEmail ?? null,
+      expiresAt,
+      nowIso,
+      maxAccounts: settings.maxAccounts,
+      enforceQuota: user.role !== "admin",
+    });
+
+    return {
+      invite,
+      inviteCode,
+      invitePath: `/register?code=${encodeURIComponent(inviteCode)}`,
+    };
+  }
+
+  async revokeUserReferral(
+    userId: string,
+    inviteId: string,
+  ): Promise<UserRevokeReferralResponse> {
+    const revoked = await this.repo.revokeUserReferralInvite(
+      userId,
+      inviteId,
+      new Date().toISOString(),
+    );
+    if (!revoked) {
+      throw new AppError(
+        404,
+        "NOT_FOUND",
+        "Invite not found, already revoked, or already redeemed.",
+      );
+    }
+    return { revoked: true, inviteId };
+  }
+
+  async requestMoreReferrals(
+    userId: string,
+  ): Promise<RequestMoreInvitesResponse> {
+    const { requestedAt } = await this.repo.requestMoreInvites(
+      userId,
+      new Date().toISOString(),
+    );
+    return { requested: true, requestedAt };
   }
 
   async createInvite(
@@ -410,7 +526,7 @@ export class DefaultAuthService implements AuthService {
     targetUserId: string,
     body: AdminUpdateUserBody,
   ): Promise<AdminUpdateUserResponse> {
-    if (adminUserId === targetUserId && !body.isActive) {
+    if (adminUserId === targetUserId && body.isActive === false) {
       throw new AppError(
         400,
         "VALIDATION_ERROR",
@@ -429,11 +545,23 @@ export class DefaultAuthService implements AuthService {
       );
     }
 
-    const patch: { isActive: boolean; role?: UserRole } = {
-      isActive: body.isActive,
-    };
+    const patch: {
+      isActive?: boolean;
+      role?: UserRole;
+      inviteQuota?: number;
+      clearInviteQuotaRequest?: boolean;
+    } = {};
+    if (body.isActive !== undefined) {
+      patch.isActive = body.isActive;
+    }
     if (body.role !== undefined) {
       patch.role = body.role;
+    }
+    if (body.inviteQuota !== undefined) {
+      patch.inviteQuota = body.inviteQuota;
+    }
+    if (body.clearInviteQuotaRequest !== undefined) {
+      patch.clearInviteQuotaRequest = body.clearInviteQuotaRequest;
     }
 
     const updated = await this.repo.adminUpdateUser(targetUserId, patch);
@@ -539,6 +667,9 @@ export class DefaultAuthService implements AuthService {
     }
     if (body.sessionTtlDays !== undefined) {
       normalized.sessionTtlDays = body.sessionTtlDays;
+    }
+    if (body.defaultUserInviteQuota !== undefined) {
+      normalized.defaultUserInviteQuota = body.defaultUserInviteQuota;
     }
     if (body.announcementBanner !== undefined) {
       const trimmed = body.announcementBanner?.trim() ?? "";

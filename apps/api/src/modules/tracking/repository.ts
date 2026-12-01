@@ -532,7 +532,7 @@ export class DrizzleTrackingRepository implements TrackingRepository {
               habitId: entry.habitId,
               status: "MISSED" as const,
               durationMin: null,
-              note: "auto-missed",
+              note: "",
               isAutoMissed: true,
               updatedAt: nowIso,
             })),

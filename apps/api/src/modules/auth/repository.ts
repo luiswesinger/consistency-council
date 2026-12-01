@@ -61,6 +61,13 @@ export interface CreateUserInput {
   locale: Locale;
 }
 
+export interface UserReferralsSummary {
+  quota: number;
+  usedCount: number;
+  quotaRequestedAt: string | null;
+  invites: InviteItem[];
+}
+
 export interface SystemCountsSnapshot {
   accounts: {
     total: number;
@@ -99,7 +106,12 @@ export interface AuthRepository {
   ): Promise<AuthUser | null>;
   adminUpdateUser(
     userId: string,
-    patch: { isActive: boolean; role?: UserRole },
+    patch: {
+      isActive?: boolean;
+      role?: UserRole;
+      inviteQuota?: number;
+      clearInviteQuotaRequest?: boolean;
+    },
   ): Promise<AuthUser | null>;
   deleteUser(userId: string): Promise<boolean>;
   createSession(input: {
@@ -129,11 +141,38 @@ export interface AuthRepository {
   }): Promise<InviteItem>;
   findInviteByCodeHash(codeHash: string): Promise<InviteRecord | null>;
   listInvites(): Promise<InviteItem[]>;
+  listUserReferrals(
+    userId: string,
+    nowIso: string,
+  ): Promise<UserReferralsSummary | null>;
+  createUserReferralInviteAtomic(
+    userId: string,
+    input: {
+      id: string;
+      codeHash: string;
+      label: string;
+      allowedEmail: string | null;
+      expiresAt: string | null;
+      nowIso: string;
+      maxAccounts: number | null;
+      enforceQuota: boolean;
+    },
+  ): Promise<InviteItem>;
+  revokeUserReferralInvite(
+    userId: string,
+    inviteId: string,
+    revokedAt: string,
+  ): Promise<boolean>;
+  requestMoreInvites(
+    userId: string,
+    nowIso: string,
+  ): Promise<{ requestedAt: string }>;
   revokeInvite(inviteId: string, revokedAt: string): Promise<boolean>;
   redeemInviteAndCreateUser(input: {
     inviteId: string;
     nowIso: string;
     maxAccounts: number | null;
+    defaultUserInviteQuota: number;
     user: CreateUserInput;
   }): Promise<AuthUser>;
   createPasswordResetToken(input: {
@@ -188,6 +227,21 @@ function toInviteItem(row: InviteRow): InviteItem {
   };
 }
 
+function isInviteConsumingQuota(
+  inv: {
+    usesCount: number;
+    revokedAt: string | null;
+    expiresAt: string | null;
+  },
+  nowIso: string,
+): boolean {
+  return (
+    inv.usesCount > 0 ||
+    (inv.revokedAt === null &&
+      (inv.expiresAt === null || inv.expiresAt > nowIso))
+  );
+}
+
 function isSqliteUniqueError(err: unknown): boolean {
   if (typeof err !== "object" || err === null) return false;
   const record = err as { code?: unknown; message?: unknown };
@@ -239,6 +293,16 @@ export class DrizzleAuthRepository implements AuthRepository {
       .from(sessions)
       .all();
 
+    const inviteRows = this.db
+      .select({
+        createdBy: invites.createdBy,
+        usesCount: invites.usesCount,
+        revokedAt: invites.revokedAt,
+        expiresAt: invites.expiresAt,
+      })
+      .from(invites)
+      .all();
+
     const statsByUser = new Map<
       string,
       { activeSessionsCount: number; lastSeenAt: string | null }
@@ -257,12 +321,25 @@ export class DrizzleAuthRepository implements AuthRepository {
       statsByUser.set(s.userId, current);
     }
 
+    const invitesUsedByUser = new Map<string, number>();
+    for (const inv of inviteRows) {
+      if (inv.createdBy && isInviteConsumingQuota(inv, nowIso)) {
+        invitesUsedByUser.set(
+          inv.createdBy,
+          (invitesUsedByUser.get(inv.createdBy) ?? 0) + 1,
+        );
+      }
+    }
+
     return rows.map((row) => {
       const stats = statsByUser.get(row.id);
       return {
         ...toAuthUser(row),
         activeSessionsCount: stats?.activeSessionsCount ?? 0,
         lastSeenAt: stats?.lastSeenAt ?? null,
+        inviteQuota: row.inviteQuota,
+        invitesUsedCount: invitesUsedByUser.get(row.id) ?? 0,
+        inviteQuotaRequestedAt: row.inviteQuotaRequestedAt,
       };
     });
   }
@@ -296,17 +373,41 @@ export class DrizzleAuthRepository implements AuthRepository {
 
   async adminUpdateUser(
     userId: string,
-    patch: { isActive: boolean; role?: UserRole },
+    patch: {
+      isActive?: boolean;
+      role?: UserRole;
+      inviteQuota?: number;
+      clearInviteQuotaRequest?: boolean;
+    },
   ): Promise<AuthUser | null> {
     const nowIso = new Date().toISOString();
     const updated = this.db.transaction((tx) => {
+      const existing = tx
+        .select()
+        .from(users)
+        .where(eq(users.id, userId))
+        .get();
+      if (!existing) return null;
+
       const setValues: Partial<typeof users.$inferInsert> = {
-        isActive: patch.isActive,
         updatedAt: nowIso,
       };
+      if (patch.isActive !== undefined) {
+        setValues.isActive = patch.isActive;
+      }
       if (patch.role !== undefined) {
         setValues.role = patch.role;
       }
+      if (patch.inviteQuota !== undefined) {
+        setValues.inviteQuota = patch.inviteQuota;
+        if (patch.inviteQuota > existing.inviteQuota) {
+          setValues.inviteQuotaRequestedAt = null;
+        }
+      }
+      if (patch.clearInviteQuotaRequest === true) {
+        setValues.inviteQuotaRequestedAt = null;
+      }
+
       const row = tx
         .update(users)
         .set(setValues)
@@ -315,7 +416,7 @@ export class DrizzleAuthRepository implements AuthRepository {
         .get();
       if (!row) return null;
 
-      if (!patch.isActive) {
+      if (patch.isActive === false) {
         tx.delete(sessions).where(eq(sessions.userId, userId)).run();
       }
       return toAuthUser(row);
@@ -468,6 +569,210 @@ export class DrizzleAuthRepository implements AuthRepository {
     return rows.map(toInviteItem);
   }
 
+  async listUserReferrals(
+    userId: string,
+    nowIso: string,
+  ): Promise<UserReferralsSummary | null> {
+    const userRow = this.db
+      .select({
+        id: users.id,
+        inviteQuota: users.inviteQuota,
+        inviteQuotaRequestedAt: users.inviteQuotaRequestedAt,
+      })
+      .from(users)
+      .where(eq(users.id, userId))
+      .get();
+    if (!userRow) return null;
+
+    const rows = this.db
+      .select()
+      .from(invites)
+      .where(eq(invites.createdBy, userId))
+      .orderBy(desc(invites.createdAt))
+      .all();
+
+    let usedCount = 0;
+    for (const r of rows) {
+      if (isInviteConsumingQuota(r, nowIso)) {
+        usedCount += 1;
+      }
+    }
+
+    return {
+      quota: userRow.inviteQuota,
+      usedCount,
+      quotaRequestedAt: userRow.inviteQuotaRequestedAt,
+      invites: rows.map(toInviteItem),
+    };
+  }
+
+  async createUserReferralInviteAtomic(
+    userId: string,
+    input: {
+      id: string;
+      codeHash: string;
+      label: string;
+      allowedEmail: string | null;
+      expiresAt: string | null;
+      nowIso: string;
+      maxAccounts: number | null;
+      enforceQuota: boolean;
+    },
+  ): Promise<InviteItem> {
+    return this.db.transaction((tx) => {
+      if (input.maxAccounts !== null) {
+        const countRow = tx
+          .select({ count: sql<number>`count(*)` })
+          .from(users)
+          .get();
+        if ((countRow?.count ?? 0) >= input.maxAccounts) {
+          throw new AppError(
+            403,
+            "FORBIDDEN",
+            "Server account limit has been reached.",
+          );
+        }
+      }
+
+      const userRow = tx
+        .select({
+          id: users.id,
+          isActive: users.isActive,
+          inviteQuota: users.inviteQuota,
+        })
+        .from(users)
+        .where(eq(users.id, userId))
+        .get();
+
+      if (!userRow?.isActive) {
+        throw new AppError(401, "UNAUTHORIZED", "Authentication required.");
+      }
+
+      if (input.enforceQuota) {
+        const userInvites = tx
+          .select({
+            usesCount: invites.usesCount,
+            revokedAt: invites.revokedAt,
+            expiresAt: invites.expiresAt,
+          })
+          .from(invites)
+          .where(eq(invites.createdBy, userId))
+          .all();
+
+        let usedCount = 0;
+        for (const inv of userInvites) {
+          if (isInviteConsumingQuota(inv, input.nowIso)) {
+            usedCount += 1;
+          }
+        }
+        if (usedCount >= userRow.inviteQuota) {
+          throw new AppError(
+            403,
+            "FORBIDDEN",
+            "Invite quota reached. Ask your administrator for additional invites.",
+          );
+        }
+      }
+
+      const row = tx
+        .insert(invites)
+        .values({
+          id: input.id,
+          codeHash: input.codeHash,
+          label: input.label,
+          allowedEmail: input.allowedEmail,
+          role: "member",
+          maxUses: 1,
+          usesCount: 0,
+          expiresAt: input.expiresAt,
+          createdBy: userId,
+          createdAt: input.nowIso,
+        })
+        .returning()
+        .get();
+
+      return toInviteItem(row);
+    });
+  }
+
+  async revokeUserReferralInvite(
+    userId: string,
+    inviteId: string,
+    revokedAt: string,
+  ): Promise<boolean> {
+    const updated = this.db
+      .update(invites)
+      .set({ revokedAt })
+      .where(
+        and(
+          eq(invites.id, inviteId),
+          eq(invites.createdBy, userId),
+          isNull(invites.revokedAt),
+          eq(invites.usesCount, 0),
+        ),
+      )
+      .returning({ id: invites.id })
+      .get();
+    return updated !== undefined;
+  }
+
+  async requestMoreInvites(
+    userId: string,
+    nowIso: string,
+  ): Promise<{ requestedAt: string }> {
+    return this.db.transaction((tx) => {
+      const userRow = tx
+        .select({
+          id: users.id,
+          role: users.role,
+          isActive: users.isActive,
+          inviteQuota: users.inviteQuota,
+        })
+        .from(users)
+        .where(eq(users.id, userId))
+        .get();
+
+      if (!userRow?.isActive) {
+        throw new AppError(401, "UNAUTHORIZED", "Authentication required.");
+      }
+
+      const userInvites = tx
+        .select({
+          usesCount: invites.usesCount,
+          revokedAt: invites.revokedAt,
+          expiresAt: invites.expiresAt,
+        })
+        .from(invites)
+        .where(eq(invites.createdBy, userId))
+        .all();
+
+      let usedCount = 0;
+      for (const inv of userInvites) {
+        if (isInviteConsumingQuota(inv, nowIso)) {
+          usedCount += 1;
+        }
+      }
+
+      if (userRow.role !== "admin" && usedCount < userRow.inviteQuota) {
+        throw new AppError(
+          400,
+          "VALIDATION_ERROR",
+          "You still have available invites remaining.",
+        );
+      }
+
+      tx.update(users)
+        .set({
+          inviteQuotaRequestedAt: nowIso,
+          updatedAt: nowIso,
+        })
+        .where(eq(users.id, userId))
+        .run();
+
+      return { requestedAt: nowIso };
+    });
+  }
+
   async revokeInvite(inviteId: string, revokedAt: string): Promise<boolean> {
     const updated = this.db
       .update(invites)
@@ -482,6 +787,7 @@ export class DrizzleAuthRepository implements AuthRepository {
     inviteId: string;
     nowIso: string;
     maxAccounts: number | null;
+    defaultUserInviteQuota: number;
     user: CreateUserInput;
   }): Promise<AuthUser> {
     const starterSpec = createDynamicStarterSpec(input.nowIso.slice(0, 10));
@@ -550,6 +856,7 @@ export class DrizzleAuthRepository implements AuthRepository {
             timezone: input.user.timezone,
             locale: input.user.locale,
             isActive: true,
+            inviteQuota: input.defaultUserInviteQuota,
             createdAt: input.nowIso,
             updatedAt: input.nowIso,
           })
@@ -706,6 +1013,7 @@ export class DrizzleAuthRepository implements AuthRepository {
         defaultLocale: "en",
         defaultTimezone: "Europe/Berlin",
         sessionTtlDays: defaultSessionTtlDays,
+        defaultUserInviteQuota: 2,
         announcementBanner: null,
         updatedAt: new Date().toISOString(),
       };
@@ -717,6 +1025,7 @@ export class DrizzleAuthRepository implements AuthRepository {
       defaultLocale: row.defaultLocale,
       defaultTimezone: row.defaultTimezone,
       sessionTtlDays: row.sessionTtlDays,
+      defaultUserInviteQuota: row.defaultUserInviteQuota,
       announcementBanner: row.announcementBanner,
       updatedAt: row.updatedAt,
     };
@@ -738,6 +1047,8 @@ export class DrizzleAuthRepository implements AuthRepository {
       defaultLocale: patch.defaultLocale ?? current.defaultLocale,
       defaultTimezone: patch.defaultTimezone ?? current.defaultTimezone,
       sessionTtlDays: patch.sessionTtlDays ?? current.sessionTtlDays,
+      defaultUserInviteQuota:
+        patch.defaultUserInviteQuota ?? current.defaultUserInviteQuota,
       announcementBanner:
         patch.announcementBanner !== undefined
           ? patch.announcementBanner
@@ -754,6 +1065,7 @@ export class DrizzleAuthRepository implements AuthRepository {
         defaultLocale: next.defaultLocale,
         defaultTimezone: next.defaultTimezone,
         sessionTtlDays: next.sessionTtlDays,
+        defaultUserInviteQuota: next.defaultUserInviteQuota,
         announcementBanner: next.announcementBanner,
         updatedAt: nowIso,
       })
@@ -765,6 +1077,7 @@ export class DrizzleAuthRepository implements AuthRepository {
           defaultLocale: next.defaultLocale,
           defaultTimezone: next.defaultTimezone,
           sessionTtlDays: next.sessionTtlDays,
+          defaultUserInviteQuota: next.defaultUserInviteQuota,
           announcementBanner: next.announcementBanner,
           updatedAt: nowIso,
         },
