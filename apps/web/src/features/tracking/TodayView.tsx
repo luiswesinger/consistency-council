@@ -6,6 +6,7 @@ import type {
   IsoDate,
   IsoWeekId,
   KeyResult,
+  PrimaryInvariantConfig,
   SystemSpec,
 } from "@coherence/contracts";
 import {
@@ -17,6 +18,7 @@ import {
   useState,
 } from "react";
 import { Link, useInRouterContext } from "react-router";
+import { LiquidArrowButton } from "../../components/ui/NavArrow.js";
 import { ApiClientError } from "../../lib/api-client.js";
 import { useAdvancedMode } from "../../lib/preferences.js";
 import { useIsMobileViewport } from "../../lib/viewport.js";
@@ -27,8 +29,10 @@ import {
   CalendarPopover,
   ConfirmDeleteModal,
   HabitModal,
+  PrimaryInvariantModal,
 } from "./TrackingModals.js";
 import {
+  applyPrimaryInvariantToSpec,
   buildTodayDraftKey,
   compareKrId,
   computeMveSharePct,
@@ -305,6 +309,8 @@ export function TodayView({
     mode: "add" | "edit";
     antiGoal: AntiGoal;
   } | null>(null);
+  const [primaryInvariantModalOpen, setPrimaryInvariantModalOpen] =
+    useState(false);
   const [deleteTarget, setDeleteTarget] = useState<
     | { kind: "habit"; habit: AtomicHabit }
     | { kind: "antiGoal"; antiGoal: AntiGoal }
@@ -669,6 +675,21 @@ export function TodayView({
       await saveSpecJsonMutation.mutateAsync(nextSpec);
       setModalError(null);
       setAntiGoalModalState(null);
+    } catch (err) {
+      setModalError(formatApiError(err, t.common.errorLoad));
+    }
+  }
+
+  async function handleSavePrimaryInvariant(
+    nextInvariant: PrimaryInvariantConfig | null,
+  ) {
+    if (!spec) return;
+    setModalError(null);
+    const nextSpec = applyPrimaryInvariantToSpec(spec, nextInvariant);
+    try {
+      await saveSpecJsonMutation.mutateAsync(nextSpec);
+      setModalError(null);
+      setPrimaryInvariantModalOpen(false);
     } catch (err) {
       setModalError(formatApiError(err, t.common.errorLoad));
     }
@@ -1341,16 +1362,13 @@ export function TodayView({
               : "grid-cols-[auto_1fr_1fr_auto_auto]"
           } items-center gap-1.5 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-1.5`}
         >
-          <button
-            type="button"
-            aria-label={t.today.prevDay}
+          <LiquidArrowButton
+            direction="left"
+            ariaLabel={t.today.prevDay}
             onClick={() =>
               selectDateWithDirection(shiftIsoDate(selectedDate, -1))
             }
-            className="min-h-9 shrink-0 cursor-pointer rounded-lg border border-border-subtle bg-surface-elevated px-2.5 py-1.5 text-xs font-semibold text-text transition hover:border-accent sm:min-h-0"
-          >
-            ←
-          </button>
+          />
           <button
             type="button"
             aria-pressed={isYesterdaySelected}
@@ -1372,17 +1390,14 @@ export function TodayView({
               {t.common.todayBtn}
             </button>
           )}
-          <button
-            type="button"
+          <LiquidArrowButton
+            direction="right"
             disabled={selectedDate >= localTodayIso}
-            aria-label={t.today.nextDay}
+            ariaLabel={t.today.nextDay}
             onClick={() =>
               selectDateWithDirection(shiftIsoDate(selectedDate, 1))
             }
-            className="min-h-9 shrink-0 cursor-pointer rounded-lg border border-border-subtle bg-surface-elevated px-2.5 py-1.5 text-xs font-semibold text-text transition hover:border-accent disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-0"
-          >
-            →
-          </button>
+          />
           <button
             ref={calendarBtnRef}
             type="button"
@@ -1479,10 +1494,38 @@ export function TodayView({
 
         {advancedMode && (
           <div className="glass-surface col-span-2 min-w-0 rounded-2xl p-3.5 sm:col-span-1 sm:p-4">
-            <div className="text-xs font-medium leading-snug text-muted break-words">
-              {summary.primaryInvariant
-                ? `${summary.primaryInvariant.label} (${t.kpi.invariantMinPrefix} ${summary.primaryInvariant.minWeekly})`
-                : t.kpi.primaryInvariant}
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 text-xs font-medium leading-snug text-muted break-words">
+                {summary.primaryInvariant
+                  ? `${summary.primaryInvariant.label} (${t.kpi.invariantMinPrefix} ${summary.primaryInvariant.minWeekly})`
+                  : t.kpi.primaryInvariant}
+              </div>
+              {spec && (
+                <button
+                  type="button"
+                  data-edit-primary-invariant="true"
+                  aria-label={t.modals.primaryInvariantEditAria}
+                  title={t.modals.primaryInvariantEditAria}
+                  onClick={() => {
+                    setModalError(null);
+                    setPrimaryInvariantModalOpen(true);
+                  }}
+                  className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md border border-border-subtle bg-surface-elevated text-muted transition hover:border-accent hover:text-accent"
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-3.5 w-3.5"
+                  >
+                    <path d="M11.5 2.5a1.41 1.41 0 0 1 2 2L5 13l-2.5.5.5-2.5 8.5-8.5Z" />
+                  </svg>
+                </button>
+              )}
             </div>
             <div className="mt-1">
               {summary.primaryInvariant ? (
@@ -1785,6 +1828,21 @@ export function TodayView({
             setAntiGoalModalState(null);
           }}
           onSave={(ag) => void handleSaveAntiGoalModal(ag)}
+        />
+      )}
+
+      {primaryInvariantModalOpen && spec && (
+        <PrimaryInvariantModal
+          open={true}
+          initialInvariant={spec.system_state.primary_invariant}
+          habits={spec.atomic_habits}
+          isSaving={saveSpecJsonMutation.isPending}
+          errorMessage={modalError}
+          onClose={() => {
+            setModalError(null);
+            setPrimaryInvariantModalOpen(false);
+          }}
+          onSave={(next) => void handleSavePrimaryInvariant(next)}
         />
       )}
 

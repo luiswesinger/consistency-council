@@ -290,6 +290,18 @@ export interface TrackingCopy {
     antiGoalTargetLabel: string;
     antiGoalRuleLabel: string;
     antiGoalRulePlaceholder: string;
+    primaryInvariantEditTitle: string;
+    primaryInvariantSubtitle: string;
+    primaryInvariantHabitLabel: string;
+    primaryInvariantMinWeeklyLabel: string;
+    primaryInvariantMinWeeklyHint: string;
+    primaryInvariantTargetPrefix: string;
+    primaryInvariantCustomLabel: string;
+    primaryInvariantCustomLabelPlaceholder: string;
+    primaryInvariantRemoveBtn: string;
+    primaryInvariantConfigureBtn: string;
+    primaryInvariantEditAria: string;
+    primaryInvariantNoHabitsHint: string;
   };
   onboarding: {
     title: string;
@@ -752,6 +764,21 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       antiGoalTargetLabel: "Grenze / Was vermeiden?",
       antiGoalRuleLabel: "Konkrete Regel (optional)",
       antiGoalRulePlaceholder: "z. B. Ab 22:00 Uhr kein Smartphone im Bett",
+      primaryInvariantEditTitle: "Primäre Invariante bearbeiten",
+      primaryInvariantSubtitle:
+        "Wähle dein wichtigstes Habit und das wöchentliche Minimum — ganz ohne YAML.",
+      primaryInvariantHabitLabel: "Verknüpftes Habit",
+      primaryInvariantMinWeeklyLabel: "Wöchentliches Minimum",
+      primaryInvariantMinWeeklyHint:
+        "Wochenziel wird automatisch synchronisiert",
+      primaryInvariantTargetPrefix: "Wochenziel",
+      primaryInvariantCustomLabel: "Anzeigename (optional)",
+      primaryInvariantCustomLabelPlaceholder: "z. B. Deep Work oder Sport",
+      primaryInvariantRemoveBtn: "Deaktivieren",
+      primaryInvariantConfigureBtn: "Festlegen",
+      primaryInvariantEditAria: "Primäre Invariante bearbeiten",
+      primaryInvariantNoHabitsHint:
+        "Lege zuerst mindestens ein Habit an, um eine primäre Invariante zu wählen.",
     },
     onboarding: {
       title: "In 30 Sekunden startklar",
@@ -1088,6 +1115,20 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       antiGoalTargetLabel: "Boundary / What to avoid?",
       antiGoalRuleLabel: "Concrete rule (optional)",
       antiGoalRulePlaceholder: "e.g. No phone in bed after 22:00",
+      primaryInvariantEditTitle: "Edit Primary Invariant",
+      primaryInvariantSubtitle:
+        "Pick your most important habit and its weekly minimum — no YAML needed.",
+      primaryInvariantHabitLabel: "Linked habit",
+      primaryInvariantMinWeeklyLabel: "Weekly minimum",
+      primaryInvariantMinWeeklyHint: "Weekly target syncs automatically",
+      primaryInvariantTargetPrefix: "Weekly target",
+      primaryInvariantCustomLabel: "Display label (optional)",
+      primaryInvariantCustomLabelPlaceholder: "e.g. Deep Work or Workout",
+      primaryInvariantRemoveBtn: "Disable",
+      primaryInvariantConfigureBtn: "Configure",
+      primaryInvariantEditAria: "Edit primary invariant",
+      primaryInvariantNoHabitsHint:
+        "Create at least one habit first to configure a primary invariant.",
     },
     onboarding: {
       title: "Ready in 30 seconds",
@@ -1428,6 +1469,21 @@ export const TRACKING_DICT: Record<Locale, TrackingCopy> = {
       antiGoalTargetLabel: "Límite / ¿Qué evitar?",
       antiGoalRuleLabel: "Regla concreta (opcional)",
       antiGoalRulePlaceholder: "ej. Sin móvil en la cama después de las 22:00",
+      primaryInvariantEditTitle: "Editar Invariante Primaria",
+      primaryInvariantSubtitle:
+        "Elige tu hábito más importante y su mínimo semanal — sin YAML.",
+      primaryInvariantHabitLabel: "Hábito vinculado",
+      primaryInvariantMinWeeklyLabel: "Mínimo semanal",
+      primaryInvariantMinWeeklyHint:
+        "La meta semanal se sincroniza automáticamente",
+      primaryInvariantTargetPrefix: "Meta semanal",
+      primaryInvariantCustomLabel: "Etiqueta (opcional)",
+      primaryInvariantCustomLabelPlaceholder: "ej. Deep Work o Entrenamiento",
+      primaryInvariantRemoveBtn: "Desactivar",
+      primaryInvariantConfigureBtn: "Configurar",
+      primaryInvariantEditAria: "Editar invariante primaria",
+      primaryInvariantNoHabitsHint:
+        "Crea primero al menos un hábito para configurar una invariante primaria.",
     },
     onboarding: {
       title: "Listo en 30 segundos",

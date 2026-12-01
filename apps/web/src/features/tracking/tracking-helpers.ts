@@ -11,6 +11,7 @@ import {
   type LegacyPrototypeExport,
   LegacyPrototypeExportSchema,
   type Locale,
+  type PrimaryInvariantConfig,
   type RootCause,
   type SystemPatchItem,
   type SystemSpec,
@@ -1228,4 +1229,24 @@ export function parseDurationDraft(
     return fallback;
   }
   return Math.max(0, Math.min(720, parsed));
+}
+
+export function applyPrimaryInvariantToSpec(
+  spec: SystemSpec,
+  next: PrimaryInvariantConfig | null,
+): SystemSpec {
+  if (next === null) {
+    const { primary_invariant: _removed, ...restState } = spec.system_state;
+    return {
+      ...spec,
+      system_state: restState,
+    };
+  }
+  return {
+    ...spec,
+    system_state: {
+      ...spec.system_state,
+      primary_invariant: next,
+    },
+  };
 }

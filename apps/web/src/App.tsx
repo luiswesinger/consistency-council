@@ -20,6 +20,7 @@ import {
 } from "react-router";
 import { DesktopOnlyNotice } from "./components/ui/DesktopOnlyNotice.js";
 import { IosInstallTip } from "./components/ui/IosInstallTip.js";
+import { NavArrowIcon } from "./components/ui/NavArrow.js";
 import { ThemeSwitcher } from "./components/ui/ThemeSwitcher.js";
 import {
   AdminInvitesPage,
@@ -645,7 +646,8 @@ export function AuthenticatedShell({
               title={copy.nav.backToToday}
               className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg border border-accent/50 bg-accent/15 px-2.5 py-1.5 text-xs font-semibold text-accent transition hover:bg-accent/25"
             >
-              ← {copy.tabs.today}
+              <NavArrowIcon direction="left" size="sm" />
+              <span>{copy.tabs.today}</span>
             </NavLink>
           )}
           {isMobile &&

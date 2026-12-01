@@ -7,6 +7,7 @@ import {
   EnergyLevelSchema,
   type IsoDate,
   type KeyResult,
+  type PrimaryInvariantConfig,
   type WeeklyBlock,
 } from "@coherence/contracts";
 import {
@@ -19,6 +20,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { LiquidArrowButton } from "../../components/ui/NavArrow.js";
 import {
   CAL_END_MIN,
   CAL_START_MIN,
@@ -813,6 +815,257 @@ export function AntiGoalModal({
   );
 }
 
+export interface PrimaryInvariantModalProps {
+  open: boolean;
+  initialInvariant: PrimaryInvariantConfig | undefined;
+  habits: readonly AtomicHabit[];
+  isSaving: boolean;
+  errorMessage: string | null;
+  onClose: () => void;
+  onSave: (next: PrimaryInvariantConfig | null) => void;
+}
+
+function resolveInitialPrimaryInvariantState(
+  initialInvariant: PrimaryInvariantConfig | undefined,
+  habits: readonly AtomicHabit[],
+): { habitId: string; minWeekly: number; label: string } {
+  const initialHabit =
+    habits.find((h) => h.id === initialInvariant?.habit_id) ?? habits[0];
+  const habitId = initialHabit?.id ?? "";
+  const minWeekly = initialInvariant
+    ? Math.max(1, Math.min(14, initialInvariant.min_weekly))
+    : Math.max(1, Math.min(7, initialHabit?.weekly_target_days ?? 3));
+  const label = (initialInvariant?.label ?? initialHabit?.name ?? "").slice(
+    0,
+    60,
+  );
+  return { habitId, minWeekly, label };
+}
+
+export function PrimaryInvariantModal({
+  open,
+  initialInvariant,
+  habits,
+  isSaving,
+  errorMessage,
+  onClose,
+  onSave,
+}: PrimaryInvariantModalProps) {
+  const { t } = useTrackingI18n();
+  const habitsRef = useRef(habits);
+  habitsRef.current = habits;
+
+  const initial = resolveInitialPrimaryInvariantState(initialInvariant, habits);
+  const [habitId, setHabitId] = useState(initial.habitId);
+  const [minWeekly, setMinWeekly] = useState(initial.minWeekly);
+  const [label, setLabel] = useState(initial.label);
+
+  useEffect(() => {
+    if (!open) return;
+    const reset = resolveInitialPrimaryInvariantState(
+      initialInvariant,
+      habitsRef.current,
+    );
+    setHabitId(reset.habitId);
+    setMinWeekly(reset.minWeekly);
+    setLabel(reset.label);
+  }, [open, initialInvariant]);
+
+  const selectedHabit = habits.find((h) => h.id === habitId) ?? habits[0];
+  const safeMinWeekly = Math.max(1, Math.min(14, Math.round(minWeekly || 1)));
+  const computedTargetWeekly = Math.max(
+    1,
+    Math.min(
+      14,
+      Math.max(
+        selectedHabit?.weekly_target_days ?? safeMinWeekly,
+        safeMinWeekly,
+      ),
+    ),
+  );
+
+  function handleHabitChange(nextHabitId: string) {
+    const prevHabit = selectedHabit;
+    const nextHabit = habits.find((h) => h.id === nextHabitId);
+    setHabitId(nextHabitId);
+    if (nextHabit) {
+      const trimmedLabel = label.trim();
+      if (
+        trimmedLabel === "" ||
+        (prevHabit && trimmedLabel === prevHabit.name.slice(0, 60))
+      ) {
+        setLabel(nextHabit.name.slice(0, 60));
+      }
+      if (
+        minWeekly > nextHabit.weekly_target_days &&
+        nextHabit.weekly_target_days <= 7
+      ) {
+        setMinWeekly(Math.max(1, nextHabit.weekly_target_days));
+      }
+    }
+  }
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!selectedHabit) return;
+    const resolvedLabel = (label.trim() || selectedHabit.name.trim()).slice(
+      0,
+      60,
+    );
+    onSave({
+      habit_id: selectedHabit.id,
+      label: resolvedLabel,
+      min_weekly: safeMinWeekly,
+      target_weekly: computedTargetWeekly,
+    });
+  }
+
+  return (
+    <ModalShell
+      open={open}
+      title={t.modals.primaryInvariantEditTitle}
+      onClose={onClose}
+    >
+      <form
+        onSubmit={handleSubmit}
+        data-primary-invariant-modal="true"
+        className="grid min-w-0 gap-3.5"
+      >
+        <p className="text-xs text-muted">
+          {t.modals.primaryInvariantSubtitle}
+        </p>
+
+        {errorMessage && (
+          <div className="rounded-xl border border-bad/60 bg-bad/15 px-3 py-2 text-xs text-bad-fg">
+            {errorMessage}
+          </div>
+        )}
+
+        {habits.length === 0 ? (
+          <div className="rounded-xl border border-border-subtle bg-surface-elevated p-3 text-xs text-muted">
+            {t.modals.primaryInvariantNoHabitsHint}
+          </div>
+        ) : (
+          <>
+            <label className="grid min-w-0 gap-1 text-xs text-muted">
+              {t.modals.primaryInvariantHabitLabel}
+              <select
+                value={selectedHabit?.id ?? habitId}
+                onChange={(e) => handleHabitChange(e.target.value)}
+                className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
+              >
+                {habits.map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {h.name} ({h.weekly_target_days}
+                    {t.modals.weeklyDaysUnitShort})
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <div className="grid min-w-0 gap-1.5 text-xs text-muted">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>{t.modals.primaryInvariantMinWeeklyLabel}</span>
+                <span className="rounded-md border border-border-subtle bg-surface-elevated px-2 py-0.5 font-mono text-[11px] text-accent">
+                  {t.modals.primaryInvariantTargetPrefix}:{" "}
+                  {computedTargetWeekly}
+                  {t.modals.weeklyDaysUnitShort}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[1, 2, 3, 4, 5, 6, 7].map((dayCount) => {
+                  const active = safeMinWeekly === dayCount;
+                  return (
+                    <button
+                      key={dayCount}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setMinWeekly(dayCount)}
+                      className={`min-h-8 min-w-8 cursor-pointer rounded-lg border px-2 font-mono text-xs font-semibold transition ${
+                        active
+                          ? "border-accent bg-accent/20 text-accent-fg"
+                          : "border-border-subtle bg-surface-elevated text-muted hover:border-border-hover hover:text-text"
+                      }`}
+                    >
+                      {dayCount}
+                    </button>
+                  );
+                })}
+                <input
+                  type="number"
+                  min={1}
+                  max={14}
+                  value={safeMinWeekly}
+                  onChange={(e) =>
+                    setMinWeekly(
+                      Math.max(1, Math.min(14, Number(e.target.value) || 1)),
+                    )
+                  }
+                  aria-label={t.modals.primaryInvariantMinWeeklyLabel}
+                  className="ml-auto w-16 rounded-lg border border-border-subtle bg-surface-elevated px-2.5 py-1.5 text-center font-mono text-xs text-text outline-none focus:border-accent"
+                />
+              </div>
+
+              <p className="text-[11px] text-muted">
+                {t.modals.primaryInvariantMinWeeklyHint}
+              </p>
+            </div>
+
+            <label className="grid min-w-0 gap-1 text-xs text-muted">
+              {t.modals.primaryInvariantCustomLabel}
+              <input
+                type="text"
+                maxLength={60}
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                placeholder={
+                  selectedHabit?.name ??
+                  t.modals.primaryInvariantCustomLabelPlaceholder
+                }
+                className="w-full min-w-0 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-sm text-text outline-none focus:border-accent"
+              />
+            </label>
+          </>
+        )}
+
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-3">
+          {initialInvariant ? (
+            <button
+              type="button"
+              data-remove-primary-invariant="true"
+              disabled={isSaving}
+              onClick={() => onSave(null)}
+              className="cursor-pointer rounded-xl border border-bad/45 bg-bad/10 px-3 py-2 text-xs font-semibold text-bad-fg transition hover:bg-bad/20 disabled:opacity-50"
+            >
+              {t.modals.primaryInvariantRemoveBtn}
+            </button>
+          ) : (
+            <span />
+          )}
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="cursor-pointer rounded-xl border border-border-subtle bg-surface-elevated px-3.5 py-2 text-xs font-semibold text-muted hover:text-text"
+            >
+              {t.common.cancel}
+            </button>
+            <button
+              type="submit"
+              disabled={isSaving || !selectedHabit}
+              className="cursor-pointer rounded-xl bg-accent px-4 py-2 text-xs font-semibold text-accent-ink transition hover:brightness-110 disabled:opacity-50"
+            >
+              {isSaving ? t.common.saving : t.common.save}
+            </button>
+          </div>
+        </div>
+      </form>
+    </ModalShell>
+  );
+}
+
 export interface KrModalProps {
   open: boolean;
   mode: "add" | "edit";
@@ -1181,25 +1434,21 @@ export function CalendarPopover({
       aria-label={t.modals.calendarTitle}
     >
       <div className="mb-3 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          aria-label={t.modals.prevMonth}
+        <LiquidArrowButton
+          direction="left"
+          size="sm"
+          ariaLabel={t.modals.prevMonth}
           onClick={() => stepMonth(-1)}
-          className="cursor-pointer rounded-lg border border-border-subtle bg-surface-elevated px-2.5 py-1 text-xs text-text hover:border-accent"
-        >
-          ←
-        </button>
+        />
         <span className="text-xs font-semibold capitalize text-text">
           {monthLabel}
         </span>
-        <button
-          type="button"
-          aria-label={t.modals.nextMonth}
+        <LiquidArrowButton
+          direction="right"
+          size="sm"
+          ariaLabel={t.modals.nextMonth}
           onClick={() => stepMonth(1)}
-          className="cursor-pointer rounded-lg border border-border-subtle bg-surface-elevated px-2.5 py-1 text-xs text-text hover:border-accent"
-        >
-          →
-        </button>
+        />
       </div>
 
       <div className="mb-1.5 grid grid-cols-7 gap-1 text-center text-[10px] font-semibold text-muted">

@@ -12,6 +12,7 @@ import {
 } from "@coherence/contracts";
 import { describe, expect, it } from "vitest";
 import {
+  applyPrimaryInvariantToSpec,
   areReviewDiagnosticsValid,
   buildDuplicateBlockDraft,
   buildOnboardingSpec,
@@ -1198,6 +1199,43 @@ describe("tracking-helpers", () => {
         expect(specWithAntiGoals.atomic_habits).toHaveLength(1);
         expect(specWithAntiGoals.anti_goals).toHaveLength(2);
       }
+    });
+
+    it("applyPrimaryInvariantToSpec sets, updates, and cleanly removes primary_invariant without mutating input", () => {
+      const baseWithoutPrimary: SystemSpec = applyPrimaryInvariantToSpec(
+        STARTER_SPEC,
+        null,
+      );
+      expect("primary_invariant" in baseWithoutPrimary.system_state).toBe(
+        false,
+      );
+      expect(SystemSpecSchema.safeParse(baseWithoutPrimary).success).toBe(true);
+
+      const targetHabit = STARTER_SPEC.atomic_habits[0];
+      expect(targetHabit).toBeDefined();
+      if (!targetHabit) return;
+
+      const updatedSpec = applyPrimaryInvariantToSpec(baseWithoutPrimary, {
+        habit_id: targetHabit.id,
+        label: "Core Morning Habit",
+        min_weekly: 4,
+        target_weekly: Math.max(4, targetHabit.weekly_target_days),
+      });
+      expect("primary_invariant" in baseWithoutPrimary.system_state).toBe(
+        false,
+      );
+      expect(updatedSpec.system_state.primary_invariant).toEqual({
+        habit_id: targetHabit.id,
+        label: "Core Morning Habit",
+        min_weekly: 4,
+        target_weekly: Math.max(4, targetHabit.weekly_target_days),
+      });
+      expect(SystemSpecSchema.safeParse(updatedSpec).success).toBe(true);
+
+      const removedSpec = applyPrimaryInvariantToSpec(updatedSpec, null);
+      expect("primary_invariant" in removedSpec.system_state).toBe(false);
+      expect(removedSpec.system_state.primary_invariant).toBeUndefined();
+      expect(SystemSpecSchema.safeParse(removedSpec).success).toBe(true);
     });
   });
 });

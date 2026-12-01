@@ -50,6 +50,23 @@
   --fab-bg: rgba(22, 29, 38, 0.95);
   --fab-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 12px 28px rgba(0, 0, 0, 0.5);
+  --liquid-arrow-fg: rgba(238, 242, 246, 0.84);
+  --liquid-arrow-hover-fg: #ffffff;
+  --liquid-arrow-hover-bg: radial-gradient(
+    circle at 30% 20%,
+    rgba(255, 255, 255, 0.22),
+    rgba(255, 255, 255, 0.08) 68%,
+    rgba(56, 189, 248, 0.12) 100%
+  );
+  --liquid-arrow-active-bg: radial-gradient(
+    circle at 50% 35%,
+    rgba(255, 255, 255, 0.3),
+    rgba(255, 255, 255, 0.12) 100%
+  );
+  --liquid-arrow-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.08), 0 6px 18px rgba(0, 0, 0, 0.34);
+  --liquid-arrow-icon-glow: drop-shadow(0 0 6px rgba(56, 189, 248, 0.32));
 }
 
 :root[data-theme="light"] {
@@ -97,6 +114,23 @@
   --fab-bg: rgba(255, 255, 255, 0.95);
   --fab-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 10px 26px rgba(15, 23, 42, 0.14);
+  --liquid-arrow-fg: rgba(15, 23, 42, 0.78);
+  --liquid-arrow-hover-fg: #0f172a;
+  --liquid-arrow-hover-bg: radial-gradient(
+    circle at 30% 20%,
+    rgba(255, 255, 255, 0.95),
+    rgba(255, 255, 255, 0.64) 70%,
+    rgba(2, 132, 199, 0.12) 100%
+  );
+  --liquid-arrow-active-bg: radial-gradient(
+    circle at 50% 35%,
+    rgba(255, 255, 255, 0.98),
+    rgba(226, 233, 243, 0.82) 100%
+  );
+  --liquid-arrow-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1), inset 0 -1px 0 rgba(15, 23, 42, 0.08),
+    0 6px 16px rgba(15, 23, 42, 0.12);
+  --liquid-arrow-icon-glow: drop-shadow(0 1px 3px rgba(2, 132, 199, 0.22));
 }
 
 html,
@@ -534,6 +568,80 @@ input[type="range"].modern-slider::-moz-range-thumb {
   animation: slideInLeft 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* Apple Liquid Glass Navigation Arrows (borderless at rest, frosted droplet on hover/press) */
+.liquid-arrow-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--liquid-arrow-fg);
+  cursor: pointer;
+  position: relative;
+  transition:
+    background 0.2s ease,
+    box-shadow 0.22s ease,
+    color 0.18s ease,
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.18s ease;
+}
+
+.liquid-arrow-btn--sm {
+  width: 32px;
+  height: 32px;
+}
+
+.liquid-arrow-btn svg {
+  transition:
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.2s ease;
+}
+
+.liquid-arrow-btn:hover:not(:disabled),
+.liquid-arrow-btn:focus-visible:not(:disabled) {
+  background: var(--liquid-arrow-hover-bg);
+  backdrop-filter: blur(16px) saturate(1.8);
+  -webkit-backdrop-filter: blur(16px) saturate(1.8);
+  box-shadow: var(--liquid-arrow-shadow);
+  color: var(--liquid-arrow-hover-fg);
+  transform: scale(1.06);
+  outline: none;
+}
+
+.liquid-arrow-btn:focus-visible:not(:disabled) {
+  box-shadow:
+    var(--liquid-arrow-shadow),
+    0 0 0 2px var(--color-accent);
+}
+
+.liquid-arrow-btn:hover:not(:disabled) svg {
+  filter: var(--liquid-arrow-icon-glow);
+}
+
+.liquid-arrow-btn[data-liquid-arrow="left"]:hover:not(:disabled) svg {
+  transform: translateX(-1.5px);
+}
+
+.liquid-arrow-btn[data-liquid-arrow="right"]:hover:not(:disabled) svg {
+  transform: translateX(1.5px);
+}
+
+.liquid-arrow-btn:active:not(:disabled) {
+  background: var(--liquid-arrow-active-bg);
+  backdrop-filter: blur(16px) saturate(1.8);
+  -webkit-backdrop-filter: blur(16px) saturate(1.8);
+  box-shadow: var(--liquid-arrow-shadow);
+  transform: scale(0.92);
+}
+
+.liquid-arrow-btn:disabled {
+  opacity: 0.28;
+  cursor: not-allowed;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .nav-pill,
   .nav-pill.is-dragging,
@@ -544,6 +652,8 @@ input[type="range"].modern-slider::-moz-range-thumb {
   .kebab-menu,
   .system-menu,
   .liquid-switch-thumb,
+  .liquid-arrow-btn,
+  .liquid-arrow-btn svg,
   .swipe-next,
   .swipe-prev {
     animation: none;

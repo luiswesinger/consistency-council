@@ -9,6 +9,7 @@ import type {
   WeeklyBlock,
 } from "@coherence/contracts";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { LiquidArrowButton } from "../../components/ui/NavArrow.js";
 import { ApiClientError } from "../../lib/api-client.js";
 import { useAuthMe } from "../auth/index.js";
 import { BlockModal, CalendarPopover } from "./TrackingModals.js";
@@ -472,14 +473,11 @@ export function WeekScheduleView({
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative flex items-center gap-1.5">
-            <button
-              type="button"
-              aria-label={t.week.prevWeek}
+            <LiquidArrowButton
+              direction="left"
+              ariaLabel={t.week.prevWeek}
               onClick={() => selectWeek(shiftIsoWeekId(selectedWeekId, -1))}
-              className="cursor-pointer rounded-xl border border-border-subtle bg-surface-elevated px-2.5 py-1.5 text-xs font-semibold text-text hover:border-accent"
-            >
-              ←
-            </button>
+            />
             <button
               ref={calendarBtnRef}
               type="button"
@@ -490,14 +488,11 @@ export function WeekScheduleView({
               {selectedWeekId}
               {weekRangeLabel ? ` · ${weekRangeLabel}` : ""}
             </button>
-            <button
-              type="button"
-              aria-label={t.week.nextWeek}
+            <LiquidArrowButton
+              direction="right"
+              ariaLabel={t.week.nextWeek}
               onClick={() => selectWeek(shiftIsoWeekId(selectedWeekId, 1))}
-              className="cursor-pointer rounded-xl border border-border-subtle bg-surface-elevated px-2.5 py-1.5 text-xs font-semibold text-text hover:border-accent"
-            >
-              →
-            </button>
+            />
 
             <CalendarPopover
               open={calendarOpen}

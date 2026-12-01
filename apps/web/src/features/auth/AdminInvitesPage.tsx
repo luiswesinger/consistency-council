@@ -11,6 +11,7 @@ import {
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useInRouterContext } from "react-router";
+import { NavArrowIcon } from "../../components/ui/NavArrow.js";
 import { ApiClientError } from "../../lib/api-client.js";
 import { type AuthCopy, useAuthI18n } from "./auth-i18n.js";
 import {
@@ -550,7 +551,7 @@ export function AdminInvitesPage({
                   data-admin-back-to-today="true"
                   className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-1.5 text-xs font-semibold text-text transition hover:border-border-hover hover:bg-hover-surface"
                 >
-                  <span aria-hidden="true">←</span>
+                  <NavArrowIcon direction="left" size="sm" />
                   <span>{copy.admin.backToTodayBtn}</span>
                 </Link>
               ) : (
@@ -559,7 +560,7 @@ export function AdminInvitesPage({
                   data-admin-back-to-today="true"
                   className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-1.5 text-xs font-semibold text-text transition hover:border-border-hover hover:bg-hover-surface"
                 >
-                  <span aria-hidden="true">←</span>
+                  <NavArrowIcon direction="left" size="sm" />
                   <span>{copy.admin.backToTodayBtn}</span>
                 </a>
               )}

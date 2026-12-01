@@ -16,9 +16,16 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AUTH_QUERY_KEYS } from "../auth/use-auth.js";
+import { CoherenceTreeView } from "./CoherenceTreeView.js";
 import { OnboardingModal } from "./OnboardingModal.js";
 import { AntiGoalLiquidSwitch, TodayView } from "./TodayView.js";
-import { AntiGoalModal, BlockModal, HabitModal } from "./TrackingModals.js";
+import {
+  AntiGoalModal,
+  BlockModal,
+  CalendarPopover,
+  HabitModal,
+  PrimaryInvariantModal,
+} from "./TrackingModals.js";
 import { DAY_LABELS, getTrackingCopy } from "./tracking-i18n.js";
 import { TRACKING_QUERY_KEYS } from "./use-tracking.js";
 import { WeeklyReviewView } from "./WeeklyReviewView.js";
@@ -1018,5 +1025,148 @@ describe("Node SSR (renderToStaticMarkup) for M5 tracking UI polish", () => {
       ),
     );
     expect(todayOnboardingHtml).toContain('data-onboarding-modal="true"');
+  });
+
+  it("renders Apple Liquid Glass nav arrows across views and YAML-free PrimaryInvariant editor in Today, Coherence & Modal", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-03-11T10:30:00.000Z"));
+
+    const copy = getTrackingCopy("de");
+    const queryClient = makeTestQueryClient();
+    queryClient.setQueryData(AUTH_QUERY_KEYS.me, makeUser({ locale: "de" }));
+    queryClient.setQueryData(TRACKING_QUERY_KEYS.spec, {
+      spec: STARTER_SPEC,
+      version: 2,
+      updatedAt: "2026-03-11T10:00:00.000Z",
+    });
+    queryClient.setQueryData(TRACKING_QUERY_KEYS.specRevisions, []);
+    const dailyFixture = makeDailyResponse("2026-03-11", "2026-W11");
+    queryClient.setQueryData(
+      TRACKING_QUERY_KEYS.daily("2026-03-11"),
+      dailyFixture,
+    );
+    queryClient.setQueryData(
+      TRACKING_QUERY_KEYS.weeklyTelemetry("2026-W11"),
+      dailyFixture.weeklySummary,
+    );
+    queryClient.setQueryData(TRACKING_QUERY_KEYS.weeklyReviews, []);
+    queryClient.setQueryData(TRACKING_QUERY_KEYS.patches, []);
+
+    const todayAdvHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(TodayView, { initialAdvancedMode: true }),
+      ),
+    );
+    expect(todayAdvHtml).toContain('data-liquid-arrow="left"');
+    expect(todayAdvHtml).toContain('data-liquid-arrow="right"');
+    expect(todayAdvHtml).toContain("liquid-arrow-btn");
+    expect(todayAdvHtml).not.toContain(">←<");
+    expect(todayAdvHtml).not.toContain(">→<");
+    expect(todayAdvHtml).toContain('data-edit-primary-invariant="true"');
+
+    const weekHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(WeekScheduleView),
+      ),
+    );
+    expect(weekHtml).toContain('data-liquid-arrow="left"');
+    expect(weekHtml).toContain('data-liquid-arrow="right"');
+    expect(weekHtml).toContain("liquid-arrow-btn");
+
+    const reviewHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(WeeklyReviewView, { initialStep: 1 }),
+      ),
+    );
+    expect(reviewHtml).toContain('data-liquid-arrow="left"');
+    expect(reviewHtml).toContain('data-liquid-arrow="right"');
+    expect(reviewHtml).toContain("liquid-arrow-btn");
+
+    const calendarHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(CalendarPopover, {
+          open: true,
+          selectedDate: "2026-03-11",
+          todayIso: "2026-03-11",
+          localeTag: "de-DE",
+          onSelectDate: () => {},
+          onClose: () => {},
+        }),
+      ),
+    );
+    expect(calendarHtml).toContain('data-liquid-arrow="left"');
+    expect(calendarHtml).toContain('data-liquid-arrow="right"');
+    expect(calendarHtml).toContain("liquid-arrow-btn--sm");
+
+    const coherenceHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(CoherenceTreeView),
+      ),
+    );
+    expect(coherenceHtml).toContain('data-coherence-primary-invariant="true"');
+    expect(coherenceHtml).toContain('data-edit-primary-invariant="true"');
+
+    const configuredModalHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(PrimaryInvariantModal, {
+          open: true,
+          initialInvariant: {
+            habit_id: STARTER_SPEC.atomic_habits[0]?.id ?? "HAB-01",
+            label: "Fokusblock",
+            min_weekly: 4,
+            target_weekly: 5,
+          },
+          habits: STARTER_SPEC.atomic_habits,
+          isSaving: false,
+          errorMessage: null,
+          onClose: () => {},
+          onSave: () => {},
+        }),
+      ),
+    );
+    expect(configuredModalHtml).toContain(
+      'data-primary-invariant-modal="true"',
+    );
+    expect(configuredModalHtml).toContain(
+      copy.modals.primaryInvariantEditTitle,
+    );
+    expect(configuredModalHtml).toContain(
+      'data-remove-primary-invariant="true"',
+    );
+    expect(configuredModalHtml).toContain('value="Fokusblock"');
+
+    const unconfiguredModalHtml = renderToStaticMarkup(
+      createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(PrimaryInvariantModal, {
+          open: true,
+          initialInvariant: undefined,
+          habits: STARTER_SPEC.atomic_habits,
+          isSaving: false,
+          errorMessage: null,
+          onClose: () => {},
+          onSave: () => {},
+        }),
+      ),
+    );
+    expect(unconfiguredModalHtml).toContain(
+      'data-primary-invariant-modal="true"',
+    );
+    expect(unconfiguredModalHtml).not.toContain(
+      'data-remove-primary-invariant="true"',
+    );
   });
 });

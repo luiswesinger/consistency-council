@@ -19,6 +19,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { NavArrowIcon } from "../../components/ui/NavArrow.js";
 import { ThemeSwitcher } from "../../components/ui/ThemeSwitcher.js";
 import { useAdvancedMode } from "../../lib/preferences.js";
 import { useTheme } from "../../lib/theme.js";
@@ -685,12 +686,11 @@ export function PreferencesModalContent({
                   {copy.preferences.openWeeklyReviewHint}
                 </div>
               </div>
-              <span
-                aria-hidden="true"
-                className="shrink-0 text-sm font-semibold text-accent"
-              >
-                →
-              </span>
+              <NavArrowIcon
+                direction="right"
+                size="sm"
+                className="shrink-0 text-accent"
+              />
             </button>
           </div>
         )}

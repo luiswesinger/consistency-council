@@ -1,13 +1,20 @@
 import {
   type AtomicHabit,
   type KeyResult,
+  type PrimaryInvariantConfig,
   type SystemSpec,
   stringifySpecYaml,
 } from "@coherence/contracts";
 import { type ChangeEvent, useEffect, useMemo, useState } from "react";
 import { ApiClientError } from "../../lib/api-client.js";
-import { ConfirmDeleteModal, HabitModal, KrModal } from "./TrackingModals.js";
 import {
+  ConfirmDeleteModal,
+  HabitModal,
+  KrModal,
+  PrimaryInvariantModal,
+} from "./TrackingModals.js";
+import {
+  applyPrimaryInvariantToSpec,
   compareKrId,
   findHabitDependencies,
   findKrDependencies,
@@ -74,6 +81,8 @@ export function CoherenceTreeView() {
     mode: "add" | "edit";
     habit: AtomicHabit;
   } | null>(null);
+  const [primaryInvariantModalOpen, setPrimaryInvariantModalOpen] =
+    useState(false);
   const [deleteTarget, setDeleteTarget] = useState<
     | { kind: "kr"; objectiveId: string; kr: KeyResult }
     | { kind: "habit"; habit: AtomicHabit }
@@ -249,6 +258,20 @@ export function CoherenceTreeView() {
     try {
       await saveJsonMutation.mutateAsync(nextSpec);
       setHabitModalState(null);
+    } catch (err) {
+      setCrudError(formatApiError(err, t.common.errorLoad));
+    }
+  }
+
+  async function handleSavePrimaryInvariant(
+    nextInvariant: PrimaryInvariantConfig | null,
+  ) {
+    if (!spec) return;
+    setCrudError(null);
+    const nextSpec = applyPrimaryInvariantToSpec(spec, nextInvariant);
+    try {
+      await saveJsonMutation.mutateAsync(nextSpec);
+      setPrimaryInvariantModalOpen(false);
     } catch (err) {
       setCrudError(formatApiError(err, t.common.errorLoad));
     }
@@ -450,6 +473,59 @@ export function CoherenceTreeView() {
               <h3 className="mb-3 text-sm font-bold text-accent">
                 {t.coherence.invariantsTitle}
               </h3>
+
+              {(() => {
+                const prim = spec.system_state.primary_invariant;
+                const matchedHabit = prim
+                  ? spec.atomic_habits.find((h) => h.id === prim.habit_id)
+                  : undefined;
+                return (
+                  <div
+                    data-coherence-primary-invariant="true"
+                    className="mb-3 rounded-xl border border-accent/35 bg-accent/10 p-3 text-xs"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-semibold uppercase tracking-wide text-[10px] text-accent">
+                        {t.kpi.primaryInvariant}
+                      </span>
+                      <button
+                        type="button"
+                        data-edit-primary-invariant="true"
+                        aria-label={t.modals.primaryInvariantEditAria}
+                        onClick={() => {
+                          setCrudError(null);
+                          setPrimaryInvariantModalOpen(true);
+                        }}
+                        className="cursor-pointer rounded-lg border border-accent/40 bg-surface-elevated/90 px-2 py-0.5 text-[11px] font-semibold text-accent transition hover:bg-accent/15"
+                      >
+                        {prim
+                          ? t.common.edit
+                          : t.modals.primaryInvariantConfigureBtn}
+                      </button>
+                    </div>
+                    {prim ? (
+                      <div className="mt-1.5 grid gap-0.5">
+                        <div className="font-semibold text-text">
+                          {prim.label}
+                        </div>
+                        <div className="text-muted">
+                          {matchedHabit?.name ?? prim.habit_id} ·{" "}
+                          <span className="font-mono text-accent">
+                            {t.kpi.invariantMinPrefix} {prim.min_weekly} /{" "}
+                            {prim.target_weekly}
+                            {t.modals.weeklyDaysUnitShort}
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="mt-1 text-muted">
+                        {t.common.notConfigured}
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
+
               <ul className="grid gap-2.5">
                 {spec.layer_1_invariants.map((inv) => (
                   <li
@@ -927,6 +1003,21 @@ export function CoherenceTreeView() {
             setHabitModalState(null);
           }}
           onSave={(hab) => void handleSaveHabitModal(hab)}
+        />
+      )}
+
+      {primaryInvariantModalOpen && spec && (
+        <PrimaryInvariantModal
+          open={true}
+          initialInvariant={spec.system_state.primary_invariant}
+          habits={spec.atomic_habits}
+          isSaving={saveJsonMutation.isPending}
+          errorMessage={crudError}
+          onClose={() => {
+            setCrudError(null);
+            setPrimaryInvariantModalOpen(false);
+          }}
+          onSave={(next) => void handleSavePrimaryInvariant(next)}
         />
       )}
 

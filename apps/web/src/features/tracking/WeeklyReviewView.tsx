@@ -11,6 +11,7 @@ import {
 } from "@coherence/contracts";
 import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { LiquidArrowButton } from "../../components/ui/NavArrow.js";
 import { ApiClientError } from "../../lib/api-client.js";
 import { useAdvancedMode } from "../../lib/preferences.js";
 import { useAuthMe } from "../auth/index.js";
@@ -436,25 +437,19 @@ export function WeeklyReviewView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            aria-label={t.review.prevWeek}
+          <LiquidArrowButton
+            direction="left"
+            ariaLabel={t.review.prevWeek}
             onClick={() => setManualWeekId(shiftIsoWeekId(selectedWeekId, -1))}
-            className="cursor-pointer rounded-xl border border-border-subtle bg-surface-elevated px-3 py-1.5 text-xs font-semibold text-text hover:border-accent"
-          >
-            ←
-          </button>
+          />
           <span className="rounded-xl border border-border-subtle bg-surface px-3.5 py-1.5 font-mono text-xs font-bold text-accent">
             {selectedWeekId}
           </span>
-          <button
-            type="button"
-            aria-label={t.review.nextWeek}
+          <LiquidArrowButton
+            direction="right"
+            ariaLabel={t.review.nextWeek}
             onClick={() => setManualWeekId(shiftIsoWeekId(selectedWeekId, 1))}
-            className="cursor-pointer rounded-xl border border-border-subtle bg-surface-elevated px-3 py-1.5 text-xs font-semibold text-text hover:border-accent"
-          >
-            →
-          </button>
+          />
           {selectedWeekId !== currentWeek && (
             <button
               type="button"
