@@ -6,7 +6,8 @@
     <a href="https://luiswesinger.github.io/consistency-council/">Website &amp; Live Preview</a> ·
     <a href=".env.example">App Config</a> ·
     <a href="apps/site/.env.example">Website Config</a> ·
-    <a href="GEMINI.md">Architecture</a>
+    <a href="GEMINI.md">Architecture</a> ·
+    <a href="LICENSE">License (AGPL-3.0)</a>
   </p>
 </div>
 
@@ -71,3 +72,9 @@ Nightly SQLite WAL backups run automatically via [`deploy/scripts/backup.sh`](de
 | `npm run test` | Run all test suites |
 | `npm run dev:site` | Local website preview (`:5174`) |
 | `npm run build:site` | Build static website bundle (`apps/site/dist`) |
+
+---
+
+## License
+
+Copyright (C) 2026 Luis Wesinger — Licensed under the [GNU AGPLv3 or later](LICENSE) (`AGPL-3.0-or-later`).
