@@ -163,6 +163,7 @@ VITE_APP_URL=https://app.deine-domain.de npm run build:site
 
 - `VITE_APP_URL` verknüpft Login- und Einladungscode-Links direkt mit deiner laufenden App-Instanz (Vorlage: [`apps/site/.env.example`](apps/site/.env.example)).
 - `VITE_SITE_BASE` ist standardmäßig `./`, sodass `apps/site/dist` sowohl unter einer Root-Domain als auch unter Subpfaden (z. B. GitHub Pages) ohne Anpassung funktioniert.
+- **GitHub Pages (automatisches Deployment):** Der Workflow [`.github/workflows/deploy-site.yml`](.github/workflows/deploy-site.yml) baut `apps/site` bei Änderungen auf `main` (oder manuell per `workflow_dispatch`) und deployt nach GitHub Pages. Einmalig in GitHub unter **Settings → Pages → Build and deployment → Source: `GitHub Actions`** aktivieren; die App-URL lässt sich optional über die Repository-Variable `SITE_APP_URL` überschreiben (Standard: `https://consistency-council.duckdns.org`).
 
 ### Qualitätssicherung & Skripte
 | Befehl | Zweck |
