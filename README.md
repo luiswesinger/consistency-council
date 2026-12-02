@@ -118,6 +118,7 @@ consistency-council/
 ├── packages/contracts/   # Single Source of Truth: Zod-v4-Schemas, Kohärenz-Gesetze, YAML 1.2, API-DTOs
 ├── apps/api/             # Hono REST-API + Drizzle ORM + SQLite (WAL) + Static SPA Serving
 ├── apps/web/             # React 19 + Vite 8 + React Router + TanStack Query + Tailwind CSS v4
+├── apps/site/            # Eigenständige statische Produkt-Website (DE/EN/ES, interaktive Vorschau)
 ├── deploy/               # Caddyfile (Auto-HTTPS), backup.Dockerfile, backup.sh & restore.sh
 ├── Dockerfile            # Multi-Stage Build (Node 24 slim, Non-Root USER node)
 ├── docker-compose.yml    # Production Stack: Caddy 2 + App + Backup Sidecar
@@ -147,6 +148,21 @@ npm run dev:web
 ```
 
 Öffne anschließend **`http://localhost:5173`** im Browser.
+
+### Eigenständige Produkt-Website (`apps/site`)
+
+Die Marketing- und Informationsseite liegt als rein statischer Build unter `apps/site` (DE / EN / ES, Dark/Light/System-Theme, interaktive Client-Vorschau ohne Backend-Abhängigkeit):
+
+```bash
+# Entwicklungsserver unter http://localhost:5174 starten
+npm run dev:site
+
+# Statischen Build nach apps/site/dist erzeugen (z. B. für GitHub Pages / Cloudflare Pages / eigene Domain)
+VITE_APP_URL=https://app.deine-domain.de npm run build:site
+```
+
+- `VITE_APP_URL` verknüpft Login- und Einladungscode-Links direkt mit deiner laufenden App-Instanz (Vorlage: [`apps/site/.env.example`](apps/site/.env.example)).
+- `VITE_SITE_BASE` ist standardmäßig `./`, sodass `apps/site/dist` sowohl unter einer Root-Domain als auch unter Subpfaden (z. B. GitHub Pages) ohne Anpassung funktioniert.
 
 ### Qualitätssicherung & Skripte
 | Befehl | Zweck |

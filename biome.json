@@ -13,6 +13,7 @@
       "!**/node_modules",
       "!apps/api/src/db/migrations",
       "!apps/web/public",
+      "!apps/site/public",
       "!**/*.md"
     ]
   },

@@ -11,12 +11,14 @@ COPY package*.json tsconfig.base.json ./
 COPY packages/contracts/package.json packages/contracts/package.json
 COPY apps/api/package.json apps/api/package.json
 COPY apps/web/package.json apps/web/package.json
+COPY apps/site/package.json apps/site/package.json
 
 RUN npm ci
 
 COPY packages/contracts packages/contracts
 COPY apps/api apps/api
 COPY apps/web apps/web
+COPY apps/site apps/site
 
 RUN npm run build && npm prune --omit=dev
 

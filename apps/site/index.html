@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <title>Consistency Council — 5-Layer Vertical Coherence System</title>
+    <meta
+      name="description"
+      content="Invite-only multi-user system aligning principles, vision, 90-day OKRs, weekly time blocks, and daily atomic habits with MVE & a 70% weekly debugger."
+    />
+    <meta property="og:type" content="website" />
+    <meta
+      property="og:title"
+      content="Consistency Council — 5-Layer Vertical Coherence System"
+    />
+    <meta
+      property="og:description"
+      content="Align daily atomic habits with 90-day Key Results, energy-orthogonal weeks, MVE check-ins, and systematic 70% debugging."
+    />
+    <meta property="og:image" content="./logo-512.png" />
+    <meta name="twitter:card" content="summary" />
+    <meta
+      name="twitter:title"
+      content="Consistency Council — 5-Layer Vertical Coherence System"
+    />
+    <meta
+      name="twitter:description"
+      content="Private invite-only system connecting principles, vision, 90-day OKRs, weekly schedules, and daily habits."
+    />
+    <meta name="twitter:image" content="./logo-512.png" />
+    <meta name="theme-color" id="theme-color-meta" content="#090c10" />
+    <meta name="format-detection" content="telephone=no" />
+    <script>
+      (() => {
+        try {
+          const raw = window.localStorage.getItem("coherence.theme");
+          const pref =
+            raw === "light" || raw === "dark" || raw === "system"
+              ? raw
+              : "dark";
+          const prefersDark =
+            typeof window.matchMedia === "function"
+              ? window.matchMedia("(prefers-color-scheme: dark)").matches
+              : true;
+          const resolved =
+            pref === "system" ? (prefersDark ? "dark" : "light") : pref;
+          const root = document.documentElement;
+          root.dataset.theme = resolved;
+          root.style.colorScheme = resolved;
+          const meta = document.getElementById("theme-color-meta");
+          if (meta) {
+            meta.setAttribute(
+              "content",
+              resolved === "light" ? "#f3f6fb" : "#090c10",
+            );
+          }
+        } catch {
+          document.documentElement.dataset.theme = "dark";
+          document.documentElement.style.colorScheme = "dark";
+        }
+      })();
+    </script>
+    <link rel="icon" type="image/png" sizes="256x256" href="./logo-256.png" />
+    <link rel="icon" type="image/svg+xml" href="./logo.svg" />
+    <link
+      rel="apple-touch-icon"
+      sizes="180x180"
+      href="./apple-touch-icon.png"
+    />
+  </head>
+  <body class="bg-bg text-text antialiased">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
